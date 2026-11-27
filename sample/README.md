@@ -71,3 +71,28 @@ $ docker-compose up <number>_<name> --force-recreate
 6. Copy the URL `http://localhost:8000/static/pbjs.html?pbjs_debug=true` into your browser. It starts the example immediately with debugging information from `Prebid JS`, and you can inspect the request and response between `Prebid JS` and `Prebid Server`.
 
 7. After playing with the example, type `docker-compose down`. This is to shut down the existing Sample so you can start the next one you want to select.
+
+## 002_ad_server_deals
+
+Shows deal metadata from an ad server adapter (`seatbid[].bid[].ext.prebid.deal`) end to end: Prebid JS → Prebid Server → a fake bidder. It uses ports 8002 and 6062, so it can run next to `001_banner`.
+
+- `simadapter` is a passthrough adapter for demos, debugging and end-to-end tests. It sends the bid request unchanged to the endpoint from the host config and returns the bids unchanged. It is disabled by default and has no endpoint of its own; this sample enables it in `app.yaml`:
+
+  ```yaml
+  adapters:
+    simadapter:
+      disabled: false
+      endpoint: "http://dealsim:8080/bid"
+  ```
+
+- `dealsim` is the fake bidder. It runs in its own container. The `placementId` of each impression picks the answer: 1 open market, 2 sponsorship, 3 reservation, 4 non-reservation, 5 house, 6 sponsorship deal without `cpm`, which Prebid Server removes. Any other value gets no bid.
+
+```sh
+$ docker-compose up 002_ad_server_deals
+```
+
+Open `http://localhost:8002/static/pbjs.html`, or send the request with curl:
+
+```sh
+$ curl -s -X POST localhost:8002/openrtb2/auction -H 'Content-Type: application/json' --data @002_ad_server_deals/request.json
+```
