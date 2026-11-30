@@ -34,5 +34,5 @@
     "ext": {}
   },
   "expectedReturnCode": 400,
-  "expectedErrorMessage": "Invalid request: request.imp[0].ext.prebid.bidder.appnexus failed validation.\nplacementId: Invalid type. Expected: [integer,string], given: array\n"
+  "expectedErrorMessage": "Invalid request: request.imp[0].ext.prebid.bidder.appnexus failed validation and was dropped.\nplacementId: Invalid type. Expected: [integer,string], given: array\nInvalid request: request.imp[0] has no valid bidder left and was dropped\nInvalid request: request.imp must contain at least one imp with a valid bidder\n"
 }

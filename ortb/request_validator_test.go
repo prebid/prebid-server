@@ -246,7 +246,16 @@ func TestValidateImpExt(t *testing.T) {
 					},
 					paramValidatorError: errors.New("params error"),
 					expectedImpExt:      `{"appnexus":{"placement_id_wrong_format":[]}}`,
-					expectedErrs:        []error{errors.New("request.imp[0].ext.prebid.bidder.appnexus failed validation.\nparams error")},
+					expectedErrs: []error{
+						&errortypes.Warning{
+							Message:     "request.imp[0].ext.prebid.bidder.appnexus failed validation and was dropped.\nparams error",
+							WarningCode: errortypes.InvalidBidderParamsWarningCode,
+						},
+						&errortypes.Warning{
+							Message:     "request.imp[0] has no valid bidder left and was dropped",
+							WarningCode: errortypes.ImpWithoutValidBidderWarningCode,
+						},
+					},
 				},
 				{
 					description: "Invalid Params - Skip Params Validation",
@@ -288,8 +297,18 @@ func TestValidateImpExt(t *testing.T) {
 					paramValidatorError: errors.New("params error"),
 					expectedImpExt:      `{"prebid":{"bidder":{"appnexus":{"placement_id_wrong_format":[]},"rubicon":{"accountId":[]}}}}`,
 					expectedErrs: []error{
-						errors.New("request.imp[0].ext.prebid.bidder.appnexus failed validation.\nparams error"),
-						errors.New("request.imp[0].ext.prebid.bidder.rubicon failed validation.\nparams error"),
+						&errortypes.Warning{
+							Message:     "request.imp[0].ext.prebid.bidder.appnexus failed validation and was dropped.\nparams error",
+							WarningCode: errortypes.InvalidBidderParamsWarningCode,
+						},
+						&errortypes.Warning{
+							Message:     "request.imp[0].ext.prebid.bidder.rubicon failed validation and was dropped.\nparams error",
+							WarningCode: errortypes.InvalidBidderParamsWarningCode,
+						},
+						&errortypes.Warning{
+							Message:     "request.imp[0] has no valid bidder left and was dropped",
+							WarningCode: errortypes.ImpWithoutValidBidderWarningCode,
+						},
 					},
 				},
 			},

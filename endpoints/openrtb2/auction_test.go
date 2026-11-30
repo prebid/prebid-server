@@ -110,7 +110,7 @@ func TestJsonSampleRequests(t *testing.T) {
 			"disabled/good",
 		},
 		{
-			"Bidders with invalid params are dropped when a valid bidder is left, we expect a 200",
+			"Bidders with invalid params, and imps with no valid bidder left, are dropped, we expect a 200",
 			"invalid-bidder-params",
 		},
 		{
@@ -6619,4 +6619,99 @@ func TestProcessGDPR(t *testing.T) {
 			assert.NotNil(t, tcf2Config)
 		})
 	}
+}
+
+func TestValidateRequestDropsImpsWithoutValidBidder(t *testing.T) {
+	deps := &endpointDeps{
+		fakeUUIDGenerator{},
+		&nobidExchange{},
+		ortb.NewRequestValidator(openrtb_ext.BuildBidderMap(), map[string]string{}, newParamsValidator(t)),
+		&mockStoredReqFetcher{},
+		empty_fetcher.EmptyFetcher{},
+		empty_fetcher.EmptyFetcher{},
+		&config.Configuration{MaxRequestSize: maxSize},
+		&metricsConfig.NilMetricsEngine{},
+		analyticsBuild.New(&config.Analytics{}),
+		map[string]string{},
+		false,
+		[]byte{},
+		openrtb_ext.BuildBidderMap(),
+		nil,
+		nil,
+		hardcodedResponseIPValidator{response: true},
+		empty_fetcher.EmptyFetcher{},
+		hooks.EmptyPlanBuilder{},
+		nil,
+		openrtb_ext.NormalizeBidderName,
+	}
+
+	invalidImp := openrtb2.Imp{
+		ID:     "invalid-imp-id",
+		Banner: &openrtb2.Banner{Format: []openrtb2.Format{{W: 300, H: 250}}},
+		Ext:    json.RawMessage(`{"prebid":{"bidder":{"appnexus":{"placementId":[]}}}}`),
+	}
+	validImp := openrtb2.Imp{
+		ID:     "valid-imp-id",
+		Banner: &openrtb2.Banner{Format: []openrtb2.Format{{W: 300, H: 250}}},
+		Ext:    json.RawMessage(`{"prebid":{"bidder":{"appnexus":{"placementId":12345}}}}`),
+	}
+	invalidParamsWarning := &errortypes.Warning{
+		Message:     "request.imp[0].ext.prebid.bidder.appnexus failed validation and was dropped.\nplacementId: Invalid type. Expected: [integer,string], given: array",
+		WarningCode: errortypes.InvalidBidderParamsWarningCode,
+	}
+	impDroppedWarning := &errortypes.Warning{
+		Message:     "request.imp[0] has no valid bidder left and was dropped",
+		WarningCode: errortypes.ImpWithoutValidBidderWarningCode,
+	}
+
+	t.Run("imp-without-valid-bidder-is-dropped", func(t *testing.T) {
+		req := &openrtb_ext.RequestWrapper{BidRequest: &openrtb2.BidRequest{
+			ID:   "some-request-id",
+			Site: &openrtb2.Site{Page: "prebid.org"},
+			Imp:  []openrtb2.Imp{invalidImp, validImp},
+		}}
+		storedBidResponses := stored_responses.ImpBidderStoredResp{
+			"invalid-imp-id": {"appnexus": json.RawMessage(`{}`)},
+			"valid-imp-id":   {"appnexus": json.RawMessage(`{}`)},
+		}
+
+		errs := deps.validateRequest(nil, nil, req, false, false, storedBidResponses, false)
+
+		assert.Equal(t, []error{invalidParamsWarning, impDroppedWarning}, errs)
+		if !assert.Equal(t, 1, req.LenImp()) {
+			return
+		}
+		assert.Equal(t, "valid-imp-id", req.GetImp()[0].ID)
+		assert.Equal(t, stored_responses.ImpBidderStoredResp{"valid-imp-id": {"appnexus": json.RawMessage(`{}`)}}, storedBidResponses)
+	})
+
+	t.Run("request-without-imp-left-is-rejected", func(t *testing.T) {
+		req := &openrtb_ext.RequestWrapper{BidRequest: &openrtb2.BidRequest{
+			ID:   "some-request-id",
+			Site: &openrtb2.Site{Page: "prebid.org"},
+			Imp:  []openrtb2.Imp{invalidImp},
+		}}
+
+		errs := deps.validateRequest(nil, nil, req, false, false, nil, false)
+
+		assert.Equal(t, []error{
+			errors.New(invalidParamsWarning.Message),
+			errors.New(impDroppedWarning.Message),
+			errors.New("request.imp must contain at least one imp with a valid bidder"),
+		}, errs)
+	})
+}
+
+func TestRemoveStoredAuctionResponsesOfDroppedImps(t *testing.T) {
+	req := &openrtb_ext.RequestWrapper{BidRequest: &openrtb2.BidRequest{
+		Imp: []openrtb2.Imp{{ID: "kept-imp-id"}},
+	}}
+	storedAuctionResponses := stored_responses.ImpsWithBidResponses{
+		"kept-imp-id":    json.RawMessage(`{"kept":true}`),
+		"dropped-imp-id": json.RawMessage(`{"dropped":true}`),
+	}
+
+	removeStoredAuctionResponsesOfDroppedImps(storedAuctionResponses, req)
+
+	assert.Equal(t, stored_responses.ImpsWithBidResponses{"kept-imp-id": json.RawMessage(`{"kept":true}`)}, storedAuctionResponses)
 }

@@ -157,22 +157,22 @@ func (srv *standardRequestValidator) validateImpExt(imp *openrtb_ext.ImpWrapper,
 		}
 	}
 
-	if len(prebid.Bidder) == 0 {
-		if len(invalidParamsByBidder) == 0 {
-			errL = append(errL, fmt.Errorf("request.imp[%d].ext.prebid.bidder must contain at least one bidder", impIndex))
-		}
-		// No bidder is left to run this imp, so invalid params are errors.
-		for _, bidder := range slices.Sorted(maps.Keys(invalidParamsByBidder)) {
-			errL = append(errL, fmt.Errorf("request.imp[%d].ext.prebid.bidder.%s failed validation.\n%v", impIndex, bidder, invalidParamsByBidder[bidder]))
-		}
-		return errL
+	if len(prebid.Bidder) == 0 && len(invalidParamsByBidder) == 0 {
+		return append(errL, fmt.Errorf("request.imp[%d].ext.prebid.bidder must contain at least one bidder", impIndex))
 	}
 
-	// Other bidders can still run this imp, so a bidder with invalid params is dropped with a warning.
 	for _, bidder := range slices.Sorted(maps.Keys(invalidParamsByBidder)) {
 		errL = append(errL, &errortypes.Warning{
 			Message:     fmt.Sprintf("request.imp[%d].ext.prebid.bidder.%s failed validation and was dropped.\n%v", impIndex, bidder, invalidParamsByBidder[bidder]),
 			WarningCode: errortypes.InvalidBidderParamsWarningCode,
+		})
+	}
+
+	// The caller drops the imp from the request when this warning is returned.
+	if len(prebid.Bidder) == 0 {
+		return append(errL, &errortypes.Warning{
+			Message:     fmt.Sprintf("request.imp[%d] has no valid bidder left and was dropped", impIndex),
+			WarningCode: errortypes.ImpWithoutValidBidderWarningCode,
 		})
 	}
 

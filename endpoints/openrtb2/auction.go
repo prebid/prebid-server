@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -581,6 +582,7 @@ func (deps *endpointDeps) parseRequest(httpRequest *http.Request, labels *metric
 	if len(errL) > 0 {
 		errs = append(errs, errL...)
 	}
+	removeStoredAuctionResponsesOfDroppedImps(storedAuctionResponses, req)
 
 	return
 }
@@ -921,6 +923,7 @@ func (deps *endpointDeps) validateRequest(account *config.Account, httpReq *http
 	}
 
 	impIDs := make(map[string]int, req.LenImp())
+	validImps := make([]*openrtb_ext.ImpWrapper, 0, req.LenImp())
 	for i, imp := range req.GetImp() {
 		// check for unique imp id
 		if firstIndex, ok := impIDs[imp.ID]; ok {
@@ -935,9 +938,55 @@ func (deps *endpointDeps) validateRequest(account *config.Account, httpReq *http
 		if errortypes.ContainsFatalError(errs) {
 			return errL
 		}
+
+		if hasImpWithoutValidBidderWarning(errs) {
+			delete(storedBidResp, imp.ID)
+			continue
+		}
+		validImps = append(validImps, imp)
+	}
+
+	if len(validImps) == 0 {
+		return append(impDropWarningsAsErrors(errL), errors.New("request.imp must contain at least one imp with a valid bidder"))
+	}
+	if len(validImps) < req.LenImp() {
+		req.SetImp(validImps)
 	}
 
 	return errL
+}
+
+func removeStoredAuctionResponsesOfDroppedImps(storedAuctionResponses stored_responses.ImpsWithBidResponses, req *openrtb_ext.RequestWrapper) {
+	if len(storedAuctionResponses) == 0 {
+		return
+	}
+	keptImpIDs := make(map[string]bool, req.LenImp())
+	for _, imp := range req.GetImp() {
+		keptImpIDs[imp.ID] = true
+	}
+	for impID := range storedAuctionResponses {
+		if !keptImpIDs[impID] {
+			delete(storedAuctionResponses, impID)
+		}
+	}
+}
+
+// impDropWarningsAsErrors turns the warnings explaining why imps were dropped into errors,
+// so they are reported as the reasons the request is rejected.
+func impDropWarningsAsErrors(errs []error) []error {
+	for i, err := range errs {
+		switch errortypes.ReadCode(err) {
+		case errortypes.InvalidBidderParamsWarningCode, errortypes.ImpWithoutValidBidderWarningCode:
+			errs[i] = errors.New(err.Error())
+		}
+	}
+	return errs
+}
+
+func hasImpWithoutValidBidderWarning(errs []error) bool {
+	return slices.ContainsFunc(errs, func(err error) bool {
+		return errortypes.ReadCode(err) == errortypes.ImpWithoutValidBidderWarningCode
+	})
 }
 
 func validateAndFillSourceTID(req *openrtb_ext.RequestWrapper, generateRequestID bool, hasStoredBidRequest bool, isAmp bool) error {
