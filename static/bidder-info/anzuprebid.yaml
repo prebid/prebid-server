@@ -1,10 +1,6 @@
-# Anzu has two bid endpoints, zone1 and zone2. A publisher's bidder params pick one with "zone" and give
-# its query string in "queryString"; the adapter calls <zone endpoint URL>?<queryString>:
-#   "zone1": the endpoint below, e.g. https://rtb.anzu-rtb.live/?pid=<pid>
-#   "zone2": zone2Endpoint in extra_info, e.g. https://endpoint.anzumarketplace.com/?c=rtb&m=req&key=<key>
-# Both must be https URLs without a query string.
-endpoint: "https://rtb.anzu-rtb.live/"
-extra_info: "{\"zone2Endpoint\":\"https://endpoint.anzumarketplace.com/\"}"
+# Anzu's bid endpoint. Each publisher gets an Anzu ID from Anzu, which the adapter sends as the
+# anzu_id query param.
+endpoint: "https://bidder.anzu.io/?anzu_id={{.PlacementID}}"
 endpointCompression: gzip
 geoscope:
   - global

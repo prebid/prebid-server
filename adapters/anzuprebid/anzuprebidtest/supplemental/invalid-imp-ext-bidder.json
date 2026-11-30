@@ -21,8 +21,7 @@
         },
         "ext": {
           "bidder": {
-            "zone": 123,
-            "queryString": "pid=0123456789abcdef0123456789abcdef"
+            "anzuId": 123
           }
         }
       }

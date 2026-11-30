@@ -21,8 +21,7 @@
         },
         "ext": {
           "bidder": {
-            "zone": "zone1",
-            "queryString": "pid=a"
+            "anzuId": "anzu-pub-1"
           }
         }
       },
@@ -41,8 +40,7 @@
         },
         "ext": {
           "bidder": {
-            "zone": "zone1",
-            "queryString": "pid=b"
+            "anzuId": "anzu-pub-1"
           }
         }
       }
@@ -51,7 +49,7 @@
   "httpCalls": [
     {
       "expectedRequest": {
-        "uri": "https://zone1.example.com/?pid=a",
+        "uri": "https://bid.example.com/?anzu_id=anzu-pub-1",
         "headers": {
           "Content-Type": [
             "application/json;charset=utf-8"
@@ -82,15 +80,34 @@
               },
               "ext": {
                 "bidder": {
-                  "zone": "zone1",
-                  "queryString": "pid=a"
+                  "anzuId": "anzu-pub-1"
+                }
+              }
+            },
+            {
+              "id": "imp-2",
+              "video": {
+                "mimes": [
+                  "video/mp4"
+                ],
+                "w": 640,
+                "h": 480,
+                "protocols": [
+                  2,
+                  3
+                ]
+              },
+              "ext": {
+                "bidder": {
+                  "anzuId": "anzu-pub-1"
                 }
               }
             }
           ]
         },
         "impIDs": [
-          "imp-1"
+          "imp-1",
+          "imp-2"
         ]
       },
       "mockResponse": {
@@ -108,69 +125,7 @@
                   "adm": "<div>ad</div>",
                   "crid": "creative-1",
                   "mtype": 1
-                }
-              ]
-            }
-          ],
-          "cur": "EUR"
-        }
-      }
-    },
-    {
-      "expectedRequest": {
-        "uri": "https://zone1.example.com/?pid=b",
-        "headers": {
-          "Content-Type": [
-            "application/json;charset=utf-8"
-          ],
-          "Accept": [
-            "application/json"
-          ]
-        },
-        "body": {
-          "id": "test-request-id",
-          "app": {
-            "id": "app-1",
-            "bundle": "com.example.game",
-            "publisher": {
-              "id": "app-pub-1"
-            }
-          },
-          "imp": [
-            {
-              "id": "imp-2",
-              "video": {
-                "mimes": [
-                  "video/mp4"
-                ],
-                "w": 640,
-                "h": 480,
-                "protocols": [
-                  2,
-                  3
-                ]
-              },
-              "ext": {
-                "bidder": {
-                  "zone": "zone1",
-                  "queryString": "pid=b"
-                }
-              }
-            }
-          ]
-        },
-        "impIDs": [
-          "imp-2"
-        ]
-      },
-      "mockResponse": {
-        "status": 200,
-        "body": {
-          "id": "test-request-id",
-          "seatbid": [
-            {
-              "seat": "anzuprebid",
-              "bid": [
+                },
                 {
                   "id": "2",
                   "impid": "imp-2",
@@ -182,14 +137,14 @@
               ]
             }
           ],
-          "cur": "EUR"
+          "cur": "USD"
         }
       }
     }
   ],
   "expectedBidResponses": [
     {
-      "currency": "EUR",
+      "currency": "USD",
       "bids": [
         {
           "bid": {
@@ -201,12 +156,7 @@
             "mtype": 1
           },
           "type": "banner"
-        }
-      ]
-    },
-    {
-      "currency": "EUR",
-      "bids": [
+        },
         {
           "bid": {
             "id": "2",

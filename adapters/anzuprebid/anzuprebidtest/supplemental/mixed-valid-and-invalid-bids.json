@@ -19,14 +19,9 @@
             }
           ]
         },
-        "native": {
-          "request": "{\"ver\":\"1.2\",\"assets\":[{\"id\":1,\"required\":1,\"title\":{\"len\":90}}]}",
-          "ver": "1.2"
-        },
         "ext": {
           "bidder": {
-            "zone": "zone1",
-            "queryString": "pid=0123456789abcdef0123456789abcdef"
+            "anzuId": "anzu-pub-1"
           }
         }
       }
@@ -35,7 +30,7 @@
   "httpCalls": [
     {
       "expectedRequest": {
-        "uri": "https://zone1.example.com/?pid=0123456789abcdef0123456789abcdef",
+        "uri": "https://bid.example.com/?anzu_id=anzu-pub-1",
         "headers": {
           "Content-Type": [
             "application/json;charset=utf-8"
@@ -64,14 +59,9 @@
                   }
                 ]
               },
-              "native": {
-                "request": "{\"ver\":\"1.2\",\"assets\":[{\"id\":1,\"required\":1,\"title\":{\"len\":90}}]}",
-                "ver": "1.2"
-              },
               "ext": {
                 "bidder": {
-                  "zone": "zone1",
-                  "queryString": "pid=0123456789abcdef0123456789abcdef"
+                  "anzuId": "anzu-pub-1"
                 }
               }
             }
@@ -92,9 +82,18 @@
                 {
                   "id": "1",
                   "impid": "test-imp-id",
+                  "price": 1.5,
+                  "adm": "<div>ad</div>",
+                  "crid": "creative-1",
+                  "mtype": 1
+                },
+                {
+                  "id": "2",
+                  "impid": "test-imp-id",
                   "price": 1.0,
-                  "adm": "{\"native\":{\"assets\":[]}}",
-                  "crid": "creative-1"
+                  "adm": "<audio/>",
+                  "crid": "creative-2",
+                  "mtype": 3
                 }
               ]
             }
@@ -112,13 +111,20 @@
           "bid": {
             "id": "1",
             "impid": "test-imp-id",
-            "price": 1.0,
-            "adm": "{\"native\":{\"assets\":[]}}",
-            "crid": "creative-1"
+            "price": 1.5,
+            "adm": "<div>ad</div>",
+            "crid": "creative-1",
+            "mtype": 1
           },
-          "type": "native"
+          "type": "banner"
         }
       ]
+    }
+  ],
+  "expectedMakeBidsErrors": [
+    {
+      "value": "unsupported bid.mtype 3 for impression test-imp-id",
+      "comparison": "literal"
     }
   ]
 }

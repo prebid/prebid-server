@@ -11,30 +11,14 @@
     "imp": [
       {
         "id": "test-imp-id",
-        "banner": {
-          "format": [
-            {
-              "w": 300,
-              "h": 250
-            }
-          ]
-        },
-        "video": {
-          "mimes": [
-            "video/mp4"
-          ],
-          "w": 640,
-          "h": 480,
-          "protocols": [
-            2,
-            3
-          ]
-        },
         "ext": {
           "bidder": {
-            "zone": "zone1",
-            "queryString": "pid=0123456789abcdef0123456789abcdef"
+            "anzuId": "anzu-pub-1"
           }
+        },
+        "native": {
+          "request": "{\"ver\":\"1.2\",\"assets\":[{\"id\":1,\"required\":1,\"title\":{\"len\":90}}]}",
+          "ver": "1.2"
         }
       }
     ]
@@ -42,7 +26,7 @@
   "httpCalls": [
     {
       "expectedRequest": {
-        "uri": "https://zone1.example.com/?pid=0123456789abcdef0123456789abcdef",
+        "uri": "https://bid.example.com/?anzu_id=anzu-pub-1",
         "headers": {
           "Content-Type": [
             "application/json;charset=utf-8"
@@ -63,30 +47,14 @@
           "imp": [
             {
               "id": "test-imp-id",
-              "banner": {
-                "format": [
-                  {
-                    "w": 300,
-                    "h": 250
-                  }
-                ]
-              },
-              "video": {
-                "mimes": [
-                  "video/mp4"
-                ],
-                "w": 640,
-                "h": 480,
-                "protocols": [
-                  2,
-                  3
-                ]
-              },
               "ext": {
                 "bidder": {
-                  "zone": "zone1",
-                  "queryString": "pid=0123456789abcdef0123456789abcdef"
+                  "anzuId": "anzu-pub-1"
                 }
+              },
+              "native": {
+                "request": "{\"ver\":\"1.2\",\"assets\":[{\"id\":1,\"required\":1,\"title\":{\"len\":90}}]}",
+                "ver": "1.2"
               }
             }
           ]
@@ -107,7 +75,7 @@
                   "id": "1",
                   "impid": "test-imp-id",
                   "price": 1.0,
-                  "adm": "<VAST version=\"4.0\"></VAST>",
+                  "adm": "{\"native\":{\"ver\":\"1.2\",\"assets\":[{\"id\":1,\"title\":{\"text\":\"ad\"}}]}}",
                   "crid": "creative-1"
                 }
               ]
@@ -127,10 +95,10 @@
             "id": "1",
             "impid": "test-imp-id",
             "price": 1.0,
-            "adm": "<VAST version=\"4.0\"></VAST>",
+            "adm": "{\"native\":{\"ver\":\"1.2\",\"assets\":[{\"id\":1,\"title\":{\"text\":\"ad\"}}]}}",
             "crid": "creative-1"
           },
-          "type": "video"
+          "type": "native"
         }
       ]
     }

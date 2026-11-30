@@ -17,8 +17,7 @@
         },
         "ext": {
           "bidder": {
-            "zone": "zone1",
-            "queryString": "pid=0123456789abcdef0123456789abcdef"
+            "anzuId": "anzu-pub-1"
           }
         }
       }
@@ -27,7 +26,7 @@
   "httpCalls": [
     {
       "expectedRequest": {
-        "uri": "https://zone1.example.com/?pid=0123456789abcdef0123456789abcdef",
+        "uri": "https://bid.example.com/?anzu_id=anzu-pub-1",
         "headers": {
           "Content-Type": [
             "application/json;charset=utf-8"
@@ -54,8 +53,7 @@
               },
               "ext": {
                 "bidder": {
-                  "zone": "zone1",
-                  "queryString": "pid=0123456789abcdef0123456789abcdef"
+                  "anzuId": "anzu-pub-1"
                 }
               }
             }
