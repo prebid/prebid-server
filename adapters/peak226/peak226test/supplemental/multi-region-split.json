@@ -31,6 +31,7 @@
         "uri": "https://us.a.viddea.com/edge_direct",
         "body": {
           "id": "test-request-id",
+          "ext": {"ssp": "pub-us-1"},
           "site": {
             "page": "https://publisher.example.com/page",
             "publisher": { "id": "pub-us-1" }
@@ -77,6 +78,7 @@
         "uri": "https://jp.a.viddea.com/edge_direct",
         "body": {
           "id": "test-request-id",
+          "ext": {"ssp": "pub-jp-1"},
           "site": {
             "page": "https://publisher.example.com/page",
             "publisher": { "id": "pub-jp-1" }

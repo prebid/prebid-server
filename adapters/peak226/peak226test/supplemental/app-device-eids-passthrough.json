@@ -37,6 +37,7 @@
         "uri": "https://us.a.viddea.com/edge_direct",
         "body": {
           "id": "test-request-id",
+          "ext": {"ssp": "pub-test"},
           "app": {
             "bundle": "com.example.app",
             "publisher": {

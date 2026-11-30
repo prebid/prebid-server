@@ -95,3 +95,62 @@ func TestSetPublisherIDEmpty(t *testing.T) {
 	assert.Nil(t, request.Site)
 	assert.Nil(t, request.App)
 }
+
+func TestSetSSP(t *testing.T) {
+	testCases := []struct {
+		name        string
+		ext         json.RawMessage
+		publisherID string
+		expectedExt json.RawMessage
+		expectError bool
+	}{
+		{
+			name:        "empty publisher id leaves ext untouched",
+			ext:         json.RawMessage(`{"prebid":{}}`),
+			publisherID: "",
+			expectedExt: json.RawMessage(`{"prebid":{}}`),
+		},
+		{
+			name:        "creates ext when absent",
+			publisherID: "pub-1",
+			expectedExt: json.RawMessage(`{"ssp":"pub-1"}`),
+		},
+		{
+			name:        "keeps existing ext keys",
+			ext:         json.RawMessage(`{"prebid":{"debug":true}}`),
+			publisherID: "pub-1",
+			expectedExt: json.RawMessage(`{"prebid":{"debug":true},"ssp":"pub-1"}`),
+		},
+		{
+			name:        "overwrites an existing ssp",
+			ext:         json.RawMessage(`{"ssp":"old"}`),
+			publisherID: "pub-1",
+			expectedExt: json.RawMessage(`{"ssp":"pub-1"}`),
+		},
+		{
+			name:        "malformed ext returns an error",
+			ext:         json.RawMessage(`"not-an-object"`),
+			publisherID: "pub-1",
+			expectError: true,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			request := openrtb2.BidRequest{ID: "req-1", Ext: tc.ext}
+			err := setSSP(&request, tc.publisherID)
+
+			if tc.expectError {
+				assert.Error(t, err)
+				return
+			}
+
+			assert.NoError(t, err)
+			if tc.expectedExt == nil {
+				assert.Nil(t, request.Ext)
+			} else {
+				assert.JSONEq(t, string(tc.expectedExt), string(request.Ext))
+			}
+		})
+	}
+}
