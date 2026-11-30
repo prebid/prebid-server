@@ -6,6 +6,7 @@ import (
 
 	"github.com/prebid/openrtb/v20/openrtb2"
 
+	"github.com/prebid/prebid-server/v4/adapters"
 	"github.com/prebid/prebid-server/v4/adapters/adapterstest"
 	"github.com/prebid/prebid-server/v4/config"
 	"github.com/prebid/prebid-server/v4/openrtb_ext"
@@ -122,6 +123,12 @@ func TestSetSSP(t *testing.T) {
 			expectedExt: json.RawMessage(`{"prebid":{"debug":true},"ssp":"pub-1"}`),
 		},
 		{
+			name:        "null ext is treated as empty",
+			ext:         json.RawMessage(`null`),
+			publisherID: "pub-1",
+			expectedExt: json.RawMessage(`{"ssp":"pub-1"}`),
+		},
+		{
 			name:        "overwrites an existing ssp",
 			ext:         json.RawMessage(`{"ssp":"old"}`),
 			publisherID: "pub-1",
@@ -152,5 +159,30 @@ func TestSetSSP(t *testing.T) {
 				assert.JSONEq(t, string(tc.expectedExt), string(request.Ext))
 			}
 		})
+	}
+}
+
+func TestMakeRequestsInvalidRequestExt(t *testing.T) {
+	bidder, buildErr := Builder(openrtb_ext.BidderPeak226, config.Adapter{
+		Endpoint: "https://{{.Region}}.a.viddea.com/edge_direct"},
+		config.Server{ExternalUrl: "http://hosturl.com", GvlID: 1, DataCenter: "2"})
+	assert.NoError(t, buildErr)
+
+	request := &openrtb2.BidRequest{
+		ID:   "req-1",
+		Ext:  json.RawMessage(`"not-an-object"`),
+		Site: &openrtb2.Site{Page: "https://publisher.example.com/page"},
+		Imp: []openrtb2.Imp{{
+			ID:     "imp-1",
+			Banner: &openrtb2.Banner{Format: []openrtb2.Format{{W: 300, H: 250}}},
+			Ext:    json.RawMessage(`{"bidder":{"publisherId":"pub-1","placementId":"plc-1"}}`),
+		}},
+	}
+
+	requests, errs := bidder.MakeRequests(request, &adapters.ExtraRequestInfo{})
+
+	assert.Empty(t, requests)
+	if assert.Len(t, errs, 1) {
+		assert.Contains(t, errs[0].Error(), "invalid request.ext")
 	}
 }

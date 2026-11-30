@@ -231,11 +231,15 @@ func setSSP(request *openrtb2.BidRequest, publisherID string) error {
 		return nil
 	}
 
-	ext := map[string]json.RawMessage{}
+	var ext map[string]json.RawMessage
 	if len(request.Ext) > 0 {
 		if err := jsonutil.Unmarshal(request.Ext, &ext); err != nil {
 			return &errortypes.BadInput{Message: fmt.Sprintf("invalid request.ext: %s", err.Error())}
 		}
+	}
+	// a JSON null ext unmarshals to a nil map
+	if ext == nil {
+		ext = map[string]json.RawMessage{}
 	}
 
 	ssp, err := jsonutil.Marshal(publisherID)
