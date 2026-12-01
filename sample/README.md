@@ -85,7 +85,16 @@ Shows deal metadata from an ad server adapter (`seatbid[].bid[].ext.prebid.deal`
       endpoint: "http://dealsim:8080/bid"
   ```
 
-- `dealsim` is the fake bidder. It runs in its own container. The `placementId` of each impression picks the answer: 1 open market, 2 sponsorship, 3 reservation, 4 non-reservation, 5 house, 6 sponsorship deal without `cpm`, which Prebid Server removes. Any other value gets no bid.
+- `dealsim` is the fake bidder. It runs in its own container. The bidder params of each impression tell it what to answer:
+
+  | Params | Answer |
+  |---|---|
+  | `{}` | open market bid, random price |
+  | `{"price": 6}` | open market bid, fixed price |
+  | `{"price": 4, "dealid": "d1", "deal": {"type": 1, "cpm": 20, "priority": 1}}` | deal bid; `deal` is returned as `bid.ext.prebid.deal` |
+  | `{"nobid": true}` | no bid |
+
+- One adapter acts as several bidders. The page and `request.json` declare aliases of `simadapter` in `ext.prebid.aliases` and trust only `simadserver` in `ext.prebid.as.apb`. The page uses `simadserver`, `simssp`, `simssp2` and `simuntrusted`. Each ad unit on the page is one scenario, for example a guaranteed deal against a higher open market bid. To add a scenario, add an entry to `scenarios` in `pbjs.html`.
 
 ```sh
 $ docker-compose up 002_ad_server_deals

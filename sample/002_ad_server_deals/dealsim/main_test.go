@@ -10,9 +10,9 @@ import (
 
 func TestHandleBid(t *testing.T) {
 	body := `{"id":"req","imp":[
-		{"id":"open","banner":{"format":[{"w":300,"h":250}]},"ext":{"bidder":{"placementId":1}}},
-		{"id":"deal","banner":{"format":[{"w":300,"h":250}]},"ext":{"bidder":{"placementId":2}}},
-		{"id":"none","ext":{"bidder":{"placementId":99}}}]}`
+		{"id":"open","banner":{"format":[{"w":300,"h":250}]},"ext":{"bidder":{}}},
+		{"id":"deal","banner":{"format":[{"w":300,"h":250}]},"ext":{"bidder":{"price":4,"dealid":"d1","deal":{"type":1,"cpm":20,"priority":1}}}},
+		{"id":"none","ext":{"bidder":{"nobid":true}}}]}`
 	rec := httptest.NewRecorder()
 	handleBid(rec, httptest.NewRequest(http.MethodPost, "/bid", strings.NewReader(body)))
 
@@ -40,14 +40,14 @@ func TestHandleBid(t *testing.T) {
 	if open := bids[0]; open.ImpID != "open" || open.DealID != "" || open.Ext.Prebid.Deal != nil || open.Price < 0.5 || open.Price > 2.5 {
 		t.Errorf("open market bid = %+v", open)
 	}
-	if deal := bids[1]; deal.ImpID != "deal" || deal.DealID != "dealsim-sponsorship" || deal.Ext.Prebid.Deal["type"] != 1.0 || deal.Ext.Prebid.Deal["cpm"] != 20.0 {
+	if deal := bids[1]; deal.ImpID != "deal" || deal.DealID != "d1" || deal.Price != 4 || deal.Ext.Prebid.Deal["type"] != 1.0 || deal.Ext.Prebid.Deal["cpm"] != 20.0 {
 		t.Errorf("sponsorship bid = %+v", deal)
 	}
 }
 
 func TestHandleBidNoBid(t *testing.T) {
 	rec := httptest.NewRecorder()
-	handleBid(rec, httptest.NewRequest(http.MethodPost, "/bid", strings.NewReader(`{"id":"req","imp":[{"id":"1"}]}`)))
+	handleBid(rec, httptest.NewRequest(http.MethodPost, "/bid", strings.NewReader(`{"id":"req","imp":[{"id":"1","ext":{"bidder":{"nobid":true}}}]}`)))
 	if rec.Code != http.StatusNoContent {
 		t.Errorf("status = %d, want %d", rec.Code, http.StatusNoContent)
 	}

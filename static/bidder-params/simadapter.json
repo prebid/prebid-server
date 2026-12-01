@@ -1,13 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-04/schema#",
   "title": "Sim Adapter Params",
-  "description": "A schema which validates params accepted by the simadapter adapter",
-  "type": "object",
-  "properties": {
-    "placementId": {
-      "type": "integer",
-      "description": "Placement ID; the simulated bidder decides what it means"
-    }
-  },
-  "required": ["placementId"]
+  "description": "A schema which validates params accepted by the simadapter adapter. The params go unchanged to the simulated bidder, which decides what they mean",
+  "type": "object"
 }

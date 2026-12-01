@@ -1,12 +1,18 @@
 // Command dealsim is a fake OpenRTB bidder for the 002_ad_server_deals sample. Prebid Server calls
 // it through simadapter, whose endpoint the sample config points here, so dealsim runs outside
-// Prebid Server like a real bidder. The placementId of each impression picks the answer, so one page
-// can show every case side by side.
+// Prebid Server like a real bidder. The bidder params of each impression say what to answer, so a
+// page can register simadapter under several aliases and give each of them a different role:
+//
+//	{}                                           open market bid, random price
+//	{"price": 6}                                 open market bid, fixed price
+//	{"price": 4, "dealid": "d1", "deal": {...}}  deal bid; deal is returned as bid.ext.prebid.deal
+//	{"nobid": true}                              no bid
 package main
 
 import (
 	"encoding/json"
 	"fmt"
+	"html"
 	"log"
 	"math/rand/v2"
 	"net/http"
@@ -27,9 +33,7 @@ type imp struct {
 		} `json:"format"`
 	} `json:"banner"`
 	Ext struct {
-		Bidder struct {
-			PlacementID int `json:"placementId"`
-		} `json:"bidder"`
+		Bidder params `json:"bidder"`
 	} `json:"ext"`
 }
 
@@ -46,48 +50,41 @@ type bid struct {
 	Ext    json.RawMessage `json:"ext,omitempty"`
 }
 
-type answer struct {
-	name   string
-	price  float64
-	dealID string
-	deal   string
-}
-
-// answers maps a placementId to the bid dealsim returns. Prices are in USD. Any other placementId
-// gets no bid.
-var answers = map[int]answer{
-	1: {name: "open market"},
-	2: {name: "sponsorship", price: 4, dealID: "dealsim-sponsorship", deal: `{"type":1,"cpm":20,"priority":1}`},
-	3: {name: "reservation", price: 3, dealID: "dealsim-reservation", deal: `{"type":2,"cpm":10,"priority_adjusted_cpm":12.5,"on_schedule":0.8,"priority":4}`},
-	4: {name: "non-reservation", price: 2, dealID: "dealsim-pmp", deal: `{"type":3,"priority":8}`},
-	5: {name: "house", price: 0.01, dealID: "dealsim-house", deal: `{"type":4,"priority":16}`},
-	// Prebid Server removes this deal: a sponsorship needs a cpm.
-	6: {name: "invalid sponsorship", price: 4, dealID: "dealsim-invalid", deal: `{"type":1,"priority":1}`},
+// params is imp.ext.bidder: what the page wants dealsim to answer for this impression.
+type params struct {
+	Price  *float64        `json:"price"`
+	DealID string          `json:"dealid"`
+	Deal   json.RawMessage `json:"deal"`
+	NoBid  bool            `json:"nobid"`
 }
 
 func makeBid(imp imp) (bid, bool) {
-	answer, ok := answers[imp.Ext.Bidder.PlacementID]
-	if !ok {
+	p := imp.Ext.Bidder
+	if p.NoBid {
 		return bid{}, false
 	}
-	price := answer.price
-	if answer.dealID == "" {
-		price = 0.5 + rand.Float64()*2
+	price := 0.5 + rand.Float64()*2
+	if p.Price != nil {
+		price = *p.Price
 	}
 	b := bid{
 		ID:     fmt.Sprintf("%016x", rand.Uint64()),
 		ImpID:  imp.ID,
 		Price:  price,
-		CrID:   fmt.Sprintf("dealsim-%d", imp.Ext.Bidder.PlacementID),
-		DealID: answer.dealID,
+		CrID:   "dealsim",
+		DealID: p.DealID,
 		MType:  1, // banner
 	}
 	if imp.Banner != nil && len(imp.Banner.Format) > 0 {
 		b.W, b.H = imp.Banner.Format[0].W, imp.Banner.Format[0].H
 	}
-	b.AdM = fmt.Sprintf(`<body style="margin:0"><div style="box-sizing:border-box;width:%dpx;height:%dpx;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:6px;background:linear-gradient(135deg,#3b5bdb,#7048e8);color:#fff;font:600 20px sans-serif;text-align:center"><div style="font-size:12px;letter-spacing:2px;opacity:.75">DEALSIM</div><div>%s</div><div style="font-size:28px">$%.2f</div></div></body>`, b.W, b.H, answer.name, price)
-	if answer.deal != "" {
-		b.Ext = json.RawMessage(`{"prebid":{"deal":` + answer.deal + `}}`)
+	label := "open market"
+	if p.DealID != "" {
+		label = "deal " + html.EscapeString(p.DealID)
+	}
+	b.AdM = fmt.Sprintf(`<body style="margin:0"><div style="box-sizing:border-box;width:%dpx;height:%dpx;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:6px;background:linear-gradient(135deg,#3b5bdb,#7048e8);color:#fff;font:600 20px sans-serif;text-align:center"><div style="font-size:12px;letter-spacing:2px;opacity:.75">DEALSIM</div><div>%s</div><div style="font-size:28px">$%.2f</div></div></body>`, b.W, b.H, label, price)
+	if len(p.Deal) > 0 {
+		b.Ext = json.RawMessage(`{"prebid":{"deal":` + string(p.Deal) + `}}`)
 	}
 	return b, true
 }

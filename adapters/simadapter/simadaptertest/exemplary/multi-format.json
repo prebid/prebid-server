@@ -13,7 +13,7 @@
         },
         "ext": {
           "bidder": {
-            "placementId": 1
+            "price": 1
           }
         }
       },
@@ -24,7 +24,7 @@
         },
         "ext": {
           "bidder": {
-            "placementId": 1
+            "price": 1
           }
         }
       }
@@ -56,7 +56,7 @@
               },
               "ext": {
                 "bidder": {
-                  "placementId": 1
+                  "price": 1
                 }
               }
             },
@@ -67,7 +67,7 @@
               },
               "ext": {
                 "bidder": {
-                  "placementId": 1
+                  "price": 1
                 }
               }
             }
