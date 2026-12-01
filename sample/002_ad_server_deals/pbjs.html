@@ -228,7 +228,7 @@
         var scenarios = [{
             code: 'guaranteed-deal',
             title: 'Guaranteed deal, higher open bid',
-            note: 'The ad server returns a sponsorship. An open market bid has a higher price.',
+            note: 'The ad server returns a sponsorship with priority 1. An open market bid has a higher price.',
             bids: {
                 simadserver: { price: 4, dealid: 'sponsorship-1', deal: { type: 1, cpm: 20, priority: 1 } },
                 simssp: { price: 6 }
@@ -236,7 +236,7 @@
         }, {
             code: 'non-guaranteed-deal',
             title: 'Non-guaranteed deal, higher open bid',
-            note: 'The ad server returns a non-reservation deal. An open market bid has a higher price.',
+            note: 'The ad server returns a non-reservation deal with priority 8. An open market bid has a higher price.',
             bids: {
                 simadserver: { price: 2, dealid: 'pmp-1', deal: { type: 3, priority: 8 } },
                 simssp: { price: 6 }
@@ -361,10 +361,12 @@
 
         function showResults() {
             var responses = pbjs.getBidResponses();
+            // getBestBids ranks by deal priority first; getHighestCpmBids looks at the price only
+            var best = pbjs.getBestBids();
             var winners = {};
             document.getElementById('cards').innerHTML = scenarios.map(function (scenario) {
                 var bids = (responses[scenario.code] || {}).bids || [];
-                var winner = winners[scenario.code] = pbjs.getHighestCpmBids(scenario.code)[0];
+                var winner = winners[scenario.code] = best.filter(function (b) { return b.adUnitCode === scenario.code; })[0];
                 return '<section class="card" id="' + scenario.code + '">' +
                     '<header><h2>' + scenario.title + '</h2></header>' +
                     '<p class="note">' + scenario.note + '</p>' +
@@ -447,10 +449,12 @@
         <div class="panel">
             <p>Each card is one ad unit with its own bidders. All bidders are aliases of simadapter, and the
                 bidder params tell dealsim what to answer. Prices are test values in CPM: the price of 1000 impressions.
-                The highlighted bid is the one Prebid.js picks, the highest price.</p>
+                The highlighted bid is the one Prebid.js picks: the lowest deal priority number first, then the price. A bid
+                without a trusted deal has priority 12.</p>
             <p>Prebid.js sends <code>ext.prebid.as: {"ap": true, "apb": ["simadserver"]}</code> because of
                 <code>allowPriorityBids: ['simadserver']</code>. Prebid Server keeps valid deals from simadserver, sets
-                <code>source: "adserver"</code> and removes all other deals. It does not rank the bids by deal yet.</p>
+                <code>source: "adserver"</code> and removes all other deals. It does not rank the bids by deal yet;
+                the ranking on this page is done by Prebid.js.</p>
             <p>To see why a deal was removed, open the developer tools, select <strong>Network</strong>, click the
                 <code>auction</code> request and find <code>ext.debug.as.stripped</code> in the response.</p>
         </div>
