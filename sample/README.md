@@ -105,3 +105,5 @@ Open `http://localhost:8002/static/pbjs.html`, or send the request with curl:
 ```sh
 $ curl -s -X POST localhost:8002/openrtb2/auction -H 'Content-Type: application/json' --data @002_ad_server_deals/request.json
 ```
+
+`002_ad_server_deals/deal-scenario-matrix.html` is a standalone page; open it in a browser. It lists who wins an impression, the deal or the open market bid, for each combination of deal priority, `short_circuit`, auction mode and floor, as the draft specification describes them. Prebid Server does not implement `short_circuit`, `pre-auction` mode, the deal floor or ranking by deal yet.
