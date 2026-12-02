@@ -1,0 +1,108 @@
+{
+    "mockBidRequest": {
+        "id": "testRequestIdApp",
+        "app": {
+            "id": "testAppId",
+            "bundle": "com.publisher.app",
+            "publisher": {
+                "id": "testPublisherId"
+            }
+        },
+        "device": {
+            "ua": "test-user-agent",
+            "ip": "123.123.123.123",
+            "ifa": "test-ifa"
+        },
+        "imp": [{
+            "id": "testImpressionId",
+            "banner": {
+                "format": [{
+                    "w": 320,
+                    "h": 50
+                }]
+            },
+            "ext": {
+                "bidder": {
+                    "placementId": "testPlacementId"
+                }
+            }
+        }]
+    },
+
+    "httpCalls": [{
+        "expectedRequest": {
+            "uri": "http://test-request.com/prebid",
+            "body": {
+                "id": "testRequestIdApp",
+                "app": {
+                    "id": "testAppId",
+                    "bundle": "com.publisher.app",
+                    "publisher": {
+                        "id": "testPublisherId"
+                    }
+                },
+                "device": {
+                    "ua": "test-user-agent",
+                    "ip": "123.123.123.123",
+                    "ifa": "test-ifa"
+                },
+                "imp": [{
+                    "id": "testImpressionId",
+                    "banner": {
+                        "format": [{
+                            "w": 320,
+                            "h": 50
+                        }]
+                    },
+                    "ext": {
+                        "bidder": {
+                            "placementId": "testPlacementId"
+                        }
+                    }
+                }]
+            },
+            "impIDs":["testImpressionId"]
+        },
+        "mockResponse": {
+            "status": 200,
+            "body": {
+                "id": "testRequestIdApp",
+                "seatbid": [{
+                    "seat": "sevio",
+                    "bid": [{
+                        "id": "uniqueId",
+                        "impid": "testImpressionId",
+                        "price": 1.15,
+                        "adid": "advertiserUniqueId",
+                        "adm": "iframe-content",
+                        "cid": "campaignUniqueId",
+                        "crid": "creativeUniqueId",
+                        "h": 50,
+                        "w": 320,
+                        "mtype": 1
+                    }]
+                }],
+                "cur": "USD"
+            }
+        }
+    }],
+
+    "expectedBidResponses": [{
+        "currency": "USD",
+        "bids": [{
+            "bid": {
+                "id": "uniqueId",
+                "impid": "testImpressionId",
+                "price": 1.15,
+                "adm": "iframe-content",
+                "adid": "advertiserUniqueId",
+                "cid": "campaignUniqueId",
+                "crid": "creativeUniqueId",
+                "w": 320,
+                "h": 50,
+                "mtype": 1
+            },
+            "type": "banner"
+        }]
+    }]
+}
