@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/NYTimes/gziphandler"
+	"github.com/klauspost/compress/gzhttp"
 	"github.com/prebid/prebid-server/v4/config"
 	"github.com/prebid/prebid-server/v4/logger"
 	"github.com/prebid/prebid-server/v4/metrics"
@@ -119,7 +119,7 @@ func newSocketServer(cfg *config.Configuration, handler http.Handler) *http.Serv
 
 func getCompressionEnabledHandler(h http.Handler, compressionInfo config.CompressionInfo) http.Handler {
 	if compressionInfo.GZIP {
-		h = gziphandler.GzipHandler(h)
+		h = gzhttp.GzipHandler(h)
 	}
 	return h
 }
