@@ -1,7 +1,6 @@
 package sevio
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -24,7 +23,7 @@ type adapter struct {
 }
 
 func (adapter *adapter) MakeRequests(openRTBRequest *openrtb2.BidRequest, reqInfo *adapters.ExtraRequestInfo) (requestsToBidder []*adapters.RequestData, errs []error) {
-	openRTBRequestJSON, err := json.Marshal(openRTBRequest)
+	openRTBRequestJSON, err := jsonutil.Marshal(openRTBRequest)
 	if err != nil {
 		errs = append(errs, err)
 		return nil, errs
