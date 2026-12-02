@@ -23,9 +23,3 @@ capabilities:
       - banner
       - video
       - native
-userSync:
-  # epom_as supports user syncing, but the sync endpoint lives on the publisher's own
-  # Epom deployment, so it requires configuration by the host. Contact this bidder
-  # directly at the email address in this file to ask about enabling user sync.
-  supports:
-    - iframe
