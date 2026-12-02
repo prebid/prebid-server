@@ -1,0 +1,115 @@
+{
+  "mockBidRequest": {
+    "id": "request-id",
+    "imp": [
+      {
+        "id": "imp-1",
+        "banner": {
+          "format": [
+            {
+              "w": 300,
+              "h": 250
+            },
+            {
+              "w": 300,
+              "h": 600
+            }
+          ]
+        },
+        "tagid": "home/top",
+        "ext": {
+          "bidder": {
+            "accountId": 12,
+            "unit": "home/top"
+          }
+        }
+      }
+    ],
+    "site": {
+      "page": "https://www.example.fr/article",
+      "domain": "example.fr",
+      "publisher": {
+        "id": "12"
+      }
+    },
+    "device": {
+      "ua": "Mozilla/5.0",
+      "ip": "203.0.113.5"
+    },
+    "regs": {
+      "gdpr": 1
+    },
+    "user": {
+      "consent": "CONSENT"
+    }
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://ads.deepsmx.com/openrtb/prebid",
+        "headers": {
+          "Content-Type": [
+            "application/json;charset=utf-8"
+          ],
+          "Accept": [
+            "application/json"
+          ],
+          "X-Openrtb-Version": [
+            "2.6"
+          ]
+        },
+        "body": {
+          "id": "request-id",
+          "imp": [
+            {
+              "id": "imp-1",
+              "banner": {
+                "format": [
+                  {
+                    "w": 300,
+                    "h": 250
+                  },
+                  {
+                    "w": 300,
+                    "h": 600
+                  }
+                ]
+              },
+              "tagid": "home/top",
+              "ext": {
+                "bidder": {
+                  "accountId": 12,
+                  "unit": "home/top"
+                }
+              }
+            }
+          ],
+          "site": {
+            "page": "https://www.example.fr/article",
+            "domain": "example.fr",
+            "publisher": {
+              "id": "12"
+            }
+          },
+          "device": {
+            "ua": "Mozilla/5.0",
+            "ip": "203.0.113.5"
+          },
+          "regs": {
+            "gdpr": 1
+          },
+          "user": {
+            "consent": "CONSENT"
+          }
+        },
+        "impIDs": [
+          "imp-1"
+        ]
+      },
+      "mockResponse": {
+        "status": 204
+      }
+    }
+  ],
+  "expectedBidResponses": []
+}

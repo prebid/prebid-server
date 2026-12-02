@@ -1,0 +1,39 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "SmartXSP Adapter Params",
+  "description": "A schema which validates params accepted by the SmartXSP adapter",
+  "type": "object",
+  "properties": {
+    "accountId": {
+      "description": "SmartXSP publisher account ID",
+      "oneOf": [
+        { "type": "integer", "minimum": 1 },
+        { "type": "string", "pattern": "^[1-9][0-9]*$" }
+      ]
+    },
+    "unit": {
+      "type": "string",
+      "minLength": 1,
+      "description": "SmartXSP ad unit path; defaults to imp.tagid"
+    },
+    "kv": {
+      "type": "object",
+      "description": "Key-values for SmartXSP line item targeting",
+      "additionalProperties": {
+        "oneOf": [
+          { "type": "string" },
+          { "type": "array", "items": { "type": "string" } }
+        ]
+      }
+    },
+    "test": {
+      "type": "boolean",
+      "enum": [true],
+      "description": "Always returns a fixed, non billable test bid"
+    }
+  },
+  "anyOf": [
+    { "required": ["accountId"] },
+    { "required": ["test"] }
+  ]
+}
