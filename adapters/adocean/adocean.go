@@ -198,6 +198,9 @@ func buildQuery(request *openrtb2.BidRequest, imp *openrtb2.Imp, params *openrtb
 			query.Set(key, strconv.FormatBool(typedValue))
 		}
 	}
+	if request.App != nil && request.App.Domain != "" && !query.Has("href") {
+		query.Set("href", request.App.Domain)
+	}
 
 	query.Set("pbsrv_v", adapterVersion)
 	query.Set("emitter", params.EmitterPrefix)

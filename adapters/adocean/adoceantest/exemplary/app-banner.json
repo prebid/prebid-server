@@ -1,0 +1,83 @@
+{
+  "mockBidRequest": {
+    "id": "app-banner-request",
+    "test": 1,
+    "device": {
+      "ua": "test-user-agent",
+      "ip": "1.0.0.0"
+    },
+    "app": {
+      "bundle": "com.example.app",
+      "domain": "app.example.com"
+    },
+    "imp": [
+      {
+        "id": "app-banner-imp",
+        "banner": {
+          "format": [
+            {"w": 300, "h": 250}
+          ]
+        },
+        "ext": {
+          "bidder": {
+            "emitterPrefix": "myao",
+            "masterId": "tmYF.DMl7ZBq.Nqt2Bq4FutQTJfTpxCOmtNPZoQUDcL.G7",
+            "slaveId": "adoceanmyaozpniqismex"
+          }
+        }
+      }
+    ]
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://prebid-ads.adocean.pl/_10000000/ad.json?aosize=300x250&emitter=myao&href=app.example.com&id=tmYF.DMl7ZBq.Nqt2Bq4FutQTJfTpxCOmtNPZoQUDcL.G7&pbsrv_v=2.0.0&slaves=zpniqismex",
+        "headers": {
+          "Accept": ["application/json"],
+          "Content-Type": ["application/json;charset=utf-8"],
+          "User-Agent": ["test-user-agent"],
+          "X-Forwarded-For": ["1.0.0.0"]
+        },
+        "impIDs": ["app-banner-imp"]
+      },
+      "mockResponse": {
+        "status": 200,
+        "body": [
+          {
+            "id": "adoceanmyaozpniqismex",
+            "price": "0.019000",
+            "ttl": "360",
+            "crid": "veeinoriep",
+            "currency": "EUR",
+            "width": "300",
+            "height": "250",
+            "isVideo": false,
+            "code": "%3C!--%20Creative%20--%3E",
+            "adomain": ["adocean.pl"]
+          }
+        ]
+      }
+    }
+  ],
+  "expectedBidResponses": [
+    {
+      "currency": "EUR",
+      "bids": [
+        {
+          "bid": {
+            "id": "30470a14-2949-4110-abce-b62d57304ad5",
+            "impid": "app-banner-imp",
+            "price": 0.019,
+            "adm": "<!-- Creative -->",
+            "crid": "veeinoriep",
+            "adomain": ["adocean.pl"],
+            "w": 300,
+            "h": 250,
+            "exp": 360
+          },
+          "type": "banner"
+        }
+      ]
+    }
+  ]
+}
