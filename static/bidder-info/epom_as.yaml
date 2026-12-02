@@ -23,3 +23,10 @@ capabilities:
       - banner
       - video
       - native
+userSync:
+  # The sync URL lives on each Epom network's own serving domain, where its identity cookie
+  # is, so a host configures it for the one network it serves:
+  # https://<serving domain>/hb/usersync?gdpr={{.GDPR}}&gdprConsentIab={{.GDPRConsent}}&redir={{.RedirectURL}}
+  # The network reads the synced id from user.buyeruid. Contact the maintainer for the domain.
+  supports:
+    - redirect
