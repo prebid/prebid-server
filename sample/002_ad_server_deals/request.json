@@ -1,5 +1,5 @@
 {
-  "id": "dealsim-curl",
+  "id": "echoserver-curl",
   "site": {"page": "http://localhost:8002/static/pbjs.html"},
   "imp": [
     {"id": "guaranteed-deal", "banner": {"format": [{"w": 300, "h": 250}]}, "ext": {"prebid": {"bidder": {
@@ -14,7 +14,7 @@
   ],
   "test": 1,
   "ext": {"prebid": {
-    "aliases": {"simadserver": "simadapter", "simssp": "simadapter", "simuntrusted": "simadapter"},
+    "aliases": {"simadserver": "echo", "simssp": "echo", "simuntrusted": "echo"},
     "as": {"ap": true, "apb": ["simadserver"]}
   }}
 }

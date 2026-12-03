@@ -30,7 +30,7 @@ services:
     container_name: 002_ad_server_deals
     privileged: true
     depends_on:
-      dealsim:
+      echoserver:
         condition: service_healthy
     # own host ports, so this sample can run next to 001_banner
     ports:
@@ -40,15 +40,15 @@ services:
       - ../sample/002_ad_server_deals/app.yaml:/usr/local/bin/pbs.yaml
       - ../sample/002_ad_server_deals/pbjs.html:/usr/local/bin/static/pbjs.html
 
-  dealsim:
+  echoserver:
     image: golang:1.25
-    container_name: dealsim
-    working_dir: /dealsim
+    container_name: echoserver
+    working_dir: /echoserver
     command: go run .
-    # go run compiles first; Prebid Server waits until dealsim answers
+    # go run compiles first; Prebid Server waits until echoserver answers
     healthcheck:
       test: ["CMD", "curl", "-s", "-o", "/dev/null", "-X", "POST", "-d", "{}", "localhost:8080/bid"]
       interval: 2s
       retries: 60
     volumes:
-      - ../sample/002_ad_server_deals/dealsim:/dealsim
+      - ../sample/002_ad_server_deals/echoserver:/echoserver

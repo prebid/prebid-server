@@ -1,7 +1,7 @@
-// Command dealsim is a fake OpenRTB bidder for the 002_ad_server_deals sample. Prebid Server calls
-// it through simadapter, whose endpoint the sample config points here, so dealsim runs outside
+// Command echoserver is a fake OpenRTB bidder for the 002_ad_server_deals sample. Prebid Server calls
+// it through the echo adapter, whose endpoint the sample config points here, so echoserver runs outside
 // Prebid Server like a real bidder. The bidder params of each impression say what to answer, so a
-// page can register simadapter under several aliases and give each of them a different role:
+// page can register the echo adapter under several aliases and give each of them a different role:
 //
 //	{}                                           open market bid, random price
 //	{"price": 6}                                 open market bid, fixed price
@@ -50,7 +50,7 @@ type bid struct {
 	Ext    json.RawMessage `json:"ext,omitempty"`
 }
 
-// params is imp.ext.bidder: what the page wants dealsim to answer for this impression.
+// params is imp.ext.bidder: what the page wants echoserver to answer for this impression.
 type params struct {
 	Price  *float64        `json:"price"`
 	DealID string          `json:"dealid"`
@@ -71,7 +71,7 @@ func makeBid(imp imp) (bid, bool) {
 		ID:     fmt.Sprintf("%016x", rand.Uint64()),
 		ImpID:  imp.ID,
 		Price:  price,
-		CrID:   "dealsim",
+		CrID:   "echoserver",
 		DealID: p.DealID,
 		MType:  1, // banner
 	}
@@ -82,7 +82,7 @@ func makeBid(imp imp) (bid, bool) {
 	if p.DealID != "" {
 		label = "deal " + html.EscapeString(p.DealID)
 	}
-	b.AdM = fmt.Sprintf(`<body style="margin:0"><div style="box-sizing:border-box;width:%dpx;height:%dpx;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:6px;background:linear-gradient(135deg,#3b5bdb,#7048e8);color:#fff;font:600 20px sans-serif;text-align:center"><div style="font-size:12px;letter-spacing:2px;opacity:.75">DEALSIM</div><div>%s</div><div style="font-size:28px">$%.2f</div></div></body>`, b.W, b.H, label, price)
+	b.AdM = fmt.Sprintf(`<body style="margin:0"><div style="box-sizing:border-box;width:%dpx;height:%dpx;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:6px;background:linear-gradient(135deg,#3b5bdb,#7048e8);color:#fff;font:600 20px sans-serif;text-align:center"><div style="font-size:12px;letter-spacing:2px;opacity:.75">ECHOSERVER</div><div>%s</div><div style="font-size:28px">$%.2f</div></div></body>`, b.W, b.H, label, price)
 	if len(p.Deal) > 0 {
 		b.Ext = json.RawMessage(`{"prebid":{"deal":` + string(p.Deal) + `}}`)
 	}
@@ -120,6 +120,6 @@ func main() {
 		addr = ":" + port
 	}
 	http.HandleFunc("POST /bid", handleBid)
-	log.Printf("dealsim listening on %s", addr)
+	log.Printf("echoserver listening on %s", addr)
 	log.Fatal(http.ListenAndServe(addr, nil))
 }

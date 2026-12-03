@@ -76,16 +76,16 @@ $ docker-compose up <number>_<name> --force-recreate
 
 Shows deal metadata from an ad server adapter (`seatbid[].bid[].ext.prebid.deal`) end to end: Prebid JS → Prebid Server → a fake bidder. It uses ports 8002 and 6062, so it can run next to `001_banner`.
 
-- `simadapter` is a passthrough adapter for demos, debugging and end-to-end tests. It sends the bid request unchanged to the endpoint from the host config and returns the bids unchanged. It is disabled by default and has no endpoint of its own; this sample enables it in `app.yaml`:
+- `echo` is a passthrough adapter for demos, debugging and end-to-end tests. It sends the bid request unchanged to the endpoint from the host config and returns the bids unchanged. It is disabled by default and has no endpoint of its own; this sample enables it in `app.yaml`:
 
   ```yaml
   adapters:
-    simadapter:
+    echo:
       disabled: false
-      endpoint: "http://dealsim:8080/bid"
+      endpoint: "http://echoserver:8080/bid"
   ```
 
-- `dealsim` is the fake bidder. It runs in its own container. The bidder params of each impression tell it what to answer:
+- `echoserver` is the fake bidder. It runs in its own container. The bidder params of each impression tell it what to answer:
 
   | Params | Answer |
   |---|---|
@@ -94,7 +94,7 @@ Shows deal metadata from an ad server adapter (`seatbid[].bid[].ext.prebid.deal`
   | `{"price": 4, "dealid": "d1", "deal": {"type": 1, "cpm": 20, "priority": 1}}` | deal bid; `deal` is returned as `bid.ext.prebid.deal` |
   | `{"nobid": true}` | no bid |
 
-- One adapter acts as several bidders. The page and `request.json` declare aliases of `simadapter` in `ext.prebid.aliases` and trust only `simadserver` in `ext.prebid.as.apb`. The page uses `simadserver`, `simssp`, `simssp2` and `simuntrusted`. Each ad unit on the page is one scenario, for example a guaranteed deal against a higher open market bid. To add a scenario, add an entry to `scenarios` in `pbjs.html`.
+- One adapter acts as several bidders. The page and `request.json` declare aliases of `echo` in `ext.prebid.aliases` and trust only `simadserver` in `ext.prebid.as.apb`. The page uses `simadserver`, `simssp`, `simssp2` and `simuntrusted`. Each ad unit on the page is one scenario, for example a guaranteed deal against a higher open market bid. To add a scenario, add an entry to `scenarios` in `pbjs.html`.
 
 ```sh
 $ docker-compose up 002_ad_server_deals

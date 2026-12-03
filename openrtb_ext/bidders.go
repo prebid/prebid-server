@@ -115,6 +115,7 @@ var coreBidderNames []BidderName = []BidderName{
 	BidderDefinemedia,
 	BidderDianomi,
 	BidderDisplayio,
+	BidderEcho,
 	BidderEdge226,
 	BidderDmx,
 	BidderDriftPixel,
@@ -241,7 +242,6 @@ var coreBidderNames []BidderName = []BidderName{
 	BidderShowheroes,
 	BidderSilverMob,
 	BidderSilverPush,
-	BidderSimAdapter,
 	BidderSmaato,
 	BidderSmartAdserver,
 	BidderSmartHub,
@@ -514,6 +514,7 @@ const (
 	BidderDefinemedia       BidderName = "definemedia"
 	BidderDianomi           BidderName = "dianomi"
 	BidderDisplayio         BidderName = "displayio"
+	BidderEcho              BidderName = "echo"
 	BidderEdge226           BidderName = "edge226"
 	BidderDmx               BidderName = "dmx"
 	BidderDriftPixel        BidderName = "driftpixel"
@@ -640,7 +641,6 @@ const (
 	BidderShowheroes        BidderName = "showheroes"
 	BidderSilverMob         BidderName = "silvermob"
 	BidderSilverPush        BidderName = "silverpush"
-	BidderSimAdapter        BidderName = "simadapter"
 	BidderSmaato            BidderName = "smaato"
 	BidderSmartAdserver     BidderName = "smartadserver"
 	BidderSmartHub          BidderName = "smarthub"

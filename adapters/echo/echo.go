@@ -1,7 +1,7 @@
-// Package simadapter is a passthrough adapter for local demos and end-to-end tests: it sends the
+// Package echo is a passthrough adapter for local demos and end-to-end tests: it sends the
 // request unchanged to a simulated bidder and returns its bids unchanged. It is disabled by default
 // and has no endpoint of its own; the host config must enable it and set the endpoint.
-package simadapter
+package echo
 
 import (
 	"fmt"
@@ -19,7 +19,7 @@ type adapter struct {
 	endpoint string
 }
 
-// Builder builds a new instance of the simadapter adapter for the given bidder with the given config.
+// Builder builds a new instance of the echo adapter for the given bidder with the given config.
 func Builder(bidderName openrtb_ext.BidderName, config config.Adapter, server config.Server) (adapters.Bidder, error) {
 	return &adapter{endpoint: config.Endpoint}, nil
 }
