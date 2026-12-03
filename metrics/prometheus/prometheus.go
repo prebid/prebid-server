@@ -699,9 +699,7 @@ func (m *Metrics) RecordConnectionAccept(success bool) {
 	if success {
 		m.connectionsOpened.Inc()
 	} else {
-		m.connectionsError.With(prometheus.Labels{
-			connectionErrorLabel: connectionAcceptError,
-		}).Inc()
+		m.connectionsError.WithLabelValues(connectionAcceptError).Inc()
 	}
 }
 
@@ -713,35 +711,24 @@ func (m *Metrics) RecordConnectionClose(success bool) {
 	if success {
 		m.connectionsClosed.Inc()
 	} else {
-		m.connectionsError.With(prometheus.Labels{
-			connectionErrorLabel: connectionCloseError,
-		}).Inc()
+		m.connectionsError.WithLabelValues(connectionCloseError).Inc()
 	}
 }
 
 func (m *Metrics) RecordRequest(labels metrics.Labels) {
-	m.requests.With(prometheus.Labels{
-		requestTypeLabel:   string(labels.RType),
-		requestStatusLabel: string(labels.RequestStatus),
-	}).Inc()
+	m.requests.WithLabelValues(string(labels.RType), string(labels.RequestStatus)).Inc()
 
 	if labels.RequestSize > 0 && labels.RType != metrics.ReqTypeAMP {
 		endpoint := metrics.GetEndpointFromRequestType(labels.RType)
-		m.requestsSize.With(prometheus.Labels{
-			requestEndpointLabel: string(endpoint),
-		}).Observe(float64(labels.RequestSize))
+		m.requestsSize.WithLabelValues(string(endpoint)).Observe(float64(labels.RequestSize))
 	}
 
 	if labels.CookieFlag == metrics.CookieFlagNo {
-		m.requestsWithoutCookie.With(prometheus.Labels{
-			requestTypeLabel: string(labels.RType),
-		}).Inc()
+		m.requestsWithoutCookie.WithLabelValues(string(labels.RType)).Inc()
 	}
 
 	if labels.PubID != metrics.PublisherUnknown {
-		m.accountRequests.With(prometheus.Labels{
-			accountLabel: labels.PubID,
-		}).Inc()
+		m.accountRequests.WithLabelValues(labels.PubID).Inc()
 	}
 }
 
@@ -749,9 +736,7 @@ func (m *Metrics) RecordDebugRequest(debugEnabled bool, pubID string) {
 	if debugEnabled {
 		m.debugRequests.Inc()
 		if !m.metricsDisabled.AccountDebug && pubID != metrics.PublisherUnknown {
-			m.accountDebugRequests.With(prometheus.Labels{
-				accountLabel: pubID,
-			}).Inc()
+			m.accountDebugRequests.WithLabelValues(pubID).Inc()
 		}
 	}
 }
@@ -759,9 +744,7 @@ func (m *Metrics) RecordDebugRequest(debugEnabled bool, pubID string) {
 func (m *Metrics) RecordStoredResponse(pubId string) {
 	m.storedResponses.Inc()
 	if !m.metricsDisabled.AccountStoredResponses && pubId != metrics.PublisherUnknown {
-		m.accountStoredResponses.With(prometheus.Labels{
-			accountLabel: pubId,
-		}).Inc()
+		m.accountStoredResponses.WithLabelValues(pubId).Inc()
 	}
 }
 
@@ -771,104 +754,71 @@ func (m *Metrics) RecordGvlListRequest() {
 
 func (m *Metrics) RecordLiveGVLFetch(success bool) {
 	if success {
-		m.liveGVLFetch.With(prometheus.Labels{
-			successLabel: requestSuccessful,
-		}).Inc()
+		m.liveGVLFetch.WithLabelValues(requestSuccessful).Inc()
 	} else {
-		m.liveGVLFetch.With(prometheus.Labels{
-			successLabel: requestFailed,
-		}).Inc()
+		m.liveGVLFetch.WithLabelValues(requestFailed).Inc()
 	}
 }
 
 func (m *Metrics) RecordImps(labels metrics.ImpLabels) {
-	m.impressions.With(prometheus.Labels{
-		isBannerLabel: strconv.FormatBool(labels.BannerImps),
-		isVideoLabel:  strconv.FormatBool(labels.VideoImps),
-		isAudioLabel:  strconv.FormatBool(labels.AudioImps),
-		isNativeLabel: strconv.FormatBool(labels.NativeImps),
-	}).Inc()
+	m.impressions.WithLabelValues(
+		strconv.FormatBool(labels.BannerImps),
+		strconv.FormatBool(labels.VideoImps),
+		strconv.FormatBool(labels.AudioImps),
+		strconv.FormatBool(labels.NativeImps),
+	).Inc()
 }
 
 func (m *Metrics) RecordRequestTime(labels metrics.Labels, length time.Duration) {
 	if labels.RequestStatus == metrics.RequestStatusOK {
-		m.requestsTimer.With(prometheus.Labels{
-			requestTypeLabel: string(labels.RType),
-		}).Observe(length.Seconds())
+		m.requestsTimer.WithLabelValues(string(labels.RType)).Observe(length.Seconds())
 	}
 }
 
 func (m *Metrics) RecordStoredDataFetchTime(labels metrics.StoredDataLabels, length time.Duration) {
 	switch labels.DataType {
 	case metrics.AccountDataType:
-		m.storedAccountFetchTimer.With(prometheus.Labels{
-			storedDataFetchTypeLabel: string(labels.DataFetchType),
-		}).Observe(length.Seconds())
+		m.storedAccountFetchTimer.WithLabelValues(string(labels.DataFetchType)).Observe(length.Seconds())
 	case metrics.AMPDataType:
-		m.storedAMPFetchTimer.With(prometheus.Labels{
-			storedDataFetchTypeLabel: string(labels.DataFetchType),
-		}).Observe(length.Seconds())
+		m.storedAMPFetchTimer.WithLabelValues(string(labels.DataFetchType)).Observe(length.Seconds())
 	case metrics.CategoryDataType:
-		m.storedCategoryFetchTimer.With(prometheus.Labels{
-			storedDataFetchTypeLabel: string(labels.DataFetchType),
-		}).Observe(length.Seconds())
+		m.storedCategoryFetchTimer.WithLabelValues(string(labels.DataFetchType)).Observe(length.Seconds())
 	case metrics.RequestDataType:
-		m.storedRequestFetchTimer.With(prometheus.Labels{
-			storedDataFetchTypeLabel: string(labels.DataFetchType),
-		}).Observe(length.Seconds())
+		m.storedRequestFetchTimer.WithLabelValues(string(labels.DataFetchType)).Observe(length.Seconds())
 	case metrics.VideoDataType:
-		m.storedVideoFetchTimer.With(prometheus.Labels{
-			storedDataFetchTypeLabel: string(labels.DataFetchType),
-		}).Observe(length.Seconds())
+		m.storedVideoFetchTimer.WithLabelValues(string(labels.DataFetchType)).Observe(length.Seconds())
 	case metrics.ResponseDataType:
-		m.storedResponsesFetchTimer.With(prometheus.Labels{
-			storedDataFetchTypeLabel: string(labels.DataFetchType),
-		}).Observe(length.Seconds())
+		m.storedResponsesFetchTimer.WithLabelValues(string(labels.DataFetchType)).Observe(length.Seconds())
 	}
 }
 
 func (m *Metrics) RecordStoredDataError(labels metrics.StoredDataLabels) {
 	switch labels.DataType {
 	case metrics.AccountDataType:
-		m.storedAccountErrors.With(prometheus.Labels{
-			storedDataErrorLabel: string(labels.Error),
-		}).Inc()
+		m.storedAccountErrors.WithLabelValues(string(labels.Error)).Inc()
 	case metrics.AMPDataType:
-		m.storedAMPErrors.With(prometheus.Labels{
-			storedDataErrorLabel: string(labels.Error),
-		}).Inc()
+		m.storedAMPErrors.WithLabelValues(string(labels.Error)).Inc()
 	case metrics.CategoryDataType:
-		m.storedCategoryErrors.With(prometheus.Labels{
-			storedDataErrorLabel: string(labels.Error),
-		}).Inc()
+		m.storedCategoryErrors.WithLabelValues(string(labels.Error)).Inc()
 	case metrics.RequestDataType:
-		m.storedRequestErrors.With(prometheus.Labels{
-			storedDataErrorLabel: string(labels.Error),
-		}).Inc()
+		m.storedRequestErrors.WithLabelValues(string(labels.Error)).Inc()
 	case metrics.VideoDataType:
-		m.storedVideoErrors.With(prometheus.Labels{
-			storedDataErrorLabel: string(labels.Error),
-		}).Inc()
+		m.storedVideoErrors.WithLabelValues(string(labels.Error)).Inc()
 	case metrics.ResponseDataType:
-		m.storedResponsesErrors.With(prometheus.Labels{
-			storedDataErrorLabel: string(labels.Error),
-		}).Inc()
+		m.storedResponsesErrors.WithLabelValues(string(labels.Error)).Inc()
 	}
 }
 
 func (m *Metrics) RecordAdapterRequest(labels metrics.AdapterLabels) {
 	lowerCasedAdapter := strings.ToLower(string(labels.Adapter))
-	m.adapterRequests.With(prometheus.Labels{
-		adapterLabel: lowerCasedAdapter,
-		cookieLabel:  string(labels.CookieFlag),
-		hasBidsLabel: strconv.FormatBool(labels.AdapterBids == metrics.AdapterBidPresent),
-	}).Inc()
+	m.adapterRequests.WithLabelValues(
+		lowerCasedAdapter,
+		string(labels.CookieFlag),
+		strconv.FormatBool(labels.AdapterBids == metrics.AdapterBidPresent),
+	).Inc()
 
 	for err := range labels.AdapterErrors {
-		m.adapterErrors.With(prometheus.Labels{
-			adapterLabel:      lowerCasedAdapter,
-			adapterErrorLabel: string(err),
-		}).Inc()
+		m.adapterErrors.WithLabelValues(lowerCasedAdapter, string(err)).Inc()
 	}
 }
 
@@ -881,18 +831,12 @@ func (m *Metrics) RecordAdapterConnections(adapterName openrtb_ext.BidderName, c
 	}
 
 	if connWasReused {
-		m.adapterReusedConnections.With(prometheus.Labels{
-			adapterLabel: lowerCasedAdapterName,
-		}).Inc()
+		m.adapterReusedConnections.WithLabelValues(lowerCasedAdapterName).Inc()
 	} else {
-		m.adapterCreatedConnections.With(prometheus.Labels{
-			adapterLabel: lowerCasedAdapterName,
-		}).Inc()
+		m.adapterCreatedConnections.WithLabelValues(lowerCasedAdapterName).Inc()
 	}
 
-	m.adapterConnectionWaitTime.With(prometheus.Labels{
-		adapterLabel: lowerCasedAdapterName,
-	}).Observe(connWaitTime.Seconds())
+	m.adapterConnectionWaitTime.WithLabelValues(lowerCasedAdapterName).Observe(connWaitTime.Seconds())
 }
 
 func (m *Metrics) RecordDNSTime(dnsLookupTime time.Duration) {
@@ -908,9 +852,7 @@ func (m *Metrics) RecordBidderServerResponseTime(bidderServerResponseTime time.D
 }
 
 func (m *Metrics) RecordAdapterPanic(labels metrics.AdapterLabels) {
-	m.adapterPanics.With(prometheus.Labels{
-		adapterLabel: strings.ToLower(string(labels.Adapter)),
-	}).Inc()
+	m.adapterPanics.WithLabelValues(strings.ToLower(string(labels.Adapter))).Inc()
 }
 
 func (m *Metrics) RecordAdapterBidReceived(labels metrics.AdapterLabels, bidType openrtb_ext.BidType, hasAdm bool) {
@@ -919,99 +861,62 @@ func (m *Metrics) RecordAdapterBidReceived(labels metrics.AdapterLabels, bidType
 		markupDelivery = markupDeliveryAdm
 	}
 
-	m.adapterBids.With(prometheus.Labels{
-		adapterLabel:        strings.ToLower(string(labels.Adapter)),
-		markupDeliveryLabel: markupDelivery,
-	}).Inc()
+	m.adapterBids.WithLabelValues(strings.ToLower(string(labels.Adapter)), markupDelivery).Inc()
 }
 
 func (m *Metrics) RecordAdapterPrice(labels metrics.AdapterLabels, cpm float64) {
-	m.adapterPrices.With(prometheus.Labels{
-		adapterLabel: strings.ToLower(string(labels.Adapter)),
-	}).Observe(cpm)
+	m.adapterPrices.WithLabelValues(strings.ToLower(string(labels.Adapter))).Observe(cpm)
 }
 
 func (m *Metrics) RecordOverheadTime(overhead metrics.OverheadType, duration time.Duration) {
-	m.overheadTimer.With(prometheus.Labels{
-		overheadTypeLabel: overhead.String(),
-	}).Observe(duration.Seconds())
+	m.overheadTimer.WithLabelValues(overhead.String()).Observe(duration.Seconds())
 }
 
 func (m *Metrics) RecordAdapterTime(labels metrics.AdapterLabels, length time.Duration) {
 	if len(labels.AdapterErrors) == 0 {
-		m.adapterRequestsTimer.With(prometheus.Labels{
-			adapterLabel: strings.ToLower(string(labels.Adapter)),
-		}).Observe(length.Seconds())
+		m.adapterRequestsTimer.WithLabelValues(strings.ToLower(string(labels.Adapter))).Observe(length.Seconds())
 	}
 }
 
 func (m *Metrics) RecordCookieSync(status metrics.CookieSyncStatus) {
-	m.cookieSync.With(prometheus.Labels{
-		statusLabel: string(status),
-	}).Inc()
+	m.cookieSync.WithLabelValues(string(status)).Inc()
 }
 
 func (m *Metrics) RecordSyncerRequest(key string, status metrics.SyncerCookieSyncStatus) {
-	m.syncerRequests.With(prometheus.Labels{
-		syncerLabel: key,
-		statusLabel: string(status),
-	}).Inc()
+	m.syncerRequests.WithLabelValues(key, string(status)).Inc()
 }
 
 func (m *Metrics) RecordSetUid(status metrics.SetUidStatus) {
-	m.setUid.With(prometheus.Labels{
-		statusLabel: string(status),
-	}).Inc()
+	m.setUid.WithLabelValues(string(status)).Inc()
 }
 
 func (m *Metrics) RecordSyncerSet(key string, status metrics.SyncerSetUidStatus) {
-	m.syncerSets.With(prometheus.Labels{
-		syncerLabel: key,
-		statusLabel: string(status),
-	}).Inc()
+	m.syncerSets.WithLabelValues(key, string(status)).Inc()
 }
 
 func (m *Metrics) RecordStoredReqCacheResult(cacheResult metrics.CacheResult, inc int) {
-	m.storedRequestCacheResult.With(prometheus.Labels{
-		cacheResultLabel: string(cacheResult),
-	}).Add(float64(inc))
+	m.storedRequestCacheResult.WithLabelValues(string(cacheResult)).Add(float64(inc))
 }
 
 func (m *Metrics) RecordStoredImpCacheResult(cacheResult metrics.CacheResult, inc int) {
-	m.storedImpressionsCacheResult.With(prometheus.Labels{
-		cacheResultLabel: string(cacheResult),
-	}).Add(float64(inc))
+	m.storedImpressionsCacheResult.WithLabelValues(string(cacheResult)).Add(float64(inc))
 }
 
 func (m *Metrics) RecordAccountCacheResult(cacheResult metrics.CacheResult, inc int) {
-	m.accountCacheResult.With(prometheus.Labels{
-		cacheResultLabel: string(cacheResult),
-	}).Add(float64(inc))
+	m.accountCacheResult.WithLabelValues(string(cacheResult)).Add(float64(inc))
 }
 
 func (m *Metrics) RecordFetcherResult(subsystem string, result metrics.FetcherResult) {
-	m.FetcherResult.With(prometheus.Labels{
-		subsystemLabel:     subsystem,
-		FetcherResultLabel: string(result),
-	}).Inc()
+	m.FetcherResult.WithLabelValues(subsystem, string(result)).Inc()
 }
 
 func (m *Metrics) RecordFetcherBackendFetch(subsystem string, operation metrics.FetcherOperation, result metrics.FetcherBackendResult, length time.Duration) {
-	m.fetcherBackendFetch.With(prometheus.Labels{
-		subsystemLabel:     subsystem,
-		operationLabel:     string(operation),
-		FetcherResultLabel: string(result),
-	}).Inc()
-	m.fetcherBackendFetchTimer.With(prometheus.Labels{
-		subsystemLabel: subsystem,
-		operationLabel: string(operation),
-	}).Observe(length.Seconds())
+	m.fetcherBackendFetch.WithLabelValues(subsystem, string(operation), string(result)).Inc()
+	m.fetcherBackendFetchTimer.WithLabelValues(subsystem, string(operation)).Observe(length.Seconds())
 }
 
 func (m *Metrics) RecordPrebidCacheRequestTime(success bool, length time.Duration) {
-	m.prebidCacheWriteTimer.With(prometheus.Labels{
-		successLabel: strconv.FormatBool(success),
-	}).Observe(length.Seconds())
+	m.prebidCacheWriteTimer.WithLabelValues(strconv.FormatBool(success)).Observe(length.Seconds())
 }
 
 func (m *Metrics) RecordRequestQueueTime(success bool, requestType metrics.RequestType, length time.Duration) {
@@ -1019,49 +924,32 @@ func (m *Metrics) RecordRequestQueueTime(success bool, requestType metrics.Reque
 	if success {
 		successLabelFormatted = requestSuccessLabel
 	}
-	m.requestsQueueTimer.With(prometheus.Labels{
-		requestTypeLabel:   string(requestType),
-		requestStatusLabel: successLabelFormatted,
-	}).Observe(length.Seconds())
+	m.requestsQueueTimer.WithLabelValues(string(requestType), successLabelFormatted).Observe(length.Seconds())
 }
 
 func (m *Metrics) RecordTimeoutNotice(success bool) {
 	if success {
-		m.timeoutNotifications.With(prometheus.Labels{
-			successLabel: requestSuccessful,
-		}).Inc()
+		m.timeoutNotifications.WithLabelValues(requestSuccessful).Inc()
 	} else {
-		m.timeoutNotifications.With(prometheus.Labels{
-			successLabel: requestFailed,
-		}).Inc()
+		m.timeoutNotifications.WithLabelValues(requestFailed).Inc()
 	}
 }
 
 func (m *Metrics) RecordRequestPrivacy(privacy metrics.PrivacyLabels) {
 	if privacy.CCPAProvided {
-		m.privacyCCPA.With(prometheus.Labels{
-			sourceLabel: sourceRequest,
-			optOutLabel: strconv.FormatBool(privacy.CCPAEnforced),
-		}).Inc()
+		m.privacyCCPA.WithLabelValues(sourceRequest, strconv.FormatBool(privacy.CCPAEnforced)).Inc()
 	}
 
 	if privacy.COPPAEnforced {
-		m.privacyCOPPA.With(prometheus.Labels{
-			sourceLabel: sourceRequest,
-		}).Inc()
+		m.privacyCOPPA.WithLabelValues(sourceRequest).Inc()
 	}
 
 	if privacy.GDPREnforced {
-		m.privacyTCF.With(prometheus.Labels{
-			versionLabel: string(privacy.GDPRTCFVersion),
-			sourceLabel:  sourceRequest,
-		}).Inc()
+		m.privacyTCF.WithLabelValues(string(privacy.GDPRTCFVersion), sourceRequest).Inc()
 	}
 
 	if privacy.LMTEnforced {
-		m.privacyLMT.With(prometheus.Labels{
-			sourceLabel: sourceRequest,
-		}).Inc()
+		m.privacyLMT.WithLabelValues(sourceRequest).Inc()
 	}
 }
 
@@ -1070,9 +958,7 @@ func (m *Metrics) RecordAdapterBuyerUIDScrubbed(adapterName openrtb_ext.BidderNa
 		return
 	}
 
-	m.adapterScrubbedBuyerUIDs.With(prometheus.Labels{
-		adapterLabel: strings.ToLower(string(adapterName)),
-	}).Inc()
+	m.adapterScrubbedBuyerUIDs.WithLabelValues(strings.ToLower(string(adapterName))).Inc()
 }
 
 func (m *Metrics) RecordAdapterGDPRRequestBlocked(adapterName openrtb_ext.BidderName) {
@@ -1080,20 +966,14 @@ func (m *Metrics) RecordAdapterGDPRRequestBlocked(adapterName openrtb_ext.Bidder
 		return
 	}
 
-	m.adapterGDPRBlockedRequests.With(prometheus.Labels{
-		adapterLabel: strings.ToLower(string(adapterName)),
-	}).Inc()
+	m.adapterGDPRBlockedRequests.WithLabelValues(strings.ToLower(string(adapterName))).Inc()
 }
 
 func (m *Metrics) RecordAdsCertReq(success bool) {
 	if success {
-		m.adsCertRequests.With(prometheus.Labels{
-			successLabel: requestSuccessful,
-		}).Inc()
+		m.adsCertRequests.WithLabelValues(requestSuccessful).Inc()
 	} else {
-		m.adsCertRequests.With(prometheus.Labels{
-			successLabel: requestFailed,
-		}).Inc()
+		m.adsCertRequests.WithLabelValues(requestFailed).Inc()
 	}
 }
 func (m *Metrics) RecordAdsCertSignTime(adsCertSignTime time.Duration) {
@@ -1102,114 +982,76 @@ func (m *Metrics) RecordAdsCertSignTime(adsCertSignTime time.Duration) {
 
 func (m *Metrics) RecordBidValidationCreativeSizeError(adapter openrtb_ext.BidderName, account string) {
 	lowerCasedAdapter := strings.ToLower(string(adapter))
-	m.adapterBidResponseValidationSizeError.With(prometheus.Labels{
-		adapterLabel: lowerCasedAdapter, successLabel: successLabel,
-	}).Inc()
+	m.adapterBidResponseValidationSizeError.WithLabelValues(lowerCasedAdapter, successLabel).Inc()
 
 	if !m.metricsDisabled.AccountAdapterDetails && account != metrics.PublisherUnknown {
-		m.accountBidResponseValidationSizeError.With(prometheus.Labels{
-			accountLabel: account, successLabel: successLabel,
-		}).Inc()
+		m.accountBidResponseValidationSizeError.WithLabelValues(account, successLabel).Inc()
 	}
 }
 
 func (m *Metrics) RecordBidValidationCreativeSizeWarn(adapter openrtb_ext.BidderName, account string) {
 	lowerCasedAdapter := strings.ToLower(string(adapter))
-	m.adapterBidResponseValidationSizeWarn.With(prometheus.Labels{
-		adapterLabel: lowerCasedAdapter, successLabel: successLabel,
-	}).Inc()
+	m.adapterBidResponseValidationSizeWarn.WithLabelValues(lowerCasedAdapter, successLabel).Inc()
 
 	if !m.metricsDisabled.AccountAdapterDetails && account != metrics.PublisherUnknown {
-		m.accountBidResponseValidationSizeWarn.With(prometheus.Labels{
-			accountLabel: account, successLabel: successLabel,
-		}).Inc()
+		m.accountBidResponseValidationSizeWarn.WithLabelValues(account, successLabel).Inc()
 	}
 }
 
 func (m *Metrics) RecordBidValidationSecureMarkupError(adapter openrtb_ext.BidderName, account string) {
-	m.adapterBidResponseSecureMarkupError.With(prometheus.Labels{
-		adapterLabel: strings.ToLower(string(adapter)), successLabel: successLabel,
-	}).Inc()
+	m.adapterBidResponseSecureMarkupError.WithLabelValues(strings.ToLower(string(adapter)), successLabel).Inc()
 
 	if !m.metricsDisabled.AccountAdapterDetails && account != metrics.PublisherUnknown {
-		m.accountBidResponseSecureMarkupError.With(prometheus.Labels{
-			accountLabel: account, successLabel: successLabel,
-		}).Inc()
+		m.accountBidResponseSecureMarkupError.WithLabelValues(account, successLabel).Inc()
 	}
 }
 
 func (m *Metrics) RecordBidValidationSecureMarkupWarn(adapter openrtb_ext.BidderName, account string) {
-	m.adapterBidResponseSecureMarkupWarn.With(prometheus.Labels{
-		adapterLabel: strings.ToLower(string(adapter)), successLabel: successLabel,
-	}).Inc()
+	m.adapterBidResponseSecureMarkupWarn.WithLabelValues(strings.ToLower(string(adapter)), successLabel).Inc()
 
 	if !m.metricsDisabled.AccountAdapterDetails && account != metrics.PublisherUnknown {
-		m.accountBidResponseSecureMarkupWarn.With(prometheus.Labels{
-			accountLabel: account, successLabel: successLabel,
-		}).Inc()
+		m.accountBidResponseSecureMarkupWarn.WithLabelValues(account, successLabel).Inc()
 	}
 }
 
 func (m *Metrics) RecordModuleCalled(labels metrics.ModuleLabels, duration time.Duration) {
-	m.moduleCalls[labels.Module].With(prometheus.Labels{
-		stageLabel: labels.Stage,
-	}).Inc()
+	m.moduleCalls[labels.Module].WithLabelValues(labels.Stage).Inc()
 
-	m.moduleDuration[labels.Module].With(prometheus.Labels{
-		stageLabel: labels.Stage,
-	}).Observe(duration.Seconds())
+	m.moduleDuration[labels.Module].WithLabelValues(labels.Stage).Observe(duration.Seconds())
 }
 
 func (m *Metrics) RecordModuleFailed(labels metrics.ModuleLabels) {
-	m.moduleFailures[labels.Module].With(prometheus.Labels{
-		stageLabel: labels.Stage,
-	}).Inc()
+	m.moduleFailures[labels.Module].WithLabelValues(labels.Stage).Inc()
 }
 
 func (m *Metrics) RecordModuleSuccessNooped(labels metrics.ModuleLabels) {
-	m.moduleSuccessNoops[labels.Module].With(prometheus.Labels{
-		stageLabel: labels.Stage,
-	}).Inc()
+	m.moduleSuccessNoops[labels.Module].WithLabelValues(labels.Stage).Inc()
 }
 
 func (m *Metrics) RecordModuleSuccessUpdated(labels metrics.ModuleLabels) {
-	m.moduleSuccessUpdates[labels.Module].With(prometheus.Labels{
-		stageLabel: labels.Stage,
-	}).Inc()
+	m.moduleSuccessUpdates[labels.Module].WithLabelValues(labels.Stage).Inc()
 }
 
 func (m *Metrics) RecordModuleSuccessRejected(labels metrics.ModuleLabels) {
-	m.moduleSuccessRejects[labels.Module].With(prometheus.Labels{
-		stageLabel: labels.Stage,
-	}).Inc()
+	m.moduleSuccessRejects[labels.Module].WithLabelValues(labels.Stage).Inc()
 }
 
 func (m *Metrics) RecordModuleExecutionError(labels metrics.ModuleLabels) {
-	m.moduleExecutionErrors[labels.Module].With(prometheus.Labels{
-		stageLabel: labels.Stage,
-	}).Inc()
+	m.moduleExecutionErrors[labels.Module].WithLabelValues(labels.Stage).Inc()
 }
 
 func (m *Metrics) RecordModuleTimeout(labels metrics.ModuleLabels) {
-	m.moduleTimeouts[labels.Module].With(prometheus.Labels{
-		stageLabel: labels.Stage,
-	}).Inc()
+	m.moduleTimeouts[labels.Module].WithLabelValues(labels.Stage).Inc()
 }
 
 func (m *Metrics) RecordAdapterThrottled(adapterName openrtb_ext.BidderName) {
-	m.adapterThrottled.With(prometheus.Labels{
-		adapterLabel: strings.ToLower(string(adapterName)),
-	}).Inc()
+	m.adapterThrottled.WithLabelValues(strings.ToLower(string(adapterName))).Inc()
 }
 
 func (m *Metrics) RecordAdapterConnectionDialError(adapterName openrtb_ext.BidderName) {
-	m.adapterConnectionDialErrors.With(prometheus.Labels{
-		adapterLabel: strings.ToLower(string(adapterName)),
-	}).Inc()
+	m.adapterConnectionDialErrors.WithLabelValues(strings.ToLower(string(adapterName))).Inc()
 }
 
 func (m *Metrics) RecordAdapterConnectionDialTime(adapterName openrtb_ext.BidderName, dialStartTime time.Duration) {
-	m.adapterConnectionDialTime.With(prometheus.Labels{
-		adapterLabel: strings.ToLower(string(adapterName)),
-	}).Observe(dialStartTime.Seconds())
+	m.adapterConnectionDialTime.WithLabelValues(strings.ToLower(string(adapterName))).Observe(dialStartTime.Seconds())
 }
