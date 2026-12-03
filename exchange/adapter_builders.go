@@ -41,6 +41,7 @@ import (
 	"github.com/prebid/prebid-server/v4/adapters/algorix"
 	"github.com/prebid/prebid-server/v4/adapters/alkimi"
 	alliance_gravity "github.com/prebid/prebid-server/v4/adapters/alliance_gravity"
+	"github.com/prebid/prebid-server/v4/adapters/amlimedia"
 	"github.com/prebid/prebid-server/v4/adapters/amx"
 	"github.com/prebid/prebid-server/v4/adapters/aniview"
 	"github.com/prebid/prebid-server/v4/adapters/apacdex"
@@ -334,6 +335,7 @@ func newAdapterBuilders() map[openrtb_ext.BidderName]adapters.Builder {
 		openrtb_ext.BidderAlgorix:           algorix.Builder,
 		openrtb_ext.BidderAlkimi:            alkimi.Builder,
 		openrtb_ext.BidderAllianceGravity:   alliance_gravity.Builder,
+		openrtb_ext.BidderAmlimedia:         amlimedia.Builder,
 		openrtb_ext.BidderAMX:               amx.Builder,
 		openrtb_ext.BidderAniview:           aniview.Builder,
 		openrtb_ext.BidderApacdex:           apacdex.Builder,
