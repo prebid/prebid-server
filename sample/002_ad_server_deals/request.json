@@ -3,18 +3,18 @@
   "site": {"page": "http://localhost:8002/static/pbjs.html"},
   "imp": [
     {"id": "guaranteed-deal", "banner": {"format": [{"w": 300, "h": 250}]}, "ext": {"prebid": {"bidder": {
-      "simadserver": {"price": 4, "dealid": "sponsorship-1", "deal": {"type": 1, "cpm": 20, "priority": 1}},
-      "simssp": {"price": 6}}}}},
+      "echoadserver": {"price": 4, "dealid": "sponsorship-1", "deal": {"type": 1, "cpm": 20, "priority": 1}},
+      "echossp": {"price": 6}}}}},
     {"id": "untrusted-bidder", "banner": {"format": [{"w": 300, "h": 250}]}, "ext": {"prebid": {"bidder": {
-      "simuntrusted": {"price": 4, "dealid": "sponsorship-2", "deal": {"type": 1, "cpm": 20, "priority": 1}},
-      "simssp": {"price": 1.5}}}}},
+      "echountrusted": {"price": 4, "dealid": "sponsorship-2", "deal": {"type": 1, "cpm": 20, "priority": 1}},
+      "echossp": {"price": 1.5}}}}},
     {"id": "invalid-deal", "banner": {"format": [{"w": 300, "h": 250}]}, "ext": {"prebid": {"bidder": {
-      "simadserver": {"price": 4, "dealid": "sponsorship-3", "deal": {"type": 1, "priority": 1}},
-      "simssp": {}}}}}
+      "echoadserver": {"price": 4, "dealid": "sponsorship-3", "deal": {"type": 1, "priority": 1}},
+      "echossp": {}}}}}
   ],
   "test": 1,
   "ext": {"prebid": {
-    "aliases": {"simadserver": "echo", "simssp": "echo", "simuntrusted": "echo"},
-    "as": {"ap": true, "apb": ["simadserver"]}
+    "aliases": {"echoadserver": "echo", "echossp": "echo", "echountrusted": "echo"},
+    "as": {"ap": true, "apb": ["echoadserver"]}
   }}
 }

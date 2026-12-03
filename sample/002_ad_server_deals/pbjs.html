@@ -224,71 +224,71 @@
     <script src="//cdn.jsdelivr.net/npm/prebid.js@11.53.0/dist/not-for-prod/prebid.js" defer></script>
     <script defer>
         // Every bidder here is the echo adapter under another name, see aliases below. The params tell
-        // echoserver what to answer, see echoserver/main.go. Only simadserver is in allowPriorityBids.
+        // echoserver what to answer, see echoserver/main.go. Only echoadserver is in allowPriorityBids.
         var scenarios = [{
             code: 'guaranteed-deal',
             title: 'Guaranteed deal, higher open bid',
             note: 'The ad server returns a sponsorship with priority 1. An open market bid has a higher price.',
             bids: {
-                simadserver: { price: 4, dealid: 'sponsorship-1', deal: { type: 1, cpm: 20, priority: 1 } },
-                simssp: { price: 6 }
+                echoadserver: { price: 4, dealid: 'sponsorship-1', deal: { type: 1, cpm: 20, priority: 1 } },
+                echossp: { price: 6 }
             }
         }, {
             code: 'non-guaranteed-deal',
             title: 'Non-guaranteed deal, higher open bid',
             note: 'The ad server returns a non-reservation deal with priority 8. An open market bid has a higher price.',
             bids: {
-                simadserver: { price: 2, dealid: 'pmp-1', deal: { type: 3, priority: 8 } },
-                simssp: { price: 6 }
+                echoadserver: { price: 2, dealid: 'pmp-1', deal: { type: 3, priority: 8 } },
+                echossp: { price: 6 }
             }
         }, {
             code: 'reservation-deal',
             title: 'Reservation deal with pacing',
             note: 'The deal has a priority adjusted cpm and an on schedule value.',
             bids: {
-                simadserver: { price: 3, dealid: 'reservation-1', deal: { type: 2, cpm: 10, priority_adjusted_cpm: 12.5, on_schedule: 0.8, priority: 4 } },
-                simssp: {}
+                echoadserver: { price: 3, dealid: 'reservation-1', deal: { type: 2, cpm: 10, priority_adjusted_cpm: 12.5, on_schedule: 0.8, priority: 4 } },
+                echossp: {}
             }
         }, {
             code: 'untrusted-bidder',
             title: 'Deal from a bidder that is not trusted',
-            note: 'simuntrusted is not in allowPriorityBids, so Prebid Server removes its deal and keeps the bid.',
+            note: 'echountrusted is not in allowPriorityBids, so Prebid Server removes its deal and keeps the bid.',
             bids: {
-                simuntrusted: { price: 4, dealid: 'sponsorship-2', deal: { type: 1, cpm: 20, priority: 1 } },
-                simssp: { price: 1.5 }
+                echountrusted: { price: 4, dealid: 'sponsorship-2', deal: { type: 1, cpm: 20, priority: 1 } },
+                echossp: { price: 1.5 }
             }
         }, {
             code: 'invalid-deal',
             title: 'Invalid deal',
             note: 'A sponsorship needs a cpm, so Prebid Server removes the deal and keeps the bid.',
             bids: {
-                simadserver: { price: 4, dealid: 'sponsorship-3', deal: { type: 1, priority: 1 } },
-                simssp: {}
+                echoadserver: { price: 4, dealid: 'sponsorship-3', deal: { type: 1, priority: 1 } },
+                echossp: {}
             }
         }, {
             code: 'open-market-only',
             title: 'Open market only',
             note: 'No deals. Both bidders return a random price.',
             bids: {
-                simssp: {},
-                simssp2: {}
+                echossp: {},
+                echossp2: {}
             }
         }, {
             code: 'no-bids',
             title: 'No bids',
             note: 'Nobody bids.',
             bids: {
-                simadserver: { nobid: true },
-                simssp: { nobid: true }
+                echoadserver: { nobid: true },
+                echossp: { nobid: true }
             }
         }];
 
         // the role each alias plays on this page
         var roles = {
-            simadserver: 'ad server, trusted',
-            simssp: 'SSP, open market',
-            simssp2: 'second SSP, open market',
-            simuntrusted: 'ad server, not trusted'
+            echoadserver: 'ad server, trusted',
+            echossp: 'SSP, open market',
+            echossp2: 'second SSP, open market',
+            echountrusted: 'ad server, not trusted'
         };
 
         var aliases = Object.keys(roles);
@@ -413,8 +413,8 @@
                             return all;
                         }, {})
                     },
-                    // trust the deal metadata of simadserver only: Prebid.js sends ext.prebid.as {ap: true, apb: ['simadserver']}
-                    allowPriorityBids: ['simadserver'],
+                    // trust the deal metadata of echoadserver only: Prebid.js sends ext.prebid.as {ap: true, apb: ['echoadserver']}
+                    allowPriorityBids: ['echoadserver'],
                     endpoint: {
                         noP1Consent: 'http://localhost:8002/openrtb2/auction',
                         p1Consent: 'http://localhost:8002/openrtb2/auction'
@@ -451,8 +451,8 @@
                 bidder params tell echoserver what to answer. Prices are test values in CPM: the price of 1000 impressions.
                 The highlighted bid is the one Prebid.js picks: the lowest deal priority number first, then the price. A bid
                 without a trusted deal has priority 12.</p>
-            <p>Prebid.js sends <code>ext.prebid.as: {"ap": true, "apb": ["simadserver"]}</code> because of
-                <code>allowPriorityBids: ['simadserver']</code>. Prebid Server keeps valid deals from simadserver, sets
+            <p>Prebid.js sends <code>ext.prebid.as: {"ap": true, "apb": ["echoadserver"]}</code> because of
+                <code>allowPriorityBids: ['echoadserver']</code>. Prebid Server keeps valid deals from echoadserver, sets
                 <code>source: "adserver"</code> and removes all other deals. It does not rank the bids by deal yet;
                 the ranking on this page is done by Prebid.js.</p>
             <p>To see why a deal was removed, open the developer tools, select <strong>Network</strong>, click the
