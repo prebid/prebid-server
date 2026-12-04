@@ -1,0 +1,243 @@
+{
+  "mockBidRequest": {
+    "id": "test-request-id",
+    "imp": [
+      {
+        "id": "imp-1",
+        "banner": {
+          "format": [
+            {
+              "w": 300,
+              "h": 250
+            }
+          ]
+        },
+        "ext": {
+          "bidder": {
+            "publisherId": "pub-1",
+            "adUnitId": 123456,
+            "adUnitType": "banner"
+          }
+        }
+      },
+      {
+        "id": "imp-2",
+        "video": {
+          "w": 640,
+          "h": 480,
+          "mimes": [
+            "video/mp4"
+          ]
+        },
+        "ext": {
+          "bidder": {
+            "publisherId": "pub-1",
+            "adUnitId": 1,
+            "adUnitType": "video"
+          }
+        }
+      },
+      {
+        "id": "imp-3",
+        "ext": {
+          "bidder": {
+            "publisherId": "pub-1",
+            "adUnitId": 1,
+            "adUnitType": "banner"
+          }
+        }
+      }
+    ],
+    "site": {
+      "page": "https://example.com/page"
+    }
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://ortb.vdo.ai/pub-1",
+        "body": {
+          "id": "test-request-id",
+          "imp": [
+            {
+              "id": "imp-1",
+              "banner": {
+                "format": [
+                  {
+                    "w": 300,
+                    "h": 250
+                  }
+                ]
+              },
+              "ext": {
+                "bidder": {
+                  "publisherId": "pub-1",
+                  "adUnitId": 123456,
+                  "adUnitType": "banner"
+                }
+              }
+            },
+            {
+              "id": "imp-2",
+              "video": {
+                "w": 640,
+                "h": 480,
+                "mimes": [
+                  "video/mp4"
+                ]
+              },
+              "ext": {
+                "bidder": {
+                  "publisherId": "pub-1",
+                  "adUnitId": 1,
+                  "adUnitType": "video"
+                }
+              }
+            },
+            {
+              "id": "imp-3",
+              "ext": {
+                "bidder": {
+                  "publisherId": "pub-1",
+                  "adUnitId": 1,
+                  "adUnitType": "banner"
+                }
+              }
+            }
+          ],
+          "site": {
+            "page": "https://example.com/page"
+          }
+        },
+        "impIDs": [
+          "imp-1",
+          "imp-2",
+          "imp-3"
+        ]
+      },
+      "mockResponse": {
+        "status": 200,
+        "body": {
+          "id": "test-request-id",
+          "cur": "",
+          "seatbid": [
+            {
+              "bid": [
+                {
+                  "id": "bid-1",
+                  "impid": "imp-1",
+                  "price": 1.5,
+                  "adm": "<h1>ad</h1>",
+                  "w": 300,
+                  "h": 250,
+                  "crid": "crid-bid-1"
+                },
+                {
+                  "id": "bid-2",
+                  "impid": "imp-2",
+                  "price": 1.5,
+                  "adm": "<h1>ad</h1>",
+                  "w": 300,
+                  "h": 250,
+                  "crid": "crid-bid-2"
+                },
+                {
+                  "id": "bid-3",
+                  "impid": "imp-3",
+                  "price": 1.5,
+                  "adm": "<h1>ad</h1>",
+                  "w": 300,
+                  "h": 250,
+                  "crid": "crid-bid-3"
+                },
+                {
+                  "id": "bid-4",
+                  "impid": "unknown-imp",
+                  "price": 1.5,
+                  "adm": "<h1>ad</h1>",
+                  "w": 300,
+                  "h": 250,
+                  "crid": "crid-bid-4"
+                },
+                {
+                  "id": "bid-5",
+                  "impid": "imp-1",
+                  "price": 1.5,
+                  "adm": "<h1>ad</h1>",
+                  "w": 300,
+                  "h": 250,
+                  "crid": "crid-bid-5",
+                  "mtype": 2,
+                  "ext": {
+                    "prebid": {
+                      "type": "not-a-type"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expectedMakeBidsErrors": [
+    {
+      "value": "failed to determine media type for bid with imp id \"imp-3\"",
+      "comparison": "literal"
+    },
+    {
+      "value": "failed to determine media type for bid with imp id \"unknown-imp\"",
+      "comparison": "literal"
+    }
+  ],
+  "expectedBidResponses": [
+    {
+      "currency": "USD",
+      "bids": [
+        {
+          "bid": {
+            "id": "bid-1",
+            "impid": "imp-1",
+            "price": 1.5,
+            "adm": "<h1>ad</h1>",
+            "w": 300,
+            "h": 250,
+            "crid": "crid-bid-1"
+          },
+          "type": "banner"
+        },
+        {
+          "bid": {
+            "id": "bid-2",
+            "impid": "imp-2",
+            "price": 1.5,
+            "adm": "<h1>ad</h1>",
+            "w": 300,
+            "h": 250,
+            "crid": "crid-bid-2"
+          },
+          "type": "video"
+        },
+        {
+          "bid": {
+            "id": "bid-5",
+            "impid": "imp-1",
+            "price": 1.5,
+            "adm": "<h1>ad</h1>",
+            "w": 300,
+            "h": 250,
+            "crid": "crid-bid-5",
+            "mtype": 2,
+            "ext": {
+              "prebid": {
+                "type": "not-a-type"
+              }
+            }
+          },
+          "type": "video"
+        }
+      ]
+    }
+  ]
+}

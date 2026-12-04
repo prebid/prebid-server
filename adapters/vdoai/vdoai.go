@@ -1,9 +1,10 @@
 package vdoai
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
+	"strings"
 	"text/template"
 
 	"github.com/prebid/openrtb/v20/openrtb2"
@@ -14,6 +15,8 @@ import (
 	"github.com/prebid/prebid-server/v4/openrtb_ext"
 	"github.com/prebid/prebid-server/v4/util/jsonutil"
 )
+
+const currencyUSD = "USD"
 
 type adapter struct {
 	endpointTemplate *template.Template
@@ -35,53 +38,41 @@ func Builder(bidderName openrtb_ext.BidderName, config config.Adapter, server co
 func (a *adapter) MakeRequests(request *openrtb2.BidRequest, requestInfo *adapters.ExtraRequestInfo) ([]*adapters.RequestData, []error) {
 	var errors []error
 
-	// Group imps by endpoint URL
+	// Imps are grouped by endpoint (one per publisher). endpoints keeps the
+	// first-seen order so the outgoing requests are deterministic.
+	var endpoints []string
 	impsByEndpoint := make(map[string][]openrtb2.Imp)
 
 	for i := range request.Imp {
 		imp := request.Imp[i]
 
-		var bidderExt adapters.ExtImpBidder
-		if err := jsonutil.Unmarshal(imp.Ext, &bidderExt); err != nil {
-			errors = append(errors, &errortypes.BadInput{
-				Message: fmt.Sprintf("ignoring imp id=%s, error while decoding extImpBidder, err: %s", imp.ID, err),
-			})
-			continue
-		}
-
-		var impExt openrtb_ext.ImpExtVdoai
-		if err := jsonutil.Unmarshal(bidderExt.Bidder, &impExt); err != nil {
-			errors = append(errors, &errortypes.BadInput{
-				Message: fmt.Sprintf("ignoring imp id=%s, error while decoding impExt, err: %s", imp.ID, err),
-			})
-			continue
-		}
-
-		// Inject bidfloor from bidder ext into the imp if not already set
-		if impExt.BidFloor > 0 && imp.BidFloor == 0 {
-			imp.BidFloor = impExt.BidFloor
-		}
-
-		endpointParams := macros.EndpointTemplateParams{
-			Host:        impExt.Host,
-			PublisherID: impExt.PublisherId,
-		}
-
-		endpointURL, err := macros.ResolveMacros(a.endpointTemplate, endpointParams)
+		impExt, err := parseImpExt(&imp)
 		if err != nil {
 			errors = append(errors, err)
 			continue
 		}
 
+		if err := convertBidFloorToUSD(&imp, requestInfo); err != nil {
+			errors = append(errors, err)
+			continue
+		}
+
+		endpointURL, err := a.buildEndpointURL(impExt)
+		if err != nil {
+			errors = append(errors, err)
+			continue
+		}
+
+		if _, ok := impsByEndpoint[endpointURL]; !ok {
+			endpoints = append(endpoints, endpointURL)
+		}
 		impsByEndpoint[endpointURL] = append(impsByEndpoint[endpointURL], imp)
 	}
 
-	if len(impsByEndpoint) == 0 {
-		return nil, errors
-	}
+	requests := make([]*adapters.RequestData, 0, len(endpoints))
+	for _, endpoint := range endpoints {
+		imps := impsByEndpoint[endpoint]
 
-	var requests []*adapters.RequestData
-	for endpoint, imps := range impsByEndpoint {
 		requestCopy := *request
 		requestCopy.Imp = imps
 
@@ -92,20 +83,61 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, requestInfo *adapte
 		}
 
 		headers := http.Header{}
-		headers.Add("Content-Type", "application/json")
+		headers.Add("Content-Type", "application/json;charset=utf-8")
+		headers.Add("Accept", "application/json")
 
-		requestData := &adapters.RequestData{
-			Method:  "POST",
+		requests = append(requests, &adapters.RequestData{
+			Method:  http.MethodPost,
 			Uri:     endpoint,
 			Body:    requestJSON,
 			Headers: headers,
 			ImpIDs:  openrtb_ext.GetImpIDs(imps),
-		}
-
-		requests = append(requests, requestData)
+		})
 	}
 
 	return requests, errors
+}
+
+func parseImpExt(imp *openrtb2.Imp) (*openrtb_ext.ImpExtVdoai, error) {
+	var bidderExt adapters.ExtImpBidder
+	if err := jsonutil.Unmarshal(imp.Ext, &bidderExt); err != nil {
+		return nil, &errortypes.BadInput{
+			Message: fmt.Sprintf("ignoring imp id=%s, error while decoding extImpBidder, err: %s", imp.ID, err),
+		}
+	}
+
+	var impExt openrtb_ext.ImpExtVdoai
+	if err := jsonutil.Unmarshal(bidderExt.Bidder, &impExt); err != nil {
+		return nil, &errortypes.BadInput{
+			Message: fmt.Sprintf("ignoring imp id=%s, error while decoding impExt, err: %s", imp.ID, err),
+		}
+	}
+
+	return &impExt, nil
+}
+
+// convertBidFloorToUSD converts a floor set in a foreign currency to USD, the
+// only currency the VDO.AI bidding server accepts floors in.
+func convertBidFloorToUSD(imp *openrtb2.Imp, requestInfo *adapters.ExtraRequestInfo) error {
+	if imp.BidFloor <= 0 || imp.BidFloorCur == "" || strings.EqualFold(imp.BidFloorCur, currencyUSD) {
+		return nil
+	}
+
+	convertedValue, err := requestInfo.ConvertCurrency(imp.BidFloor, imp.BidFloorCur, currencyUSD)
+	if err != nil {
+		return err
+	}
+
+	imp.BidFloor = convertedValue
+	imp.BidFloorCur = currencyUSD
+	return nil
+}
+
+func (a *adapter) buildEndpointURL(impExt *openrtb_ext.ImpExtVdoai) (string, error) {
+	endpointParams := macros.EndpointTemplateParams{
+		PublisherID: url.PathEscape(impExt.PublisherId),
+	}
+	return macros.ResolveMacros(a.endpointTemplate, endpointParams)
 }
 
 func (a *adapter) MakeBids(request *openrtb2.BidRequest, requestData *adapters.RequestData, responseData *adapters.ResponseData) (*adapters.BidderResponse, []error) {
@@ -149,7 +181,8 @@ func (a *adapter) MakeBids(request *openrtb2.BidRequest, requestData *adapters.R
 
 // getMediaTypeForBid determines the media type for a bid.
 // It first tries explicit bid response fields, then falls back to the matching
-// impression only when the impression has a single media type.
+// impression only when the bid carries no mtype and the impression has a
+// single media type. Only banner and video are supported.
 func getMediaTypeForBid(bid openrtb2.Bid, imps []openrtb2.Imp) (openrtb_ext.BidType, error) {
 	// Try bid.ext.prebid.type first
 	if bid.Ext != nil {
@@ -157,6 +190,11 @@ func getMediaTypeForBid(bid openrtb2.Bid, imps []openrtb2.Imp) (openrtb_ext.BidT
 		if err := jsonutil.Unmarshal(bid.Ext, &bidExt); err == nil && bidExt.Prebid != nil {
 			bidType, err := openrtb_ext.ParseBidType(string(bidExt.Prebid.Type))
 			if err == nil {
+				if bidType != openrtb_ext.BidTypeBanner && bidType != openrtb_ext.BidTypeVideo {
+					return "", &errortypes.BadServerResponse{
+						Message: fmt.Sprintf("unsupported ext.prebid.type \"%s\" for bid with imp id \"%s\"", bidType, bid.ImpID),
+					}
+				}
 				return bidType, nil
 			}
 		}
@@ -168,6 +206,12 @@ func getMediaTypeForBid(bid openrtb2.Bid, imps []openrtb2.Imp) (openrtb_ext.BidT
 		return openrtb_ext.BidTypeBanner, nil
 	case openrtb2.MarkupVideo:
 		return openrtb_ext.BidTypeVideo, nil
+	case 0:
+		// No mtype: fall back to the matching impression below.
+	default:
+		return "", &errortypes.BadServerResponse{
+			Message: fmt.Sprintf("unsupported mtype %d for bid with imp id \"%s\"", bid.MType, bid.ImpID),
+		}
 	}
 
 	// Fallback: detect from the matching impression
@@ -210,10 +254,4 @@ func getSingleMediaTypeForImp(imp openrtb2.Imp) (openrtb_ext.BidType, error) {
 	return "", &errortypes.BadServerResponse{
 		Message: fmt.Sprintf("failed to determine media type for bid with imp id \"%s\"", imp.ID),
 	}
-}
-
-// vdoaiImpExt is used to re-marshal the imp ext with the vdoai-specific fields
-// preserved under the "bidder" key.
-type vdoaiImpExt struct {
-	Bidder json.RawMessage `json:"bidder"`
 }

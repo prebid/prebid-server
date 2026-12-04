@@ -1,0 +1,161 @@
+{
+  "mockBidRequest": {
+    "id": "test-request-id",
+    "imp": [
+      {
+        "id": "imp-1",
+        "banner": {
+          "format": [
+            {
+              "w": 300,
+              "h": 250
+            }
+          ]
+        },
+        "ext": {
+          "bidder": {
+            "publisherId": "pub-1",
+            "adUnitId": 123456,
+            "adUnitType": "banner"
+          }
+        },
+        "bidfloor": 1.5,
+        "bidfloorcur": "JPY"
+      },
+      {
+        "id": "imp-2",
+        "banner": {
+          "format": [
+            {
+              "w": 300,
+              "h": 250
+            }
+          ]
+        },
+        "ext": {
+          "bidder": {
+            "publisherId": "pub-1",
+            "adUnitId": 123456,
+            "adUnitType": "banner"
+          }
+        },
+        "bidfloor": 1.5,
+        "bidfloorcur": "usd"
+      }
+    ],
+    "site": {
+      "page": "https://example.com/page"
+    },
+    "ext": {
+      "prebid": {
+        "currency": {
+          "rates": {
+            "EUR": {
+              "USD": 2
+            }
+          },
+          "usepbsrates": false
+        }
+      }
+    }
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://ortb.vdo.ai/pub-1",
+        "body": {
+          "id": "test-request-id",
+          "imp": [
+            {
+              "id": "imp-2",
+              "banner": {
+                "format": [
+                  {
+                    "w": 300,
+                    "h": 250
+                  }
+                ]
+              },
+              "ext": {
+                "bidder": {
+                  "publisherId": "pub-1",
+                  "adUnitId": 123456,
+                  "adUnitType": "banner"
+                }
+              },
+              "bidfloor": 1.5,
+              "bidfloorcur": "usd"
+            }
+          ],
+          "site": {
+            "page": "https://example.com/page"
+          },
+          "ext": {
+            "prebid": {
+              "currency": {
+                "rates": {
+                  "EUR": {
+                    "USD": 2
+                  }
+                },
+                "usepbsrates": false
+              }
+            }
+          }
+        },
+        "impIDs": [
+          "imp-2"
+        ]
+      },
+      "mockResponse": {
+        "status": 200,
+        "body": {
+          "id": "test-request-id",
+          "cur": "USD",
+          "seatbid": [
+            {
+              "bid": [
+                {
+                  "id": "bid-2",
+                  "impid": "imp-2",
+                  "price": 1.5,
+                  "adm": "<h1>ad</h1>",
+                  "w": 300,
+                  "h": 250,
+                  "crid": "crid-bid-2",
+                  "mtype": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expectedMakeRequestsErrors": [
+    {
+      "value": "Currency conversion rate not found: 'JPY' => 'USD'",
+      "comparison": "literal"
+    }
+  ],
+  "expectedBidResponses": [
+    {
+      "currency": "USD",
+      "bids": [
+        {
+          "bid": {
+            "id": "bid-2",
+            "impid": "imp-2",
+            "price": 1.5,
+            "adm": "<h1>ad</h1>",
+            "w": 300,
+            "h": 250,
+            "crid": "crid-bid-2",
+            "mtype": 1
+          },
+          "type": "banner"
+        }
+      ]
+    }
+  ]
+}

@@ -44,6 +44,8 @@ var validParams = []string{
 	`{"adUnitId":123456,"adUnitType":"video","host":"ads.vdo.ai","publisherId":"pub-xyz","bidfloor":2.0,"custom1":"c1"}`,
 	`{"adUnitId":"123456","adUnitType":"banner","host":"exchange.ortb.net","publisherId":"pub-abc"}`,
 	`{"adUnitId":"vdo-123456","adUnitType":"banner","host":"exchange.ortb.net","publisherId":"pub-abc"}`,
+	`{"adUnitId":123456,"adUnitType":"banner","publisherId":"pub-abc"}`,
+	`{"adUnitId":123456,"adUnitType":"multiformat","publisherId":"pub-abc"}`,
 }
 
 var invalidParams = []string{
@@ -59,7 +61,12 @@ var invalidParams = []string{
 	`{"adUnitId":123456,"adUnitType":"banner"}`,
 	`{"adUnitId":123456,"adUnitType":"video"}`,
 	`{"adUnitId":123456,"adUnitType":"banner","host":"exchange.ortb.net"}`,
-	`{"adUnitId":123456,"adUnitType":"banner","publisherId":"pub-abc"}`,
 	`{"adUnitId":"123456","adUnitType":"banner"}`,
-	`{"adUnitId":"123456","adUnitType":"banner","host":"exchange.ortb.net","publisherId":"pub-abc","bidfloor":"notanumber"}`,
+	`{"adUnitId":123456,"adUnitType":"banner","publisherId":""}`,
+	`{"adUnitId":123456,"adUnitType":"banner","publisherId":123}`,
+	`{"adUnitId":true,"adUnitType":"banner","publisherId":"pub-abc"}`,
+	`{"adUnitType":"banner","publisherId":"pub-abc"}`,
+	`{"adUnitId":123456,"publisherId":"pub-abc"}`,
+	`{"adUnitId":123456,"adUnitType":"banner","publisherId":"pub-abc","host":5}`,
+	`{"adUnitId":123456,"adUnitType":"banner","publisherId":"pub-abc","custom1":1}`,
 }

@@ -6,7 +6,7 @@
   "properties": {
     "host": {
       "type": "string",
-      "description": "Ad network's RTB host"
+      "description": "Deprecated in Prebid Server and ignored. The endpoint is set by the host company's adapters.vdoai.endpoint config. Accepted for parity with the Prebid.js adapter."
     },
     "adUnitId": {
       "type": ["integer", "string"],
@@ -18,12 +18,8 @@
     },
     "publisherId": {
       "type": "string",
+      "minLength": 1,
       "description": "Publisher Id will be generated on VDO.AI Platform."
-    },
-    "bidfloor": {
-      "type": "number",
-      "minimum": 0,
-      "description": "Minimum bid floor price in USD"
     },
     "custom1": {
       "type": "string",
@@ -46,6 +42,5 @@
       "description": "Custom targeting field 5"
     }
   },
-
-  "required": ["host", "publisherId", "adUnitId", "adUnitType"]
+  "required": ["publisherId", "adUnitId", "adUnitType"]
 }

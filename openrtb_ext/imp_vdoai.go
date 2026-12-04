@@ -7,7 +7,6 @@ type ImpExtVdoai struct {
 	AdUnitId    json.RawMessage `json:"adUnitId"`
 	AdUnitType  string          `json:"adUnitType"`
 	PublisherId string          `json:"publisherId,omitempty"`
-	BidFloor    float64         `json:"bidfloor,omitempty"`
 	Custom1     string          `json:"custom1,omitempty"`
 	Custom2     string          `json:"custom2,omitempty"`
 	Custom3     string          `json:"custom3,omitempty"`

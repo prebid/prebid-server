@@ -1,6 +1,7 @@
-endpoint: "https://{{.Host}}/{{.PublisherID}}"
+endpoint: "https://ortb.vdo.ai/{{.PublisherID}}"
+endpointCompression: gzip
 maintainer:
-  email: arjit@z1media.com
+  email: tech@vdo.ai
 gvlVendorID: 1561
 modifyingVastXmlAllowed: true
 openrtb:

@@ -10,17 +10,21 @@
           "mimes": [
             "video/mp4"
           ],
-          "protocols": [1, 2]
+          "protocols": [
+            1,
+            2
+          ]
         },
         "ext": {
           "bidder": {
             "host": "ortb.vdo.ai",
             "publisherId": "pub-12345",
             "adUnitId": 789012,
-            "adUnitType": "video",
-            "bidfloor": 2.5
+            "adUnitType": "video"
           }
-        }
+        },
+        "bidfloor": 2.5,
+        "bidfloorcur": "USD"
       }
     ],
     "site": {
@@ -30,7 +34,6 @@
       }
     }
   },
-
   "httpCalls": [
     {
       "expectedRequest": {
@@ -46,7 +49,10 @@
                 "mimes": [
                   "video/mp4"
                 ],
-                "protocols": [1, 2]
+                "protocols": [
+                  1,
+                  2
+                ]
               },
               "bidfloor": 2.5,
               "ext": {
@@ -54,10 +60,10 @@
                   "host": "ortb.vdo.ai",
                   "publisherId": "pub-12345",
                   "adUnitId": 789012,
-                  "adUnitType": "video",
-                  "bidfloor": 2.5
+                  "adUnitType": "video"
                 }
-              }
+              },
+              "bidfloorcur": "USD"
             }
           ],
           "site": {
@@ -67,7 +73,9 @@
             }
           }
         },
-        "impIDs": ["test-imp-id"]
+        "impIDs": [
+          "test-imp-id"
+        ]
       },
       "mockResponse": {
         "status": 200,
