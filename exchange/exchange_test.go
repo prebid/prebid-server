@@ -4343,7 +4343,7 @@ func TestStoredAuctionResponseAdServerDeal(t *testing.T) {
 	e.gdprPermsBuilder = fakePermissionsBuilder{permissions: &permissionsMock{allowAllBidders: true}}.Builder
 
 	storedResponse := json.RawMessage(`[
-		{"seat":"appnexus","bid":[{"id":"bid1","price":3,"dealid":"deal1","ext":{"prebid":{"type":"banner","deal":{"type":1,"cpm":5}}}}]},
+		{"seat":"appnexus","bid":[{"id":"bid1","price":3,"dealid":"deal1","ext":{"prebid":{"type":"banner","deal":{"type":1,"cpm":5,"line_item_id":"li-1"}}}}]},
 		{"seat":"rubicon","bid":[{"id":"bid2","price":2,"dealid":"deal2","ext":{"prebid":{"type":"banner","deal":{"type":1,"cpm":4}}}}]}
 	]`)
 	holdAuction := func(test int8) *openrtb_ext.ExtBidResponse {
@@ -4370,6 +4370,11 @@ func TestStoredAuctionResponseAdServerDeal(t *testing.T) {
 				var bidExt openrtb_ext.ExtBid
 				require.NoError(t, jsonutil.UnmarshalValid(bid.Ext, &bidExt))
 				bidExts[seatBid.Seat] = bidExt
+				if seatBid.Seat == "appnexus" {
+					deal, _, _, err := jsonparser.Get(bid.Ext, "prebid", "deal")
+					require.NoError(t, err)
+					assert.JSONEq(t, `{"type":1,"cpm":5,"line_item_id":"li-1","source":"adserver"}`, string(deal))
+				}
 			}
 		}
 		require.Len(t, bidExts, 2)
@@ -5662,6 +5667,42 @@ func TestGetAllBids(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestStoredAuctionResponseAdServerDealCache(t *testing.T) {
+	cache := &mockCache{}
+	e := new(exchange)
+	e.cache = cache
+	e.me = &metricsConf.NilMetricsEngine{}
+	e.bidIDGenerator = &fakeBidIDGenerator{}
+	e.currencyConverter = currency.NewRateConverter(&http.Client{}, time.Duration(1), "", time.Duration(0))
+	e.gdprPermsBuilder = fakePermissionsBuilder{permissions: &permissionsMock{allowAllBidders: true}}.Builder
+
+	bidRequest := &openrtb2.BidRequest{
+		ID:  "request-id",
+		Imp: []openrtb2.Imp{{ID: "imp1", Banner: &openrtb2.Banner{W: ptrutil.ToPtr[int64](300), H: ptrutil.ToPtr[int64](250)}}},
+		Ext: json.RawMessage(`{"prebid":{"as":{"ap":true,"apb":["appnexus"]},"cache":{"bids":{}},"targeting":{"includewinners":true,"pricegranularity":{"precision":2,"ranges":[{"max":20,"increment":0.1}]}}}}`),
+	}
+	auctionRequest := &AuctionRequest{
+		BidRequestWrapper: &openrtb_ext.RequestWrapper{BidRequest: bidRequest},
+		Account:           config.Account{},
+		UserSyncs:         &emptyUsersync{},
+		StoredAuctionResponses: map[string]json.RawMessage{"imp1": json.RawMessage(`[
+			{"seat":"appnexus","bid":[{"id":"bid1","price":3,"dealid":"deal1","ext":{"prebid":{"type":"banner","deal":{"type":1,"cpm":5}}}}]}
+		]`)},
+		HookExecutor: &hookexecution.EmptyHookExecutor{},
+		TCF2Config:   gdpr.NewTCF2Config(config.TCF2{}, config.AccountGDPR{}),
+	}
+
+	response, err := e.HoldAuction(context.Background(), auctionRequest, &DebugLog{})
+	require.NoError(t, err)
+
+	require.Len(t, response.BidResponse.SeatBid, 1)
+	_, _, _, err = jsonparser.Get(response.BidResponse.SeatBid[0].Bid[0].Ext, "prebid", "deal")
+	assert.NoError(t, err, "the response has the deal")
+	require.Len(t, cache.items, 1)
+	_, _, _, err = jsonparser.Get(cache.items[0].Data, "ext", "prebid", "deal")
+	assert.Equal(t, jsonparser.KeyPathNotFoundError, err, "the cached bid has no deal")
 }
 
 func TestGetAllBidsPassesAdServerConfig(t *testing.T) {
