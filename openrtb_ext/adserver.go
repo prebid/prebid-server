@@ -82,6 +82,12 @@ func (as *ExtRequestPrebidAdServer) Validate() error {
 		as.Floor.Source != AdServerFloorSourcePriorityAdjustedCPM && as.Floor.Source != AdServerFloorSourceCPM {
 		return fmt.Errorf(`request.ext.prebid.as.floor.source must be "%s" or "%s"`, AdServerFloorSourcePriorityAdjustedCPM, AdServerFloorSourceCPM)
 	}
+	if as.TMaxMS != nil && *as.TMaxMS < 0 {
+		return errors.New("request.ext.prebid.as.tmax_ms must not be negative")
+	}
+	if slices.Contains(as.AllowPriorityBidders, "") {
+		return errors.New("request.ext.prebid.as.apb must not have an empty bidder code")
+	}
 	return nil
 }
 

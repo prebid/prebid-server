@@ -47,7 +47,9 @@ func TestExtRequestPrebidAdServerValidate(t *testing.T) {
 		{name: "empty", as: `{}`},
 		{name: "unknown-mode", as: `{"mode":"serial"}`, expectedError: `request.ext.prebid.as.mode must be "parallel" or "pre-auction"`},
 		{name: "unknown-floor-source", as: `{"floor":{"source":"price"}}`, expectedError: `request.ext.prebid.as.floor.source must be "priority_adjusted_cpm" or "cpm"`},
-		{name: "ranges-are-left-to-the-code-that-uses-them", as: `{"ap":true,"tmax_ms":0,"short_circuit":{"max_priority":-1}}`},
+		{name: "negative-tmax", as: `{"tmax_ms":-5}`, expectedError: `request.ext.prebid.as.tmax_ms must not be negative`},
+		{name: "empty-bidder-code", as: `{"apb":["a",""]}`, expectedError: `request.ext.prebid.as.apb must not have an empty bidder code`},
+		{name: "zero-tmax-and-negative-max-priority", as: `{"ap":true,"tmax_ms":0,"short_circuit":{"max_priority":-1}}`},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
