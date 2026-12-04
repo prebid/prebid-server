@@ -1,7 +1,5 @@
-// Command echoserver is a fake OpenRTB bidder for the 002_ad_server_deals sample. Prebid Server calls
-// it through the echo adapter, whose endpoint the sample config points here, so echoserver runs outside
-// Prebid Server like a real bidder. The bidder params of each impression say what to answer, so a
-// page can register the echo adapter under several aliases and give each of them a different role:
+// Command echoserver is a fake OpenRTB bidder for the 002_ad_server_deals sample. The bidder params
+// of each impression say what to answer:
 //
 //	{}                                           open market bid, random price
 //	{"price": 6}                                 open market bid, fixed price
@@ -50,7 +48,7 @@ type bid struct {
 	Ext    json.RawMessage `json:"ext,omitempty"`
 }
 
-// params is imp.ext.bidder: what the page wants echoserver to answer for this impression.
+// params is imp.ext.bidder
 type params struct {
 	Price  *float64        `json:"price"`
 	DealID string          `json:"dealid"`

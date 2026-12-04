@@ -7,8 +7,7 @@ status_response: "ok" # default response string for /status endpoint
 gdpr:
   default_value: "0" # disable gdpr, explicitly specifying a default value is a requirement in prebid server config
 
-# The echo adapter sends the request and returns the bids unchanged. It is disabled by default; here it
-# calls echoserver, the fake bidder from docker-compose.yml.
+# the echo adapter is disabled by default; here it calls echoserver from docker-compose.yml
 adapters:
   echo:
     disabled: false

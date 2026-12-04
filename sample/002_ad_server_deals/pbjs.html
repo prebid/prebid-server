@@ -223,8 +223,7 @@
     <!-- needs a release that sends ext.prebid.as and reads bid.ext.prebid.deal (prebid/Prebid.js#15816) -->
     <script src="//cdn.jsdelivr.net/npm/prebid.js@11.53.0/dist/not-for-prod/prebid.js" defer></script>
     <script defer>
-        // Every bidder here is the echo adapter under another name, see aliases below. The params tell
-        // echoserver what to answer, see echoserver/main.go. Only echoadserver is in allowPriorityBids.
+        // every bidder is an alias of the echo adapter; the params tell echoserver what to answer
         var scenarios = [{
             code: 'guaranteed-deal',
             title: 'Guaranteed deal, higher open bid',
@@ -398,8 +397,7 @@
 
         pbjs.que.push(function () {
             pbjs.setConfig({
-                // Prebid.js sends ext.prebid.debug only with the global debug flag; without it
-                // Prebid Server leaves out ext.debug, including ext.debug.as.stripped
+                // without the global debug flag Prebid Server does not return ext.debug.as.stripped
                 debug: true,
                 s2sConfig: [{
                     accountId: '1',
