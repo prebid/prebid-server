@@ -106,16 +106,18 @@ func (d *DebugLog) PutDebugLogError(cache prebid_cache_client.Client, timeout in
 	return nil
 }
 
-func newAuction(seatBids map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, numImps int, preferDeals bool) *auction {
+func newAuction(seatBids map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, numImps int, ranker bidRanker) *auction {
 	winningBids := make(map[string]*entities.PbsOrtbBid, numImps)
+	winningBidders := make(map[string]openrtb_ext.BidderName, numImps)
 	allBidsByBidder := make(map[string]map[openrtb_ext.BidderName][]*entities.PbsOrtbBid, numImps)
 
 	for bidderName, seatBid := range seatBids {
 		if seatBid != nil {
 			for _, bid := range seatBid.Bids {
 				wbid, ok := winningBids[bid.Bid.ImpID]
-				if !ok || isNewWinningBid(bid.Bid, wbid.Bid, preferDeals) {
+				if !ok || ranker.better(bid, bidderName, wbid, winningBidders[bid.Bid.ImpID]) {
 					winningBids[bid.Bid.ImpID] = bid
+					winningBidders[bid.Bid.ImpID] = bidderName
 				}
 
 				if bidMap, ok := allBidsByBidder[bid.Bid.ImpID]; ok {
@@ -148,13 +150,13 @@ func isNewWinningBid(bid, wbid *openrtb2.Bid, preferDeals bool) bool {
 	return bid.Price > wbid.Price
 }
 
-func (a *auction) validateAndUpdateMultiBid(adapterBids map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, preferDeals bool, accountDefaultBidLimit int) {
+func (a *auction) validateAndUpdateMultiBid(adapterBids map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, ranker bidRanker, accountDefaultBidLimit int) {
 	bidsSnipped := false
 	// sort bids for multibid targeting
 	for _, topBidsPerBidder := range a.allBidsByBidder {
 		for bidder, topBids := range topBidsPerBidder {
 			sort.Slice(topBids, func(i, j int) bool {
-				return isNewWinningBid(topBids[i].Bid, topBids[j].Bid, preferDeals)
+				return ranker.better(topBids[i], bidder, topBids[j], bidder)
 			})
 
 			// assert hard limit on bids count per imp, per adapter.

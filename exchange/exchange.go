@@ -370,13 +370,18 @@ func (e *exchange) HoldAuction(ctx context.Context, r *AuctionRequest, debugLog 
 		// List of bidders we have requests for.
 		liveAdapters      []openrtb_ext.BidderName
 		seatNonBidBuilder SeatNonBidBuilder = SeatNonBidBuilder{}
+		adServerResult    *adServerOutcome
 	)
+	enforceRequestFloors := func(bids map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, rateDecision *bool) (map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, []error, []*entities.PbsOrtbSeatBid, *bool) {
+		return floors.Enforce(r.BidRequestWrapper, bids, r.Account, conversions, rateDecision)
+	}
 
 	if len(r.StoredAuctionResponses) > 0 {
 		adapterBids, fledge, liveAdapters, err = buildStoredAuctionResponse(r.StoredAuctionResponses, requestExtPrebid.AdServer)
 		if err != nil {
 			return nil, err
 		}
+		adServerResult = newAdServerOutcome(requestExtPrebid.AdServer)
 		anyBidsReturned = true
 
 	} else {
@@ -393,13 +398,37 @@ func (e *exchange) HoldAuction(ctx context.Context, r *AuctionRequest, debugLog 
 
 		liveAdaptersPreferredMediaType := getBidderPreferredMediaTypeMap(requestExtPrebid, &r.Account, liveAdapters, e.singleFormatBidders)
 
+		bidding := adServerAuction{
+			adServer:        requestExtPrebid.AdServer,
+			request:         r.BidRequestWrapper,
+			conversions:     conversions,
+			tmaxAdjustments: r.TmaxAdjustments,
+			rejects:         func(bid *entities.PbsOrtbBid) bool { return e.rejectsBid(bid, r) },
+			categoryMapping: requestExtPrebid.Targeting != nil && requestExtPrebid.Targeting.IncludeBrandCategory != nil,
+			call: func(ctx context.Context, requests []BidderRequest, tmaxAdjustments *TmaxAdjustmentsPreprocessed) (map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, map[openrtb_ext.BidderName]*seatResponseExtra, extraAuctionResponseInfo) {
+				return e.getAllBids(ctx, requests, bidAdjustmentFactors, requestExtPrebid.AdServer, conversions, accountDebugAllow, r.GlobalPrivacyControlHeader, debugLog.DebugOverride, alternateBidderCodes, requestExtLegacy.Prebid.Experiment, r.HookExecutor, bidAdjustmentRules, tmaxAdjustments, responseDebugAllow, liveAdaptersPreferredMediaType)
+			},
+		}
+		if r.Account.PriceFloors.IsAdjustForBidAdjustmentEnabled() {
+			bidding.floorAdjustments = bidAdjustmentFactors
+		}
+		if e.priceFloorEnabled {
+			bidding.enforce = enforceRequestFloors
+		}
+
+		// recorded here and not in getAllBids, which can run twice for one request
+		e.me.RecordOverheadTime(metrics.MakeBidderRequests, time.Since(r.StartTime))
+
 		var extraRespInfo extraAuctionResponseInfo
-		adapterBids, adapterExtra, extraRespInfo = e.getAllBids(auctionCtx, bidderRequests, bidAdjustmentFactors, requestExtPrebid.AdServer, conversions, accountDebugAllow, r.GlobalPrivacyControlHeader, debugLog.DebugOverride, alternateBidderCodes, requestExtLegacy.Prebid.Experiment, r.HookExecutor, r.StartTime, bidAdjustmentRules, r.TmaxAdjustments, responseDebugAllow, liveAdaptersPreferredMediaType)
+		adapterBids, adapterExtra, extraRespInfo, adServerResult = bidding.getBids(auctionCtx, bidderRequests)
 		fledge = extraRespInfo.fledge
 		anyBidsReturned = extraRespInfo.bidsFound
 		r.BidderResponseStartTime = extraRespInfo.bidderResponseStartTime
 		if extraRespInfo.seatNonBidBuilder != nil {
 			seatNonBidBuilder = extraRespInfo.seatNonBidBuilder
+		}
+		if adServerResult != nil {
+			errs = append(errs, adServerResult.errs...)
 		}
 	}
 
@@ -414,7 +443,7 @@ func (e *exchange) HoldAuction(ctx context.Context, r *AuctionRequest, debugLog 
 			var rejectedBids []*entities.PbsOrtbSeatBid
 			var enforceErrs []error
 
-			adapterBids, enforceErrs, rejectedBids = floors.Enforce(r.BidRequestWrapper, adapterBids, r.Account, conversions)
+			adapterBids, enforceErrs, rejectedBids = adServerResult.enforceOtherFloors(enforceRequestFloors, adapterBids)
 			errs = append(errs, enforceErrs...)
 			for _, rejectedBid := range rejectedBids {
 				errs = append(errs, &errortypes.Warning{
@@ -462,8 +491,9 @@ func (e *exchange) HoldAuction(ctx context.Context, r *AuctionRequest, debugLog 
 			multiBidMap := buildMultiBidMap(requestExtPrebid)
 
 			// A non-nil auction is only needed if targeting is active. (It is used below this block to extract cache keys)
-			auc = newAuction(adapterBids, len(r.BidRequestWrapper.Imp), targData.preferDeals)
-			auc.validateAndUpdateMultiBid(adapterBids, targData.preferDeals, r.Account.DefaultBidLimit)
+			ranker := newBidRanker(requestExtPrebid.AdServer, targData.preferDeals)
+			auc = newAuction(adapterBids, len(r.BidRequestWrapper.Imp), ranker)
+			auc.validateAndUpdateMultiBid(adapterBids, ranker, r.Account.DefaultBidLimit)
 			auc.setRoundedPrices(*targData, r.Account)
 
 			if requestExtPrebid.SupportDeals {
@@ -472,6 +502,7 @@ func (e *exchange) HoldAuction(ctx context.Context, r *AuctionRequest, debugLog 
 			}
 
 			bidResponseExt = e.makeExtBidResponse(adapterBids, adapterExtra, *r, responseDebugAllow, requestExtPrebid.Passthrough, fledge, errs)
+			adServerResult.write(bidResponseExt)
 			if debugLog.DebugEnabledOrOverridden {
 				if bidRespExtBytes, err := jsonutil.Marshal(bidResponseExt); err == nil {
 					debugLog.Data.Response = string(bidRespExtBytes)
@@ -499,8 +530,10 @@ func (e *exchange) HoldAuction(ctx context.Context, r *AuctionRequest, debugLog 
 			}
 		}
 		bidResponseExt = e.makeExtBidResponse(adapterBids, adapterExtra, *r, responseDebugAllow, requestExtPrebid.Passthrough, fledge, errs)
+		adServerResult.write(bidResponseExt)
 	} else {
 		bidResponseExt = e.makeExtBidResponse(adapterBids, adapterExtra, *r, responseDebugAllow, requestExtPrebid.Passthrough, fledge, errs)
+		adServerResult.write(bidResponseExt)
 
 		if debugLog.DebugEnabledOrOverridden {
 
@@ -723,7 +756,6 @@ func (e *exchange) getAllBids(
 	alternateBidderCodes openrtb_ext.ExtAlternateBidderCodes,
 	experiment *openrtb_ext.Experiment,
 	hookExecutor hookexecution.StageExecutor,
-	pbsRequestStartTime time.Time,
 	bidAdjustmentRules map[string][]openrtb_ext.Adjustment,
 	tmaxAdjustments *TmaxAdjustmentsPreprocessed,
 	responseDebugAllowed bool,
@@ -736,8 +768,6 @@ func (e *exchange) getAllBids(
 	adapterExtra := make(map[openrtb_ext.BidderName]*seatResponseExtra, len(bidderRequests))
 	chBids := make(chan *bidResponseWrapper, len(bidderRequests))
 	extraRespInfo := extraAuctionResponseInfo{seatNonBidBuilder: SeatNonBidBuilder{}}
-
-	e.me.RecordOverheadTime(metrics.MakeBidderRequests, time.Since(pbsRequestStartTime))
 
 	for _, bidder := range bidderRequests {
 		// Here we actually call the adapters and collect the bids.

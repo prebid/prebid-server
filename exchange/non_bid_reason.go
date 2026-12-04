@@ -23,6 +23,7 @@ const (
 	ResponseRejectedBelowDealFloor         NonBidReason = 304 // Response Rejected - Bid was Below Deal Floor
 	ResponseRejectedCreativeSizeNotAllowed NonBidReason = 351 // Response Rejected - Invalid Creative (Size Not Allowed)
 	ResponseRejectedCreativeNotSecure      NonBidReason = 352 // Response Rejected - Invalid Creative (Not Secure)
+	RequestSkippedAdServerShortCircuit     NonBidReason = 530 // Vendor-specific: Request Skipped - Ad Server Short-Circuit
 )
 
 func errorToNonBidReason(err error) NonBidReason {
