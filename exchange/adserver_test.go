@@ -1490,18 +1490,27 @@ func TestGetBidsPreAuctionNoTimeLeftStoredResponses(t *testing.T) {
 		conversions: currency.NewConstantRates(),
 		call:        bidders.call,
 	}
-	requests := bidderRequestsFor(imp, "as", "ssp", "stored")
+	requests := bidderRequestsFor(imp, "as", "ssp", "stored", "both")
+	requests[2].BidRequest.Imp = nil
 	requests[2].BidderStoredResponses = map[string]json.RawMessage{"imp": json.RawMessage(`{}`)}
+	requests[3].BidderStoredResponses = map[string]json.RawMessage{"imp-2": json.RawMessage(`{}`)}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
 
 	bids, extra, info, _ := bidding.getBids(ctx, requests)
 
+	timeout := []openrtb_ext.ExtBidderMessage{{Code: errortypes.TimeoutErrorCode, Message: "context deadline exceeded"}}
 	require.Len(t, bidders.calls, 2)
-	assert.Equal(t, []string{"stored"}, bidders.calls[1].bidders)
+	assert.Equal(t, []string{"both", "stored"}, bidders.calls[1].bidders)
+	assert.Empty(t, bidders.calls[1].floors, "the bidders get no imp to call for")
 	assert.Len(t, bids["stored"].Bids, 1)
-	assert.Equal(t, SeatNonBidBuilder{"ssp": {{ImpId: "imp", StatusCode: int(ErrorTimeout)}}}, info.seatNonBidBuilder)
+	assert.Equal(t, SeatNonBidBuilder{
+		"ssp":  {{ImpId: "imp", StatusCode: int(ErrorTimeout)}},
+		"both": {{ImpId: "imp", StatusCode: int(ErrorTimeout)}},
+	}, info.seatNonBidBuilder)
 	assert.Empty(t, extra["stored"].Errors)
+	assert.Equal(t, timeout, extra["both"].Errors)
+	assert.Equal(t, timeout, extra["ssp"].Errors)
 }
 
 func TestGetBidsCategoryMapping(t *testing.T) {

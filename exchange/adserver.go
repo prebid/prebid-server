@@ -295,17 +295,23 @@ func (a adServerAuction) getBidsPreAuction(ctx context.Context, adServers, other
 	return bids, extra, info, outcome
 }
 
-// getBidsWithoutTime calls the bidders that have stored bid responses and gives the others a timeout error
+// getBidsWithoutTime returns the stored bid responses of the bidders and gives a timeout error for the imps that need a call
 func (a adServerAuction) getBidsWithoutTime(ctx context.Context, others []BidderRequest, bids map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, extra map[openrtb_ext.BidderName]*seatResponseExtra, info extraAuctionResponseInfo) (map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, map[openrtb_ext.BidderName]*seatResponseExtra, extraAuctionResponseInfo) {
 	var stored, notCalled []BidderRequest
 	for _, request := range others {
-		if len(request.BidderStoredResponses) > 0 {
-			stored = append(stored, request)
-		} else {
+		if len(request.BidRequest.Imp) > 0 {
 			notCalled = append(notCalled, request)
 		}
+		if len(request.BidderStoredResponses) > 0 {
+			stored = append(stored, request)
+		}
 	}
+	info.seatNonBidBuilder = rejectRequests(notCalled, ErrorTimeout, info.seatNonBidBuilder)
 	if len(stored) > 0 {
+		// without imps the bidder makes no HTTP call
+		for _, request := range stored {
+			request.BidRequest.Imp = nil
+		}
 		var result bidderCallResult
 		result.bids, result.extra, result.info = a.call(ctx, stored, a.tmaxAdjustments)
 		bids, extra, info = mergeBidderCalls(bids, extra, info, result)
@@ -314,9 +320,11 @@ func (a adServerAuction) getBidsWithoutTime(ctx context.Context, others []Bidder
 		extra = make(map[openrtb_ext.BidderName]*seatResponseExtra, len(notCalled))
 	}
 	for _, request := range notCalled {
-		extra[request.BidderName] = &seatResponseExtra{Errors: []openrtb_ext.ExtBidderMessage{{Code: errortypes.TimeoutErrorCode, Message: ctx.Err().Error()}}}
+		if extra[request.BidderName] == nil {
+			extra[request.BidderName] = &seatResponseExtra{}
+		}
+		extra[request.BidderName].Errors = append(extra[request.BidderName].Errors, openrtb_ext.ExtBidderMessage{Code: errortypes.TimeoutErrorCode, Message: ctx.Err().Error()})
 	}
-	info.seatNonBidBuilder = rejectRequests(notCalled, ErrorTimeout, info.seatNonBidBuilder)
 	return bids, extra, info
 }
 
