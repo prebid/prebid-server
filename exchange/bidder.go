@@ -332,8 +332,7 @@ func (bidder *BidderAdapter) requestBid(ctx context.Context, bidderRequest Bidde
 						break
 					}
 				}
-				// The seat currency changes after each bid with a static adjustment rule, so deal amounts
-				// take the currency the conversion rate is for.
+				// the seat currency can change after a bid with a static adjustment rule
 				conversionCurrency := seatBidMap[bidderRequest.BidderName].Currency
 
 				// Only do this for request from mobile app
@@ -418,9 +417,7 @@ func (bidder *BidderAdapter) requestBid(ctx context.Context, bidderRequest Bidde
 							bidType := getBidTypeForAdjustments(bidResponse.Bids[i].BidType, bidResponse.Bids[i].Bid.ImpID, bidderRequest.BidRequest.Imp)
 							bidResponse.Bids[i].Bid.Price, currencyAfterAdjustments = bidadjustment.Apply(ruleToAdjustments, bidResponse.Bids[i], bidderRequest.BidderName, seatBidMap[bidderRequest.BidderName].Currency, reqInfo, bidType)
 
-							// Deal amounts get the currency conversion but not the bid adjustments, which correct
-							// the bidder's price, not the ad server's booked values. A static rule can switch the
-							// price to another currency, so the amounts follow it there.
+							// deal amounts get the currency of the price, but not the bid adjustments
 							convertDealAmount := func(amount float64) (float64, error) {
 								converted := amount * conversionRate
 								if currencyAfterAdjustments == conversionCurrency {

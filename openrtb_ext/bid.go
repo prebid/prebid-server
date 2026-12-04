@@ -16,8 +16,7 @@ type ExtBid struct {
 // DealTierSatisfied true represents corresponding bid has satisfied the deal tier
 type ExtBidPrebid struct {
 	Cache *ExtBidPrebidCache `json:"cache,omitempty"`
-	// Deprecated: DealPriority is only compared against minDealTier for ad podding, where higher wins.
-	// It is unrelated to Deal.Priority, where lower wins, and must not be used for ranking.
+	// Deprecated: used for ad pod deal tiers only. It is unrelated to Deal.Priority.
 	DealPriority      int                 `json:"dealpriority,omitempty"`
 	DealTierSatisfied bool                `json:"dealtiersatisfied,omitempty"`
 	Meta              *ExtBidPrebidMeta   `json:"meta,omitempty"`

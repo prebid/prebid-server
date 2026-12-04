@@ -3048,23 +3048,23 @@ func TestRequestBidAdServerDeal(t *testing.T) {
 	validDeal := `{"prebid":{"deal":{"type":2,"cpm":2,"priority_adjusted_cpm":4,"priority":6,"source":"bidder"}}}`
 
 	testCases := []struct {
-		name        string
-		adServer    *openrtb_ext.ExtRequestPrebidAdServer
-		bidExt      string
-		seat        openrtb_ext.BidderName
-		rules       map[string][]openrtb_ext.Adjustment
-		debug       bool
-		wantPrice   float64
-		wantDeal    *openrtb_ext.ExtBidPrebidDeal
-		wantWarning bool
-		wantRemoved bool
+		name            string
+		adServer        *openrtb_ext.ExtRequestPrebidAdServer
+		bidExt          string
+		seat            openrtb_ext.BidderName
+		rules           map[string][]openrtb_ext.Adjustment
+		debug           bool
+		expectedPrice   float64
+		expectedDeal    *openrtb_ext.ExtBidPrebidDeal
+		expectedWarning bool
+		expectedRemoved bool
 	}{
 		{
-			name:      "trusted-seat-keeps-deal-in-request-currency",
-			adServer:  trusted,
-			bidExt:    validDeal,
-			wantPrice: 9,
-			wantDeal: &openrtb_ext.ExtBidPrebidDeal{
+			name:          "trusted-seat-keeps-deal-in-request-currency",
+			adServer:      trusted,
+			bidExt:        validDeal,
+			expectedPrice: 9,
+			expectedDeal: &openrtb_ext.ExtBidPrebidDeal{
 				Type:                openrtb_ext.DealTypeReservation,
 				CPM:                 ptrutil.ToPtr(4.0),
 				PriorityAdjustedCPM: ptrutil.ToPtr(8.0),
@@ -3073,12 +3073,12 @@ func TestRequestBidAdServerDeal(t *testing.T) {
 			},
 		},
 		{
-			name:      "adjustment-rules-do-not-change-deal-amounts",
-			adServer:  trusted,
-			bidExt:    validDeal,
-			rules:     map[string][]openrtb_ext.Adjustment{"*|*|*": {{Type: bidadjustment.AdjustmentTypeMultiplier, Value: 2}}},
-			wantPrice: 18,
-			wantDeal: &openrtb_ext.ExtBidPrebidDeal{
+			name:          "adjustment-rules-do-not-change-deal-amounts",
+			adServer:      trusted,
+			bidExt:        validDeal,
+			rules:         map[string][]openrtb_ext.Adjustment{"*|*|*": {{Type: bidadjustment.AdjustmentTypeMultiplier, Value: 2}}},
+			expectedPrice: 18,
+			expectedDeal: &openrtb_ext.ExtBidPrebidDeal{
 				Type:                openrtb_ext.DealTypeReservation,
 				CPM:                 ptrutil.ToPtr(4.0),
 				PriorityAdjustedCPM: ptrutil.ToPtr(8.0),
@@ -3087,12 +3087,12 @@ func TestRequestBidAdServerDeal(t *testing.T) {
 			},
 		},
 		{
-			name:      "static-rule-in-another-currency-moves-deal-amounts-there",
-			adServer:  trusted,
-			bidExt:    validDeal,
-			rules:     map[string][]openrtb_ext.Adjustment{"*|*|*": {{Type: bidadjustment.AdjustmentTypeStatic, Value: 10, Currency: "USD"}}},
-			wantPrice: 10,
-			wantDeal: &openrtb_ext.ExtBidPrebidDeal{
+			name:          "static-rule-in-another-currency-moves-deal-amounts-there",
+			adServer:      trusted,
+			bidExt:        validDeal,
+			rules:         map[string][]openrtb_ext.Adjustment{"*|*|*": {{Type: bidadjustment.AdjustmentTypeStatic, Value: 10, Currency: "USD"}}},
+			expectedPrice: 10,
+			expectedDeal: &openrtb_ext.ExtBidPrebidDeal{
 				Type:                openrtb_ext.DealTypeReservation,
 				CPM:                 ptrutil.ToPtr(2.0),
 				PriorityAdjustedCPM: ptrutil.ToPtr(4.0),
@@ -3101,12 +3101,12 @@ func TestRequestBidAdServerDeal(t *testing.T) {
 			},
 		},
 		{
-			name:        "deal-amount-overflows-after-conversion",
-			adServer:    trusted,
-			bidExt:      `{"prebid":{"deal":{"type":2,"cpm":1e308}}}`,
-			debug:       true,
-			wantWarning: true,
-			wantRemoved: true,
+			name:            "deal-amount-overflows-after-conversion",
+			adServer:        trusted,
+			bidExt:          `{"prebid":{"deal":{"type":2,"cpm":1e308}}}`,
+			debug:           true,
+			expectedWarning: true,
+			expectedRemoved: true,
 		},
 		{
 			name:     "deal-null-is-ignored",
@@ -3115,39 +3115,39 @@ func TestRequestBidAdServerDeal(t *testing.T) {
 			debug:    true,
 		},
 		{
-			name:        "trusted-bidder-under-alternate-seat",
-			adServer:    trusted,
-			bidExt:      validDeal,
-			seat:        "groupm",
-			debug:       true,
-			wantWarning: true,
-			wantRemoved: true,
+			name:            "trusted-bidder-under-alternate-seat",
+			adServer:        trusted,
+			bidExt:          validDeal,
+			seat:            "groupm",
+			debug:           true,
+			expectedWarning: true,
+			expectedRemoved: true,
 		},
 		{
-			name:        "untrusted-bidder-under-trusted-seat",
-			adServer:    &openrtb_ext.ExtRequestPrebidAdServer{AllowPriority: true, AllowPriorityBidders: []string{"groupm"}},
-			bidExt:      validDeal,
-			seat:        "groupm",
-			debug:       true,
-			wantWarning: true,
-			wantRemoved: true,
+			name:            "untrusted-bidder-under-trusted-seat",
+			adServer:        &openrtb_ext.ExtRequestPrebidAdServer{AllowPriority: true, AllowPriorityBidders: []string{"groupm"}},
+			bidExt:          validDeal,
+			seat:            "groupm",
+			debug:           true,
+			expectedWarning: true,
+			expectedRemoved: true,
 		},
 		{
-			name:        "alternate-seat-is-not-trusted-even-when-listed",
-			adServer:    &openrtb_ext.ExtRequestPrebidAdServer{AllowPriority: true, AllowPriorityBidders: []string{"appnexus", "groupm"}},
-			bidExt:      validDeal,
-			seat:        "groupm",
-			debug:       true,
-			wantWarning: true,
-			wantRemoved: true,
+			name:            "alternate-seat-is-not-trusted-even-when-listed",
+			adServer:        &openrtb_ext.ExtRequestPrebidAdServer{AllowPriority: true, AllowPriorityBidders: []string{"appnexus", "groupm"}},
+			bidExt:          validDeal,
+			seat:            "groupm",
+			debug:           true,
+			expectedWarning: true,
+			expectedRemoved: true,
 		},
 		{
-			name:        "seat-not-in-apb",
-			adServer:    &openrtb_ext.ExtRequestPrebidAdServer{AllowPriority: true, AllowPriorityBidders: []string{"rubicon"}},
-			bidExt:      validDeal,
-			debug:       true,
-			wantWarning: true,
-			wantRemoved: true,
+			name:            "seat-not-in-apb",
+			adServer:        &openrtb_ext.ExtRequestPrebidAdServer{AllowPriority: true, AllowPriorityBidders: []string{"rubicon"}},
+			bidExt:          validDeal,
+			debug:           true,
+			expectedWarning: true,
+			expectedRemoved: true,
 		},
 		{
 			name:     "ap-false",
@@ -3168,26 +3168,26 @@ func TestRequestBidAdServerDeal(t *testing.T) {
 			debug:    true,
 		},
 		{
-			name:        "trusted-seat-reservation-without-cpm",
-			adServer:    trusted,
-			bidExt:      `{"prebid":{"deal":{"type":2}}}`,
-			debug:       true,
-			wantWarning: true,
-			wantRemoved: true,
+			name:            "trusted-seat-reservation-without-cpm",
+			adServer:        trusted,
+			bidExt:          `{"prebid":{"deal":{"type":2}}}`,
+			debug:           true,
+			expectedWarning: true,
+			expectedRemoved: true,
 		},
 		{
-			name:        "trusted-seat-invalid-deal-debug-off",
-			adServer:    trusted,
-			bidExt:      `{"prebid":{"deal":{"type":2}}}`,
-			wantRemoved: true,
+			name:            "trusted-seat-invalid-deal-debug-off",
+			adServer:        trusted,
+			bidExt:          `{"prebid":{"deal":{"type":2}}}`,
+			expectedRemoved: true,
 		},
 		{
-			name:        "trusted-seat-deal-not-an-object",
-			adServer:    trusted,
-			bidExt:      `{"prebid":{"deal":"{}"}}`,
-			debug:       true,
-			wantWarning: true,
-			wantRemoved: true,
+			name:            "trusted-seat-deal-not-an-object",
+			adServer:        trusted,
+			bidExt:          `{"prebid":{"deal":"{}"}}`,
+			debug:           true,
+			expectedWarning: true,
+			expectedRemoved: true,
 		},
 	}
 
@@ -3230,7 +3230,7 @@ func TestRequestBidAdServerDeal(t *testing.T) {
 
 			seatBids, _, errs := bidder.requestBid(context.Background(), bidderReq, rates, &reqInfo, &adscert.NilSigner{}, bidReqOptions, alternateBidderCodes, &hookexecution.EmptyHookExecutor{}, tc.rules)
 
-			if tc.wantWarning {
+			if tc.expectedWarning {
 				require.Len(t, errs, 1)
 				assert.Equal(t, errortypes.InvalidBidDealWarningCode, errortypes.ReadCode(errs[0]))
 			} else {
@@ -3241,11 +3241,11 @@ func TestRequestBidAdServerDeal(t *testing.T) {
 				bids = append(bids, seatBid.Bids...)
 			}
 			require.Len(t, bids, 1)
-			if tc.wantPrice != 0 {
-				assert.Equal(t, tc.wantPrice, bids[0].Bid.Price)
+			if tc.expectedPrice != 0 {
+				assert.Equal(t, tc.expectedPrice, bids[0].Bid.Price)
 			}
-			assert.Equal(t, tc.wantDeal, bids[0].Deal)
-			assert.Equal(t, tc.wantRemoved, bids[0].DealRemovedReason != "")
+			assert.Equal(t, tc.expectedDeal, bids[0].Deal)
+			assert.Equal(t, tc.expectedRemoved, bids[0].DealRemovedReason != "")
 			assert.NotContains(t, string(bids[0].Bid.Ext), "deal")
 		})
 	}

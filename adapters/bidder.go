@@ -99,8 +99,7 @@ type TypedBid struct {
 	BidMeta  *openrtb_ext.ExtBidPrebidMeta
 	BidType  openrtb_ext.BidType
 	BidVideo *openrtb_ext.ExtBidPrebidVideo
-	// Deprecated: DealPriority feeds bid.ext.prebid.dealpriority, which is only compared against
-	// minDealTier for ad podding. Ad server adapters return deal priority in bid.ext.prebid.deal instead.
+	// Deprecated: used for ad pod deal tiers only. Ad server adapters return bid.ext.prebid.deal.priority.
 	DealPriority int
 	Seat         openrtb_ext.BidderName
 }
