@@ -53,6 +53,7 @@ import (
 	"github.com/prebid/prebid-server/v4/adapters/avocet"
 	"github.com/prebid/prebid-server/v4/adapters/axis"
 	"github.com/prebid/prebid-server/v4/adapters/axonix"
+	"github.com/prebid/prebid-server/v4/adapters/azberry"
 	"github.com/prebid/prebid-server/v4/adapters/beachfront"
 	"github.com/prebid/prebid-server/v4/adapters/beintoo"
 	"github.com/prebid/prebid-server/v4/adapters/bematterfull"
@@ -346,6 +347,7 @@ func newAdapterBuilders() map[openrtb_ext.BidderName]adapters.Builder {
 		openrtb_ext.BidderAvocet:            avocet.Builder,
 		openrtb_ext.BidderAxis:              axis.Builder,
 		openrtb_ext.BidderAxonix:            axonix.Builder,
+		openrtb_ext.BidderAzberry:           azberry.Builder,
 		openrtb_ext.BidderBeachfront:        beachfront.Builder,
 		openrtb_ext.BidderBeintoo:           beintoo.Builder,
 		openrtb_ext.BidderBematterfull:      bematterfull.Builder,
