@@ -180,7 +180,7 @@ footer p { max-width: none; }
       <td><i class="pill f">Full auction</i> for both impressions</td><td>The deals on both impressions, on priority</td></tr>
     </tbody>
   </table></div>
-  <p>If several deals qualify for one impression, PBS keeps the best one by rules 1 and 2 and drops the other deals of that impression.</p>
+  <p>If several deals qualify for one impression, PBS keeps all of them and drops the other bids of that impression.</p>
 </section>
 
 <section>
@@ -200,6 +200,7 @@ footer p { max-width: none; }
   <p>Rule 2 applies. PBS compares in this order:</p>
   <ol class="ladder">
     <li>Priority. The lower number wins.</li>
+    <li>With <code>preferdeals</code> in the request: a bid with a deal id wins.</li>
     <li>Value: <code>priority_adjusted_cpm</code>, else <code>cpm</code>, else the bid price. The higher value wins.</li>
     <li>Position of the ad server in <code>apb</code>. The first one wins.</li>
   </ol>
@@ -289,7 +290,7 @@ footer p { max-width: none; }
     <tbody>
     <tr><td>Which floor does a deal without <code>cpm</code> and <code>priority_adjusted_cpm</code> give?</td><td>The spec names only these two fields</td></tr>
     <tr><td>Does a priority offset apply to a bidder that is not in <code>apb</code>?</td><td>The example in the spec uses a listed bidder</td></tr>
-    <tr><td>How does the ranking in PBS work together with the existing <code>preferdeals</code> setting?</td><td>The spec says reviewers need to agree on it</td></tr>
+    <tr><td>How does the ranking in PBS work together with the existing <code>preferdeals</code> setting?</td><td>The spec says reviewers need to agree on it. PBS-Go checks it after the priority</td></tr>
     </tbody>
   </table></div>
 </section>
