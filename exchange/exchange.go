@@ -1519,7 +1519,7 @@ func buildStoredAuctionResponse(storedAuctionResponses map[string]json.RawMessag
 				if err != nil {
 					return nil, nil, nil, err
 				}
-				// Stored responses skip currency conversion and bid adjustments, so the deal amounts stay as written.
+				// stored responses skip currency conversion, so the deal amounts stay as written
 				deal, dealErr := trustedDeal(adServer, seat.Seat, seat.Seat, &seat.Bid[i], func(amount float64) (float64, error) { return amount, nil })
 				bidToAdd := &entities.PbsOrtbBid{Bid: &seat.Bid[i], BidType: bidType, Deal: deal}
 				if dealErr != nil {

@@ -1466,36 +1466,36 @@ func TestMakeBidWritesDeal(t *testing.T) {
 
 func TestTakeRawDeal(t *testing.T) {
 	testCases := []struct {
-		name     string
-		ext      string
-		wantExt  string
-		wantDeal string
+		name         string
+		ext          string
+		expectedExt  string
+		expectedDeal string
 	}{
-		{name: "one-deal", ext: `{"prebid":{"type":"banner","deal":{"type":1}}}`, wantExt: `{"prebid":{"type":"banner"}}`, wantDeal: `{"type":1}`},
-		{name: "comma-on-next-line", ext: "{\"prebid\":{\"deal\":{\"type\":3}\n,\"type\":\"banner\"}}", wantExt: `{"prebid":{"type":"banner"}}`, wantDeal: `{"type":3}`},
-		{name: "duplicate-deal-keys", ext: `{"prebid":{"deal":{"type":1},"deal":{"type":2}}}`, wantExt: `{"prebid":{}}`, wantDeal: `{"type":2}`},
-		{name: "deal-under-duplicate-prebid-key", ext: `{"prebid":{},"prebid":{"deal":{"type":1}}}`, wantExt: `{"prebid":{}}`, wantDeal: `{"type":1}`},
-		{name: "null-deal", ext: `{"prebid":{"deal":null}}`, wantExt: `{"prebid":{}}`, wantDeal: `null`},
-		{name: "no-deal", ext: `{"prebid":{"type":"banner"}}`, wantExt: `{"prebid":{"type":"banner"}}`},
-		{name: "no-prebid", ext: `{"bidder":{}}`, wantExt: `{"bidder":{}}`},
-		{name: "escaped-deal-key", ext: `{"prebid":{"\u0064eal":{"type":1}}}`, wantExt: `{"prebid":{}}`, wantDeal: `{"type":1}`},
-		{name: "deal-only-in-a-value", ext: `{"prebid":{"type":"banner"},"bidder":{"name":"deal"}}`, wantExt: `{"prebid":{"type":"banner"},"bidder":{"name":"deal"}}`},
-		{name: "null-next-to-deal", ext: `{"x":null,"prebid":{"deal":{"type":0},"meta":null}}`, wantExt: `{"x":null,"prebid":{"meta":null}}`, wantDeal: `{"type":0}`},
-		{name: "dealid-only", ext: `{"prebid":{"type":"banner"},"bidder":{"dealid":"d1"}}`, wantExt: `{"prebid":{"type":"banner"},"bidder":{"dealid":"d1"}}`},
-		{name: "invalid-ext", ext: `,{"prebid":{"deal":{"type":1}}`, wantExt: `,{"prebid":{"deal":{"type":1}}`},
+		{name: "one-deal", ext: `{"prebid":{"type":"banner","deal":{"type":1}}}`, expectedExt: `{"prebid":{"type":"banner"}}`, expectedDeal: `{"type":1}`},
+		{name: "comma-on-next-line", ext: "{\"prebid\":{\"deal\":{\"type\":3}\n,\"type\":\"banner\"}}", expectedExt: `{"prebid":{"type":"banner"}}`, expectedDeal: `{"type":3}`},
+		{name: "duplicate-deal-keys", ext: `{"prebid":{"deal":{"type":1},"deal":{"type":2}}}`, expectedExt: `{"prebid":{}}`, expectedDeal: `{"type":2}`},
+		{name: "deal-under-duplicate-prebid-key", ext: `{"prebid":{},"prebid":{"deal":{"type":1}}}`, expectedExt: `{"prebid":{}}`, expectedDeal: `{"type":1}`},
+		{name: "null-deal", ext: `{"prebid":{"deal":null}}`, expectedExt: `{"prebid":{}}`, expectedDeal: `null`},
+		{name: "no-deal", ext: `{"prebid":{"type":"banner"}}`, expectedExt: `{"prebid":{"type":"banner"}}`},
+		{name: "no-prebid", ext: `{"bidder":{}}`, expectedExt: `{"bidder":{}}`},
+		{name: "escaped-deal-key", ext: `{"prebid":{"\u0064eal":{"type":1}}}`, expectedExt: `{"prebid":{}}`, expectedDeal: `{"type":1}`},
+		{name: "deal-only-in-a-value", ext: `{"prebid":{"type":"banner"},"bidder":{"name":"deal"}}`, expectedExt: `{"prebid":{"type":"banner"},"bidder":{"name":"deal"}}`},
+		{name: "null-next-to-deal", ext: `{"x":null,"prebid":{"deal":{"type":0},"meta":null}}`, expectedExt: `{"x":null,"prebid":{"meta":null}}`, expectedDeal: `{"type":0}`},
+		{name: "dealid-only", ext: `{"prebid":{"type":"banner"},"bidder":{"dealid":"d1"}}`, expectedExt: `{"prebid":{"type":"banner"},"bidder":{"dealid":"d1"}}`},
+		{name: "invalid-ext", ext: `,{"prebid":{"deal":{"type":1}}`, expectedExt: `,{"prebid":{"deal":{"type":1}}`},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			ext, deal := takeRawDeal(json.RawMessage(tc.ext))
 			if tc.name == "invalid-ext" {
-				assert.Equal(t, tc.wantExt, string(ext))
+				assert.Equal(t, tc.expectedExt, string(ext))
 			} else {
-				assert.JSONEq(t, tc.wantExt, string(ext))
+				assert.JSONEq(t, tc.expectedExt, string(ext))
 			}
-			if tc.wantDeal == "" {
+			if tc.expectedDeal == "" {
 				assert.Nil(t, deal)
 			} else {
-				assert.JSONEq(t, tc.wantDeal, string(deal))
+				assert.JSONEq(t, tc.expectedDeal, string(deal))
 			}
 		})
 	}

@@ -20,8 +20,7 @@ const (
 	AdServerFloorSourceCPM                 = "cpm"
 )
 
-// ExtRequestPrebidAdServer defines the contract for bidrequest.ext.prebid.as, the ad server
-// adapter configuration. Nothing in it takes effect unless AllowPriority is true.
+// ExtRequestPrebidAdServer defines the contract for bidrequest.ext.prebid.as
 type ExtRequestPrebidAdServer struct {
 	AllowPriority        bool                                  `json:"ap,omitempty"`
 	AllowPriorityBidders []string                              `json:"apb,omitempty"`
@@ -31,9 +30,7 @@ type ExtRequestPrebidAdServer struct {
 	ShortCircuit         *ExtRequestPrebidAdServerShortCircuit `json:"short_circuit,omitempty"`
 	PriorityOffsets      map[string]int                        `json:"priority_offsets,omitempty"`
 
-	// parseErr keeps a type error from UnmarshalJSON so Validate can report it as a warning
-	// instead of failing the whole request.ext. raw keeps the original bytes so the error
-	// survives a marshal and a new parse before validation.
+	// parseErr and raw keep a malformed object until Validate reports it
 	parseErr error
 	raw      json.RawMessage
 }
@@ -48,8 +45,8 @@ type ExtRequestPrebidAdServerShortCircuit struct {
 	MaxPriority *int `json:"max_priority,omitempty"`
 }
 
-// UnmarshalJSON never fails. A malformed object must be dropped with a warning and the
-// auction must go on, so the error is stored and returned later by Validate.
+// UnmarshalJSON never fails, so that a malformed object does not fail the whole request.ext.
+// Validate returns the error.
 func (as *ExtRequestPrebidAdServer) UnmarshalJSON(b []byte) error {
 	// use a type-alias to avoid calling back into this UnmarshalJSON implementation
 	type adServer ExtRequestPrebidAdServer
@@ -76,7 +73,6 @@ func (as *ExtRequestPrebidAdServer) Validate() error {
 		return nil
 	}
 	if as.parseErr != nil {
-		// The decoder error names Go types and fields, which mean nothing to the caller.
 		return errors.New("request.ext.prebid.as is invalid and was ignored: a field has the wrong type")
 	}
 	if as.Mode != "" && as.Mode != AdServerModeParallel && as.Mode != AdServerModePreAuction {
@@ -89,8 +85,7 @@ func (as *ExtRequestPrebidAdServer) Validate() error {
 	return nil
 }
 
-// Trusts reports whether the bidder code is in apb with ap on. Codes are compared without case,
-// as PBS does for bidder names in bid adjustments.
+// Trusts returns true if the bidder is in apb and ap is true. The comparison is case insensitive.
 func (as *ExtRequestPrebidAdServer) Trusts(bidderCode string) bool {
 	if as == nil || !as.AllowPriority {
 		return false

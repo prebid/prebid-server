@@ -31,16 +31,16 @@ type ExtResponseDebug struct {
 	HttpCalls map[BidderName][]*ExtHttpCall `json:"httpcalls,omitempty"`
 	// Request after resolution of stored requests and debug overrides
 	ResolvedRequest json.RawMessage `json:"resolvedrequest,omitempty"`
-	// AdServer defines the contract for bidresponse.ext.debug.as
+	// Debug output for ad server adapters
 	AdServer *ExtResponseDebugAdServer `json:"as,omitempty"`
 }
 
-// ExtResponseDebugAdServer explains what PBS did with ad server deal metadata.
+// ExtResponseDebugAdServer defines the contract for bidresponse.ext.debug.as
 type ExtResponseDebugAdServer struct {
 	StrippedDeals []ExtResponseDebugAdServerStrippedDeal `json:"stripped,omitempty"`
 }
 
-// ExtResponseDebugAdServerStrippedDeal is a bid.ext.prebid.deal that PBS removed, and why.
+// ExtResponseDebugAdServerStrippedDeal defines the contract for bidresponse.ext.debug.as.stripped[i]
 type ExtResponseDebugAdServerStrippedDeal struct {
 	Seat   string `json:"seat"`
 	ImpID  string `json:"impid"`
@@ -67,8 +67,7 @@ type ExtResponsePrebid struct {
 	AdServer   *ExtResponsePrebidAdServer `json:"as,omitempty"`
 }
 
-// ExtResponsePrebidAdServer defines the contract for bidresponse.ext.prebid.as, a summary of
-// what PBS did with the ad server adapters. It is present only when request.ext.prebid.as.ap is true.
+// ExtResponsePrebidAdServer defines the contract for bidresponse.ext.prebid.as
 type ExtResponsePrebidAdServer struct {
 	Mode           string `json:"mode,omitempty"`
 	ShortCircuited bool   `json:"short_circuited"`
