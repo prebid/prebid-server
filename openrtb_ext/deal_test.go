@@ -36,10 +36,24 @@ func TestParseDeal(t *testing.T) {
 			expectedDeal: &ExtBidPrebidDeal{Type: DealTypeHouse},
 		},
 		{
-			name:         "badly-typed-optional-fields-are-left-out",
-			dealID:       "deal-1",
-			raw:          json.RawMessage(`{"type":3,"cpm":-1,"priority_adjusted_cpm":"8.4","on_schedule":null,"priority":4.5}`),
-			expectedDeal: &ExtBidPrebidDeal{Type: DealTypeNonReservation},
+			name:   "badly-typed-optional-fields-are-not-read",
+			dealID: "deal-1",
+			raw:    json.RawMessage(`{"type":3,"cpm":-1,"priority_adjusted_cpm":"8.4","on_schedule":null,"priority":4.5}`),
+			expectedDeal: &ExtBidPrebidDeal{Type: DealTypeNonReservation, extra: map[string]json.RawMessage{
+				"cpm":                   json.RawMessage(`-1`),
+				"priority_adjusted_cpm": json.RawMessage(`"8.4"`),
+				"on_schedule":           json.RawMessage(`null`),
+				"priority":              json.RawMessage(`4.5`),
+			}},
+		},
+		{
+			name:   "unknown-fields-are-kept",
+			dealID: "deal-1",
+			raw:    json.RawMessage(`{"type":3,"priority":4,"line_item_id":"li-\"1\"","labels":["a",{"b":1}],"source":"adapter"}`),
+			expectedDeal: &ExtBidPrebidDeal{Type: DealTypeNonReservation, Priority: ptrutil.ToPtr(4), extra: map[string]json.RawMessage{
+				"line_item_id": json.RawMessage(`"li-\"1\""`),
+				"labels":       json.RawMessage(`["a",{"b":1}]`),
+			}},
 		},
 		{
 			name:         "number-out-of-float64-range-drops-only-its-field",
@@ -125,6 +139,40 @@ func TestParseDeal(t *testing.T) {
 				assert.NoError(t, err)
 				assert.Equal(t, tc.expectedDeal, deal)
 			}
+		})
+	}
+}
+
+func TestExtBidPrebidDealMarshal(t *testing.T) {
+	testCases := []struct {
+		name     string
+		raw      json.RawMessage
+		expected string
+	}{
+		{
+			name:     "fields-of-the-struct",
+			raw:      json.RawMessage(`{"type":1,"cpm":5,"priority":4,"source":"adapter"}`),
+			expected: `{"type":1,"cpm":5,"priority":4,"source":"adserver"}`,
+		},
+		{
+			name:     "unknown-and-badly-typed-fields",
+			raw:      json.RawMessage(`{"type":3,"on_schedule":-1,"priority":"4","line_item_id":"li-1"}`),
+			expected: `{"type":3,"on_schedule":-1,"priority":"4","line_item_id":"li-1","source":"adserver"}`,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			deal, err := ParseDeal("deal-1", tc.raw)
+			assert.NoError(t, err)
+			deal.Source = DealSourceAdServer
+
+			encoded, err := jsonutil.Marshal(struct {
+				Deal *ExtBidPrebidDeal `json:"deal"`
+			}{Deal: deal})
+
+			assert.NoError(t, err)
+			assert.JSONEq(t, `{"deal":`+tc.expected+`}`, string(encoded))
 		})
 	}
 }

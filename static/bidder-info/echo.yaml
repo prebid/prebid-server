@@ -3,6 +3,8 @@
 disabled: true
 maintainer:
   email: "oss@postindustria.com"
+openrtb:
+  version: 2.6
 capabilities:
   app:
     mediaTypes:

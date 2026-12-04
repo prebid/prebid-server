@@ -76,7 +76,7 @@ $ docker-compose up <number>_<name> --force-recreate
 
 Shows deal metadata from an ad server adapter (`seatbid[].bid[].ext.prebid.deal`) end to end: Prebid JS → Prebid Server → a fake bidder. It uses ports 8002 and 6062, so it can run next to `001_banner`.
 
-- `echo` is a passthrough adapter for demos, debugging and end-to-end tests. It sends the bid request unchanged to the endpoint from the host config and returns the bids unchanged. It is disabled by default and has no endpoint of its own; this sample enables it in `app.yaml`:
+- `echo` is a passthrough adapter for demos, debugging and end-to-end tests. It sends the bid request that Prebid Server made for the bidder to the endpoint from the host config, with no changes of its own, and returns the bids unchanged. It is disabled by default and has no endpoint of its own; this sample enables it in `app.yaml`:
 
   ```yaml
   adapters:
