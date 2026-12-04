@@ -4343,7 +4343,7 @@ func TestStoredAuctionResponseAdServerDeal(t *testing.T) {
 	e.gdprPermsBuilder = fakePermissionsBuilder{permissions: &permissionsMock{allowAllBidders: true}}.Builder
 
 	storedResponse := json.RawMessage(`[
-		{"seat":"appnexus","bid":[{"id":"bid1","price":3,"dealid":"deal1","ext":{"prebid":{"type":"banner","deal":{"type":1,"cpm":5}}}}]},
+		{"seat":"appnexus","bid":[{"id":"bid1","price":3,"dealid":"deal1","ext":{"prebid":{"type":"banner","deal":{"type":1,"cpm":5,"line_item_id":"li-1"}}}}]},
 		{"seat":"rubicon","bid":[{"id":"bid2","price":2,"dealid":"deal2","ext":{"prebid":{"type":"banner","deal":{"type":1,"cpm":4}}}}]}
 	]`)
 	holdAuction := func(test int8) *openrtb_ext.ExtBidResponse {
@@ -4370,6 +4370,11 @@ func TestStoredAuctionResponseAdServerDeal(t *testing.T) {
 				var bidExt openrtb_ext.ExtBid
 				require.NoError(t, jsonutil.UnmarshalValid(bid.Ext, &bidExt))
 				bidExts[seatBid.Seat] = bidExt
+				if seatBid.Seat == "appnexus" {
+					deal, _, _, err := jsonparser.Get(bid.Ext, "prebid", "deal")
+					require.NoError(t, err)
+					assert.JSONEq(t, `{"type":1,"cpm":5,"line_item_id":"li-1","source":"adserver"}`, string(deal))
+				}
 			}
 		}
 		require.Len(t, bidExts, 2)

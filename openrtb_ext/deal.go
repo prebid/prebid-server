@@ -1,12 +1,14 @@
 package openrtb_ext
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
 	"strconv"
 
 	"github.com/buger/jsonparser"
+	"github.com/prebid/prebid-server/v4/util/jsonutil"
 )
 
 type DealType int
@@ -30,6 +32,9 @@ type ExtBidPrebidDeal struct {
 	OnSchedule          *float64 `json:"on_schedule,omitempty"`
 	Priority            *int     `json:"priority,omitempty"`
 	Source              string   `json:"source,omitempty"`
+
+	// extra keeps the fields of a parsed deal that are not in this struct or have a wrong type
+	extra map[string]json.RawMessage
 }
 
 // UnmarshalJSON never fails, so that a malformed deal does not fail the whole bid.ext.
@@ -50,8 +55,26 @@ func (deal *ExtBidPrebidDeal) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// MarshalJSON writes the fields of the struct and the fields that ParseDeal kept
+func (deal ExtBidPrebidDeal) MarshalJSON() ([]byte, error) {
+	// use a type-alias to avoid calling back into this MarshalJSON implementation
+	type plain ExtBidPrebidDeal
+	encoded, err := jsonutil.Marshal(plain(deal))
+	if err != nil || len(deal.extra) == 0 {
+		return encoded, err
+	}
+	fields := make(map[string]json.RawMessage)
+	if err := jsonutil.Unmarshal(encoded, &fields); err != nil {
+		return nil, err
+	}
+	for key, value := range deal.extra {
+		fields[key] = value
+	}
+	return jsonutil.Marshal(fields)
+}
+
 // ParseDeal validates bid.ext.prebid.deal the way getDealMeta in Prebid.js does. An error means the
-// deal must be removed. Optional fields with a wrong type are left out. Source is not copied.
+// deal must be removed. Optional fields with a wrong type are not read. Source is not copied.
 func ParseDeal(dealID string, raw []byte) (*ExtBidPrebidDeal, error) {
 	if dealID == "" {
 		return nil, errors.New("deal metadata requires a non-empty bid.dealid")
@@ -72,7 +95,42 @@ func ParseDeal(dealID string, raw []byte) (*ExtBidPrebidDeal, error) {
 	if deal.CPM == nil && (deal.Type == DealTypeSponsorship || deal.Type == DealTypeReservation) {
 		return nil, errors.New("deal cpm is required for sponsorship and reservation deals")
 	}
+	deal.keepExtraFields(fields)
 	return deal, nil
+}
+
+func (deal *ExtBidPrebidDeal) keepExtraFields(fields map[string]dealField) {
+	read := map[string]bool{
+		"type":                  true,
+		"source":                true,
+		"cpm":                   deal.CPM != nil,
+		"priority_adjusted_cpm": deal.PriorityAdjustedCPM != nil,
+		"on_schedule":           deal.OnSchedule != nil,
+		"priority":              deal.Priority != nil,
+	}
+	for key, field := range fields {
+		if read[key] || !keepsField(field) {
+			continue
+		}
+		if deal.extra == nil {
+			deal.extra = make(map[string]json.RawMessage)
+		}
+		// jsonparser returns a string without its quotes
+		if field.dataType == jsonparser.String {
+			deal.extra[key] = json.RawMessage(`"` + string(field.value) + `"`)
+		} else {
+			deal.extra[key] = field.value
+		}
+	}
+}
+
+// keepsField returns false for a number that does not fit in a float64, which other JSON parsers reject
+func keepsField(field dealField) bool {
+	if field.dataType != jsonparser.Number {
+		return true
+	}
+	_, ok := parseNumber(field)
+	return ok
 }
 
 func (deal *ExtBidPrebidDeal) readOptionalFields(fields map[string]dealField) {
