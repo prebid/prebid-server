@@ -1,0 +1,58 @@
+{
+  "mockBidRequest": {
+    "id": "test-request-id",
+    "imp": [
+      {
+        "id": "test-imp-id",
+        "banner": {"format": [{"w": 300, "h": 250}]},
+        "ext": {"bidder": {"account_id": "123"}}
+      }
+    ],
+    "site": {"page": "https://example.com/a"}
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://fake.test.io/pserver",
+        "body": {
+          "id": "test-request-id",
+          "imp": [
+            {
+              "id": "test-imp-id",
+              "banner": {"format": [{"w": 300, "h": 250}]},
+              "ext": {}
+            }
+          ],
+          "site": {"page": "https://example.com/a", "publisher": {"id": "123"}}
+        },
+        "impIDs": ["test-imp-id"]
+      },
+      "mockResponse": {
+        "status": 200,
+        "body": {
+          "id": "test-request-id",
+          "cur": "USD",
+          "seatbid": [
+            {
+              "seat": "rediads",
+              "bid": [
+                {"id": "bid-1", "impid": "test-imp-id", "price": 0.5, "adm": "<div>ad</div>", "crid": "c1", "w": 300, "h": 250}
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expectedBidResponses": [
+    {
+      "currency": "USD",
+      "bids": [
+        {
+          "bid": {"id": "bid-1", "impid": "test-imp-id", "price": 0.5, "adm": "<div>ad</div>", "crid": "c1", "w": 300, "h": 250},
+          "type": "banner"
+        }
+      ]
+    }
+  ]
+}

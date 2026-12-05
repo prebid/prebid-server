@@ -42,11 +42,18 @@ var validParams = []string{
 	`{"account_id": "123", "endpoint": "host-example.test"}`,
 	`{"account_id": "123", "endpoint": "Host.Example.com"}`,
 	`{"account_id": "123", "endpoint": "localhost"}`,
+	`{"account_id": 123}`,
+	`{"account_id": 123, "slot": 456}`,
+	`{"account_id": "123", "slot": 456}`,
 }
 
 var invalidParams = []string{
 	`{"account": 42}`,
 	`{}`,
+	`{"account_id": ""}`,
+	`{"account_id": 1.5}`,
+	`{"account_id": true}`,
+	`{"account_id": "123", "slot": {}}`,
 	`{"account_id": "123", "endpoint": "/path"}`,
 	`{"account_id": "123", "endpoint": "//evil.com"}`,
 	`{"account_id": "123", "endpoint": "host/path"}`,
