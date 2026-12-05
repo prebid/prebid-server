@@ -213,6 +213,7 @@ import (
 	"github.com/prebid/prebid-server/v4/adapters/resetdigital"
 	"github.com/prebid/prebid-server/v4/adapters/revcontent"
 	"github.com/prebid/prebid-server/v4/adapters/richaudience"
+	"github.com/prebid/prebid-server/v4/adapters/riptide"
 	"github.com/prebid/prebid-server/v4/adapters/rise"
 	"github.com/prebid/prebid-server/v4/adapters/roulax"
 	"github.com/prebid/prebid-server/v4/adapters/rtbhouse"
@@ -508,6 +509,7 @@ func newAdapterBuilders() map[openrtb_ext.BidderName]adapters.Builder {
 		openrtb_ext.BidderResetDigital:      resetdigital.Builder,
 		openrtb_ext.BidderRevcontent:        revcontent.Builder,
 		openrtb_ext.BidderRichaudience:      richaudience.Builder,
+		openrtb_ext.BidderRiptide:           riptide.Builder,
 		openrtb_ext.BidderRise:              rise.Builder,
 		openrtb_ext.BidderRoulax:            roulax.Builder,
 		openrtb_ext.BidderRTBHouse:          rtbhouse.Builder,
