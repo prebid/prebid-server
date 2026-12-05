@@ -1,0 +1,16 @@
+endpoint: "https://req.adx.ws/rtb"
+endpointCompression: gzip
+maintainer:
+  email: "technical@sevio.com"
+gvlVendorID: 1393
+openrtb:
+  version: 2.6
+capabilities:
+  app:
+    mediaTypes:
+      - banner
+      - native
+  site:
+    mediaTypes:
+      - banner
+      - native
