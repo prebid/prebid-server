@@ -6,6 +6,7 @@ import (
 
 	"github.com/prebid/openrtb/v20/openrtb2"
 
+	"github.com/prebid/prebid-server/v4/adapters"
 	"github.com/prebid/prebid-server/v4/adapters/adapterstest"
 	"github.com/prebid/prebid-server/v4/config"
 	"github.com/prebid/prebid-server/v4/openrtb_ext"
@@ -94,4 +95,94 @@ func TestSetPublisherIDEmpty(t *testing.T) {
 
 	assert.Nil(t, request.Site)
 	assert.Nil(t, request.App)
+}
+
+func TestSetSSP(t *testing.T) {
+	testCases := []struct {
+		name        string
+		ext         json.RawMessage
+		publisherID string
+		expectedExt json.RawMessage
+		expectError bool
+	}{
+		{
+			name:        "empty publisher id leaves ext untouched",
+			ext:         json.RawMessage(`{"prebid":{}}`),
+			publisherID: "",
+			expectedExt: json.RawMessage(`{"prebid":{}}`),
+		},
+		{
+			name:        "creates ext when absent",
+			publisherID: "pub-1",
+			expectedExt: json.RawMessage(`{"ssp":"pub-1"}`),
+		},
+		{
+			name:        "keeps existing ext keys",
+			ext:         json.RawMessage(`{"prebid":{"debug":true}}`),
+			publisherID: "pub-1",
+			expectedExt: json.RawMessage(`{"prebid":{"debug":true},"ssp":"pub-1"}`),
+		},
+		{
+			name:        "null ext is treated as empty",
+			ext:         json.RawMessage(`null`),
+			publisherID: "pub-1",
+			expectedExt: json.RawMessage(`{"ssp":"pub-1"}`),
+		},
+		{
+			name:        "overwrites an existing ssp",
+			ext:         json.RawMessage(`{"ssp":"old"}`),
+			publisherID: "pub-1",
+			expectedExt: json.RawMessage(`{"ssp":"pub-1"}`),
+		},
+		{
+			name:        "malformed ext returns an error",
+			ext:         json.RawMessage(`"not-an-object"`),
+			publisherID: "pub-1",
+			expectError: true,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			request := openrtb2.BidRequest{ID: "req-1", Ext: tc.ext}
+			err := setSSP(&request, tc.publisherID)
+
+			if tc.expectError {
+				assert.Error(t, err)
+				return
+			}
+
+			assert.NoError(t, err)
+			if tc.expectedExt == nil {
+				assert.Nil(t, request.Ext)
+			} else {
+				assert.JSONEq(t, string(tc.expectedExt), string(request.Ext))
+			}
+		})
+	}
+}
+
+func TestMakeRequestsInvalidRequestExt(t *testing.T) {
+	bidder, buildErr := Builder(openrtb_ext.BidderPeak226, config.Adapter{
+		Endpoint: "https://{{.Region}}.a.viddea.com/edge_direct"},
+		config.Server{ExternalUrl: "http://hosturl.com", GvlID: 1, DataCenter: "2"})
+	assert.NoError(t, buildErr)
+
+	request := &openrtb2.BidRequest{
+		ID:   "req-1",
+		Ext:  json.RawMessage(`"not-an-object"`),
+		Site: &openrtb2.Site{Page: "https://publisher.example.com/page"},
+		Imp: []openrtb2.Imp{{
+			ID:     "imp-1",
+			Banner: &openrtb2.Banner{Format: []openrtb2.Format{{W: 300, H: 250}}},
+			Ext:    json.RawMessage(`{"bidder":{"publisherId":"pub-1","placementId":"plc-1"}}`),
+		}},
+	}
+
+	requests, errs := bidder.MakeRequests(request, &adapters.ExtraRequestInfo{})
+
+	assert.Empty(t, requests)
+	if assert.Len(t, errs, 1) {
+		assert.Contains(t, errs[0].Error(), "invalid request.ext")
+	}
 }

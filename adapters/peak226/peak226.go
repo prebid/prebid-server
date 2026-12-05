@@ -137,6 +137,10 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, reqInfo *adapters.E
 		requestCopy.Imp = imps
 		requestCopy.Device = device
 		setPublisherID(&requestCopy, key.publisherID)
+		if err := setSSP(&requestCopy, key.publisherID); err != nil {
+			errs = append(errs, err)
+			continue
+		}
 
 		endpoint, err := macros.ResolveMacros(a.endpoint, macros.EndpointTemplateParams{Region: key.region})
 		if err != nil {
@@ -219,6 +223,38 @@ func setPublisherID(request *openrtb2.BidRequest, publisherID string) {
 		siteCopy.Publisher = clonePublisher(siteCopy.Publisher, publisherID)
 		request.Site = &siteCopy
 	}
+}
+
+// setSSP writes the publisher ID to request.ext.ssp, keeping any other request.ext keys.
+func setSSP(request *openrtb2.BidRequest, publisherID string) error {
+	if publisherID == "" {
+		return nil
+	}
+
+	var ext map[string]json.RawMessage
+	if len(request.Ext) > 0 {
+		if err := jsonutil.Unmarshal(request.Ext, &ext); err != nil {
+			return &errortypes.BadInput{Message: fmt.Sprintf("invalid request.ext: %s", err.Error())}
+		}
+	}
+	// a JSON null ext unmarshals to a nil map
+	if ext == nil {
+		ext = map[string]json.RawMessage{}
+	}
+
+	ssp, err := jsonutil.Marshal(publisherID)
+	if err != nil {
+		return err
+	}
+	ext["ssp"] = ssp
+
+	updatedExt, err := jsonutil.Marshal(ext)
+	if err != nil {
+		return err
+	}
+	request.Ext = updatedExt
+
+	return nil
 }
 
 // sanitizeDevice clears device.ifa when it's the all-zero sentinel value reported by the

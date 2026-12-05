@@ -25,6 +25,7 @@
         "uri": "https://us.a.viddea.com/edge_direct",
         "body": {
           "id": "test-request-id",
+          "ext": {"ssp": "pub-test"},
           "site": {
             "page": "https://publisher.example.com/page",
             "publisher": {

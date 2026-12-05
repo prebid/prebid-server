@@ -45,6 +45,7 @@
             }
           },
           "ext": {
+            "ssp": "pub-test",
             "prebid": {
               "currency": {
                 "rates": {
