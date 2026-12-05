@@ -60,6 +60,7 @@ var coreBidderNames []BidderName = []BidderName{
 	BidderAMX,
 	BidderAniview,
 	BidderApacdex,
+	BidderAppnerve,
 	BidderAppnexus,
 	BidderAppush,
 	BidderAps,
@@ -460,6 +461,7 @@ const (
 	BidderAMX               BidderName = "amx"
 	BidderAniview           BidderName = "aniview"
 	BidderApacdex           BidderName = "apacdex"
+	BidderAppnerve          BidderName = "appnerve"
 	BidderAppnexus          BidderName = "appnexus"
 	BidderAppush            BidderName = "appush"
 	BidderAps               BidderName = "aps"
