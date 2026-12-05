@@ -1,0 +1,10 @@
+endpoint: "https://ads.deepsmx.com/openrtb/prebid"
+maintainer:
+  email: "prebid@smartxsp.io"
+gvlVendorID: 1338
+openrtb:
+  version: 2.6
+capabilities:
+  site:
+    mediaTypes:
+      - banner
