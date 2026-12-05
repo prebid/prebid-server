@@ -59,12 +59,12 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, requestInfo *adapte
 		}
 
 		// Set accountID and slot to use in publisher id and imp tag id respectively
-		accountID = rediadsExt.AccountID
+		accountID = string(rediadsExt.AccountID)
 		endpoint = rediadsExt.Endpoint
 
 		// Set tagid in the imp object
 		if rediadsExt.Slot != "" {
-			imp.TagID = rediadsExt.Slot
+			imp.TagID = string(rediadsExt.Slot)
 		}
 		request.Imp[i] = imp
 	}
@@ -122,7 +122,9 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, requestInfo *adapte
 	return []*adapters.RequestData{requestData}, errors
 }
 
-func getMediaTypeForBid(bid openrtb2.Bid) (openrtb_ext.BidType, error) {
+// getMediaTypeForBid uses the bid's mtype. When mtype is missing, it falls back to the
+// impression's media type, but only when the impression has exactly one.
+func getMediaTypeForBid(bid openrtb2.Bid, impTypes map[string]openrtb_ext.BidType) (openrtb_ext.BidType, error) {
 	switch bid.MType {
 	case openrtb2.MarkupBanner:
 		return openrtb_ext.BidTypeBanner, nil
@@ -132,9 +134,38 @@ func getMediaTypeForBid(bid openrtb2.Bid) (openrtb_ext.BidType, error) {
 		return openrtb_ext.BidTypeAudio, nil
 	case openrtb2.MarkupNative:
 		return openrtb_ext.BidTypeNative, nil
-	default:
-		return "", fmt.Errorf("could not define media type for impression: %s", bid.ImpID)
 	}
+	if bidType, ok := impTypes[bid.ImpID]; ok {
+		return bidType, nil
+	}
+	return "", &errortypes.BadServerResponse{
+		Message: fmt.Sprintf("could not define media type for impression: %s", bid.ImpID),
+	}
+}
+
+// singleMediaTypes maps each impression ID to its media type, for impressions that have
+// exactly one media type.
+func singleMediaTypes(imps []openrtb2.Imp) map[string]openrtb_ext.BidType {
+	types := make(map[string]openrtb_ext.BidType, len(imps))
+	for _, imp := range imps {
+		var found []openrtb_ext.BidType
+		if imp.Banner != nil {
+			found = append(found, openrtb_ext.BidTypeBanner)
+		}
+		if imp.Video != nil {
+			found = append(found, openrtb_ext.BidTypeVideo)
+		}
+		if imp.Audio != nil {
+			found = append(found, openrtb_ext.BidTypeAudio)
+		}
+		if imp.Native != nil {
+			found = append(found, openrtb_ext.BidTypeNative)
+		}
+		if len(found) == 1 {
+			types[imp.ID] = found[0]
+		}
+	}
+	return types
 }
 
 func (a *adapter) MakeBids(request *openrtb2.BidRequest, requestData *adapters.RequestData, responseData *adapters.ResponseData) (*adapters.BidderResponse, []error) {
@@ -153,11 +184,14 @@ func (a *adapter) MakeBids(request *openrtb2.BidRequest, requestData *adapters.R
 
 	bidResponse := adapters.NewBidderResponseWithBidsCapacity(len(request.Imp))
 	bidResponse.Currency = response.Cur
+	impTypes := singleMediaTypes(request.Imp)
+	var errs []error
 	for _, seatBid := range response.SeatBid {
 		for i, bid := range seatBid.Bid {
-			bidType, err := getMediaTypeForBid(bid)
+			bidType, err := getMediaTypeForBid(bid, impTypes)
 			if err != nil {
-				return nil, []error{err}
+				errs = append(errs, err)
+				continue
 			}
 			bidResponse.Bids = append(bidResponse.Bids, &adapters.TypedBid{
 				Bid:     &seatBid.Bid[i],
@@ -165,5 +199,5 @@ func (a *adapter) MakeBids(request *openrtb2.BidRequest, requestData *adapters.R
 			})
 		}
 	}
-	return bidResponse, nil
+	return bidResponse, errs
 }

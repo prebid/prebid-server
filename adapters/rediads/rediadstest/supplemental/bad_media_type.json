@@ -72,6 +72,7 @@
             }
         }
     }],
+    "expectedBidResponses": [{"currency": "USD", "bids": []}],
     "expectedMakeBidsErrors": [
         {
           "value": "could not define media type for impression: test-imp-id",
