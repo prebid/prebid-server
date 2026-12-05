@@ -1,0 +1,188 @@
+{
+  "mockBidRequest": {
+    "id": "test-request-id",
+    "imp": [
+      {
+        "id": "imp-1",
+        "banner": {
+          "format": [
+            {
+              "w": 300,
+              "h": 250
+            }
+          ]
+        },
+        "ext": {
+          "bidder": {
+            "publisherId": "pub-1",
+            "adUnitId": 123456,
+            "adUnitType": "banner"
+          }
+        }
+      }
+    ],
+    "site": {
+      "page": "https://example.com/page"
+    }
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://ortb.vdo.ai/pub-1",
+        "body": {
+          "id": "test-request-id",
+          "imp": [
+            {
+              "id": "imp-1",
+              "banner": {
+                "format": [
+                  {
+                    "w": 300,
+                    "h": 250
+                  }
+                ]
+              },
+              "ext": {
+                "bidder": {
+                  "publisherId": "pub-1",
+                  "adUnitId": 123456,
+                  "adUnitType": "banner"
+                }
+              }
+            }
+          ],
+          "site": {
+            "page": "https://example.com/page"
+          }
+        },
+        "impIDs": [
+          "imp-1"
+        ]
+      },
+      "mockResponse": {
+        "status": 200,
+        "body": {
+          "id": "test-request-id",
+          "cur": "USD",
+          "seatbid": [
+            {
+              "bid": [
+                {
+                  "id": "bid-1",
+                  "impid": "imp-1",
+                  "price": 1.5,
+                  "adm": "<h1>ad</h1>",
+                  "w": 300,
+                  "h": 250,
+                  "crid": "crid-bid-1",
+                  "mtype": 1
+                },
+                {
+                  "id": "bid-2",
+                  "impid": "imp-1",
+                  "price": 1.5,
+                  "adm": "<h1>ad</h1>",
+                  "w": 300,
+                  "h": 250,
+                  "crid": "crid-bid-2",
+                  "mtype": 3
+                },
+                {
+                  "id": "bid-3",
+                  "impid": "imp-1",
+                  "price": 1.5,
+                  "adm": "<h1>ad</h1>",
+                  "w": 300,
+                  "h": 250,
+                  "crid": "crid-bid-3",
+                  "mtype": 4
+                },
+                {
+                  "id": "bid-4",
+                  "impid": "imp-1",
+                  "price": 1.5,
+                  "adm": "<h1>ad</h1>",
+                  "w": 300,
+                  "h": 250,
+                  "crid": "crid-bid-4",
+                  "mtype": 99
+                },
+                {
+                  "id": "bid-5",
+                  "impid": "imp-1",
+                  "price": 1.5,
+                  "adm": "<h1>ad</h1>",
+                  "w": 300,
+                  "h": 250,
+                  "crid": "crid-bid-5",
+                  "ext": {
+                    "prebid": {
+                      "type": "native"
+                    }
+                  }
+                },
+                {
+                  "id": "bid-6",
+                  "impid": "imp-1",
+                  "price": 1.5,
+                  "adm": "<h1>ad</h1>",
+                  "w": 300,
+                  "h": 250,
+                  "crid": "crid-bid-6",
+                  "mtype": 1,
+                  "ext": {
+                    "prebid": {
+                      "type": "audio"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expectedMakeBidsErrors": [
+    {
+      "value": "unsupported mtype 3 for bid with imp id \"imp-1\"",
+      "comparison": "literal"
+    },
+    {
+      "value": "unsupported mtype 4 for bid with imp id \"imp-1\"",
+      "comparison": "literal"
+    },
+    {
+      "value": "unsupported mtype 99 for bid with imp id \"imp-1\"",
+      "comparison": "literal"
+    },
+    {
+      "value": "unsupported ext.prebid.type \"native\" for bid with imp id \"imp-1\"",
+      "comparison": "literal"
+    },
+    {
+      "value": "unsupported ext.prebid.type \"audio\" for bid with imp id \"imp-1\"",
+      "comparison": "literal"
+    }
+  ],
+  "expectedBidResponses": [
+    {
+      "currency": "USD",
+      "bids": [
+        {
+          "bid": {
+            "id": "bid-1",
+            "impid": "imp-1",
+            "price": 1.5,
+            "adm": "<h1>ad</h1>",
+            "w": 300,
+            "h": 250,
+            "crid": "crid-bid-1",
+            "mtype": 1
+          },
+          "type": "banner"
+        }
+      ]
+    }
+  ]
+}

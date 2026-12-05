@@ -1,0 +1,46 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "VDO.AI Adapter Params",
+  "description": "A schema which validates params accepted by the VDO.AI adapter",
+  "type": "object",
+  "properties": {
+    "host": {
+      "type": "string",
+      "description": "Deprecated in Prebid Server and ignored. The endpoint is set by the host company's adapters.vdoai.endpoint config. Accepted for parity with the Prebid.js adapter."
+    },
+    "adUnitId": {
+      "type": ["integer", "string"],
+      "description": "Ad Unit Id will be generated on VDO.AI Platform."
+    },
+    "adUnitType": {
+      "type": "string",
+      "description": "Type of Ad Unit ('video', 'banner')"
+    },
+    "publisherId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Publisher Id will be generated on VDO.AI Platform."
+    },
+    "custom1": {
+      "type": "string",
+      "description": "Custom targeting field 1"
+    },
+    "custom2": {
+      "type": "string",
+      "description": "Custom targeting field 2"
+    },
+    "custom3": {
+      "type": "string",
+      "description": "Custom targeting field 3"
+    },
+    "custom4": {
+      "type": "string",
+      "description": "Custom targeting field 4"
+    },
+    "custom5": {
+      "type": "string",
+      "description": "Custom targeting field 5"
+    }
+  },
+  "required": ["publisherId", "adUnitId", "adUnitType"]
+}
