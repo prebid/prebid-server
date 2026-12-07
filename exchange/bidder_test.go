@@ -342,6 +342,7 @@ func TestRequestBidRemovesSensitiveHeaders(t *testing.T) {
 		headerDebugAllowed:  false,
 		addCallSignHeader:   false,
 		bidAdjustments:      bidAdjustments,
+		xPrebidHeader:       version.BuildXPrebidHeaderForRequest(bidderReq.BidRequest, version.Ver),
 	}
 	extraInfo := &adapters.ExtraRequestInfo{}
 	seatBids, extraBidderRespInfo, errs := bidder.requestBid(ctx, bidderReq, currencyConverter.Rates(), extraInfo, &adscert.NilSigner{}, bidReqOptions, openrtb_ext.ExtAlternateBidderCodes{}, &hookexecution.EmptyHookExecutor{}, nil)
@@ -395,6 +396,7 @@ func TestSetGPCHeader(t *testing.T) {
 		headerDebugAllowed:  false,
 		addCallSignHeader:   false,
 		bidAdjustments:      bidAdjustments,
+		xPrebidHeader:       version.BuildXPrebidHeaderForRequest(bidderReq.BidRequest, version.Ver),
 	}
 	extraInfo := &adapters.ExtraRequestInfo{GlobalPrivacyControlHeader: "1"}
 	seatBids, extraBidderRespInfo, errs := bidder.requestBid(ctx, bidderReq, currencyConverter.Rates(), extraInfo, &adscert.NilSigner{}, bidReqOptions, openrtb_ext.ExtAlternateBidderCodes{}, &hookexecution.EmptyHookExecutor{}, nil)
@@ -447,6 +449,7 @@ func TestSetGPCHeaderNil(t *testing.T) {
 		headerDebugAllowed:  false,
 		addCallSignHeader:   false,
 		bidAdjustments:      bidAdjustments,
+		xPrebidHeader:       version.BuildXPrebidHeaderForRequest(bidderReq.BidRequest, version.Ver),
 	}
 	extraInfo := &adapters.ExtraRequestInfo{GlobalPrivacyControlHeader: "1"}
 	seatBids, extraBidderRespInfo, errs := bidder.requestBid(ctx, bidderReq, currencyConverter.Rates(), extraInfo, &adscert.NilSigner{}, bidReqOptions, openrtb_ext.ExtAlternateBidderCodes{}, &hookexecution.EmptyHookExecutor{}, nil)
