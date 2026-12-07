@@ -1,0 +1,80 @@
+{
+  "mockBidRequest": {
+    "id": "test-request-id",
+    "imp": [
+      {
+        "id": "test-imp-id",
+        "banner": {"format": [{"w": 300, "h": 250}]},
+        "ext": {"bidder": {"zone": 123, "site": "example"}}
+      }
+    ],
+    "site": {"page": "https://example.com", "domain": "example.com"}
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://bid.virgul.com/prebid",
+        "headers": {
+          "Content-Type": ["application/json;charset=utf-8"],
+          "Accept": ["application/json"]
+        },
+        "body": {
+          "id": "test-request-id",
+          "imp": [
+            {
+              "id": "test-imp-id",
+              "tagid": "123",
+              "banner": {"format": [{"w": 300, "h": 250}]},
+              "ext": {"zone": 123, "site": "example"}
+            }
+          ],
+          "site": {"page": "https://example.com", "domain": "example.com"}
+        },
+        "impIDs": ["test-imp-id"]
+      },
+      "mockResponse": {
+        "status": 200,
+        "body": {
+          "id": "test-request-id",
+          "cur": "USD",
+          "seatbid": [
+            {
+              "bid": [
+                {
+                  "id": "bid-1",
+                  "impid": "test-imp-id",
+                  "price": 1.5,
+                  "adm": "<div>ad</div>",
+                  "crid": "crid-1",
+                  "adomain": ["advertiser.com"],
+                  "w": 300,
+                  "h": 250
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expectedBidResponses": [
+    {
+      "currency": "USD",
+      "bids": [
+        {
+          "bid": {
+            "id": "bid-1",
+            "impid": "test-imp-id",
+            "price": 1.5,
+            "adm": "<div>ad</div>",
+            "crid": "crid-1",
+            "adomain": ["advertiser.com"],
+            "w": 300,
+            "h": 250
+          },
+          "type": "banner"
+        }
+      ]
+    }
+  ]
+}

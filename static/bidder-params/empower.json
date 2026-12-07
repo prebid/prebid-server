@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "Empower Adapter Params",
+  "description": "A schema which validates params accepted by the Empower adapter",
+  "type": "object",
+  "properties": {
+    "zone": {
+      "type": ["integer", "string"],
+      "pattern": "^[0-9]+$",
+      "minimum": 1,
+      "description": "Empower zone ID"
+    },
+    "site": {
+      "type": "string",
+      "description": "Empower site ID"
+    }
+  },
+  "required": ["zone"]
+}

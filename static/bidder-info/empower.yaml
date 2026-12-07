@@ -1,0 +1,13 @@
+endpoint: "https://bid.virgul.com/prebid"
+maintainer:
+  email: "prebid@empower.net"
+gvlVendorID: 1248
+capabilities:
+  app:
+    mediaTypes:
+      - banner
+      - video
+  site:
+    mediaTypes:
+      - banner
+      - video
