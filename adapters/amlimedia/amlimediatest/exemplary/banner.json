@@ -1,0 +1,104 @@
+{
+  "mockBidRequest": {
+    "id": "test-request-id",
+    "site": {
+      "page": "https://example.com/page",
+      "publisher": { "id": "pub-1" }
+    },
+    "device": {
+      "ua": "test-user-agent",
+      "ip": "203.0.113.10"
+    },
+    "imp": [
+      {
+        "id": "imp-banner",
+        "banner": { "w": 300, "h": 250 },
+        "ext": {
+          "bidder": {
+            "pid": "08c476532174a3c7589d20875988078e",
+            "bidfloor": 0.5
+          }
+        }
+      }
+    ]
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://rtb.amlimedia.com/?intg=pbs&pid=08c476532174a3c7589d20875988078e",
+        "headers": {
+          "Content-Type": ["application/json;charset=utf-8"],
+          "Accept": ["application/json"]
+        },
+        "body": {
+          "id": "test-request-id",
+          "site": {
+            "page": "https://example.com/page",
+            "publisher": { "id": "pub-1" }
+          },
+          "device": {
+            "ua": "test-user-agent",
+            "ip": "203.0.113.10"
+          },
+          "cur": ["USD"],
+          "imp": [
+            {
+              "id": "imp-banner",
+              "tagid": "08c476532174a3c7589d20875988078e",
+              "banner": { "w": 300, "h": 250 },
+              "bidfloor": 0.5,
+              "bidfloorcur": "USD",
+              "ext": {
+                "bidder": {
+                  "pid": "08c476532174a3c7589d20875988078e",
+                  "bidfloor": 0.5
+                }
+              }
+            }
+          ]
+        },
+        "impIDs": ["imp-banner"]
+      },
+      "mockResponse": {
+        "status": 200,
+        "body": {
+          "id": "test-request-id",
+          "cur": "USD",
+          "seatbid": [
+            {
+              "seat": "amlimedia",
+              "bid": [
+                {
+                  "id": "bid-1",
+                  "impid": "imp-banner",
+                  "price": 1.25,
+                  "adm": "<div>amli</div>",
+                  "crid": "cr-1",
+                  "mtype": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expectedBidResponses": [
+    {
+      "currency": "USD",
+      "bids": [
+        {
+          "bid": {
+            "id": "bid-1",
+            "impid": "imp-banner",
+            "price": 1.25,
+            "adm": "<div>amli</div>",
+            "crid": "cr-1",
+            "mtype": 1
+          },
+          "type": "banner"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+endpoint: "https://rtb.amlimedia.com/?intg=pbs"
+endpointCompression: gzip
+maintainer:
+  email: "anand@amlimedia.com"
+geoscope:
+  - global
+capabilities:
+  app:
+    mediaTypes:
+      - banner
+      - video
+      - native
+      - audio
+  site:
+    mediaTypes:
+      - banner
+      - video
+      - native
+      - audio
+userSync:
+  redirect:
+    url: "https://rtb.amlimedia.com/?type=u_sync&intg=pbs&gdpr={{.GDPR}}&gdpr_consent={{.GDPRConsent}}&us_privacy={{.USPrivacy}}&gpp={{.GPP}}&gpp_sid={{.GPPSID}}&redirect={{.RedirectURL}}"
+    userMacro: "$UID"
+openrtb:
+  version: 2.6
+  gpp-supported: true

@@ -1,0 +1,94 @@
+{
+  "mockBidRequest": {
+    "id": "test-request-id",
+    "app": {
+      "bundle": "com.example.app",
+      "publisher": { "id": "pub-1" }
+    },
+    "device": {
+      "ua": "test-user-agent",
+      "ip": "203.0.113.10",
+      "ifa": "ifa-1"
+    },
+    "imp": [
+      {
+        "id": "imp-video",
+        "video": { "mimes": ["video/mp4"], "minduration": 5, "maxduration": 30, "w": 640, "h": 480 },
+        "ext": {
+          "bidder": { "pid": "08c476532174a3c7589d20875988078e", "test": 1 }
+        }
+      }
+    ]
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://rtb.amlimedia.com/?intg=pbs&pid=08c476532174a3c7589d20875988078e",
+        "body": {
+          "id": "test-request-id",
+          "test": 1,
+          "app": {
+            "bundle": "com.example.app",
+            "publisher": { "id": "pub-1" }
+          },
+          "device": {
+            "ua": "test-user-agent",
+            "ip": "203.0.113.10",
+            "ifa": "ifa-1"
+          },
+          "cur": ["USD"],
+          "imp": [
+            {
+              "id": "imp-video",
+              "tagid": "08c476532174a3c7589d20875988078e",
+              "video": { "mimes": ["video/mp4"], "minduration": 5, "maxduration": 30, "w": 640, "h": 480 },
+              "ext": {
+                "bidder": { "pid": "08c476532174a3c7589d20875988078e", "test": 1 }
+              }
+            }
+          ]
+        },
+        "impIDs": ["imp-video"]
+      },
+      "mockResponse": {
+        "status": 200,
+        "body": {
+          "id": "test-request-id",
+          "cur": "USD",
+          "seatbid": [
+            {
+              "bid": [
+                {
+                  "id": "bid-v",
+                  "impid": "imp-video",
+                  "price": 2.5,
+                  "adm": "<VAST version=\"3.0\"></VAST>",
+                  "crid": "cr-v",
+                  "mtype": 2
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expectedBidResponses": [
+    {
+      "currency": "USD",
+      "bids": [
+        {
+          "bid": {
+            "id": "bid-v",
+            "impid": "imp-video",
+            "price": 2.5,
+            "adm": "<VAST version=\"3.0\"></VAST>",
+            "crid": "cr-v",
+            "mtype": 2
+          },
+          "type": "video"
+        }
+      ]
+    }
+  ]
+}
