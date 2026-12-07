@@ -35,6 +35,7 @@ import (
 	"github.com/prebid/prebid-server/v4/adapters/adxcg"
 	"github.com/prebid/prebid-server/v4/adapters/adyoulike"
 	"github.com/prebid/prebid-server/v4/adapters/afront"
+	"github.com/prebid/prebid-server/v4/adapters/agenticx"
 	"github.com/prebid/prebid-server/v4/adapters/aidem"
 	"github.com/prebid/prebid-server/v4/adapters/aja"
 	"github.com/prebid/prebid-server/v4/adapters/akcelo"
@@ -142,6 +143,7 @@ import (
 	"github.com/prebid/prebid-server/v4/adapters/iqzone"
 	"github.com/prebid/prebid-server/v4/adapters/ix"
 	"github.com/prebid/prebid-server/v4/adapters/jixie"
+	"github.com/prebid/prebid-server/v4/adapters/jjtech"
 	"github.com/prebid/prebid-server/v4/adapters/kargo"
 	"github.com/prebid/prebid-server/v4/adapters/kayzen"
 	"github.com/prebid/prebid-server/v4/adapters/kidoz"
@@ -328,6 +330,7 @@ func newAdapterBuilders() map[openrtb_ext.BidderName]adapters.Builder {
 		openrtb_ext.BidderAdxcg:             adxcg.Builder,
 		openrtb_ext.BidderAdyoulike:         adyoulike.Builder,
 		openrtb_ext.BidderAfront:            afront.Builder,
+		openrtb_ext.BidderAgenticx:          agenticx.Builder,
 		openrtb_ext.BidderAidem:             aidem.Builder,
 		openrtb_ext.BidderAJA:               aja.Builder,
 		openrtb_ext.BidderAkcelo:            akcelo.Builder,
@@ -435,6 +438,7 @@ func newAdapterBuilders() map[openrtb_ext.BidderName]adapters.Builder {
 		openrtb_ext.BidderIQZone:            iqzone.Builder,
 		openrtb_ext.BidderIx:                ix.Builder,
 		openrtb_ext.BidderJixie:             jixie.Builder,
+		openrtb_ext.BidderJJTech:            jjtech.Builder,
 		openrtb_ext.BidderKargo:             kargo.Builder,
 		openrtb_ext.BidderKayzen:            kayzen.Builder,
 		openrtb_ext.BidderKidoz:             kidoz.Builder,
