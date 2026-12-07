@@ -237,6 +237,7 @@ import (
 	"github.com/prebid/prebid-server/v4/adapters/smilewanted"
 	"github.com/prebid/prebid-server/v4/adapters/smoot"
 	"github.com/prebid/prebid-server/v4/adapters/smrtconnect"
+	"github.com/prebid/prebid-server/v4/adapters/smxsp"
 	"github.com/prebid/prebid-server/v4/adapters/sonobi"
 	"github.com/prebid/prebid-server/v4/adapters/sovrn"
 	"github.com/prebid/prebid-server/v4/adapters/sovrnXsp"
@@ -530,6 +531,7 @@ func newAdapterBuilders() map[openrtb_ext.BidderName]adapters.Builder {
 		openrtb_ext.BidderSmartHub:          smarthub.Builder,
 		openrtb_ext.BidderSmartRTB:          smartrtb.Builder,
 		openrtb_ext.BidderSmartx:            smartx.Builder,
+		openrtb_ext.BidderSmxsp:             smxsp.Builder,
 		openrtb_ext.BidderSmartyAds:         smartyads.Builder,
 		openrtb_ext.BidderSmileWanted:       smilewanted.Builder,
 		openrtb_ext.BidderSmoot:             smoot.Builder,

@@ -250,6 +250,7 @@ var coreBidderNames []BidderName = []BidderName{
 	BidderSmartHub,
 	BidderSmartRTB,
 	BidderSmartx,
+	BidderSmxsp,
 	BidderSmartyAds,
 	BidderSmileWanted,
 	BidderSmoot,
@@ -652,6 +653,7 @@ const (
 	BidderSmartHub          BidderName = "smarthub"
 	BidderSmartRTB          BidderName = "smartrtb"
 	BidderSmartx            BidderName = "smartx"
+	BidderSmxsp             BidderName = "smxsp"
 	BidderSmartyAds         BidderName = "smartyads"
 	BidderSmileWanted       BidderName = "smilewanted"
 	BidderSmoot             BidderName = "smoot"

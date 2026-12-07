@@ -1,0 +1,149 @@
+{
+  "mockBidRequest": {
+    "id": "request-id",
+    "imp": [
+      {
+        "id": "imp-1",
+        "banner": {
+          "format": [
+            {
+              "w": 320,
+              "h": 50
+            }
+          ]
+        },
+        "ext": {
+          "bidder": {
+            "test": true
+          }
+        }
+      }
+    ],
+    "site": {
+      "page": "https://www.example.fr/article",
+      "domain": "example.fr",
+      "publisher": {
+        "id": "12"
+      }
+    },
+    "device": {
+      "ua": "Mozilla/5.0",
+      "ip": "203.0.113.5"
+    },
+    "regs": {
+      "gdpr": 1
+    },
+    "user": {
+      "consent": "CONSENT"
+    }
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://ads.deepsmx.com/openrtb/prebid",
+        "headers": {
+          "Content-Type": [
+            "application/json;charset=utf-8"
+          ],
+          "Accept": [
+            "application/json"
+          ],
+          "X-Openrtb-Version": [
+            "2.6"
+          ]
+        },
+        "body": {
+          "id": "request-id",
+          "imp": [
+            {
+              "id": "imp-1",
+              "banner": {
+                "format": [
+                  {
+                    "w": 320,
+                    "h": 50
+                  }
+                ]
+              },
+              "ext": {
+                "bidder": {
+                  "test": true
+                }
+              }
+            }
+          ],
+          "site": {
+            "page": "https://www.example.fr/article",
+            "domain": "example.fr",
+            "publisher": {
+              "id": "12"
+            }
+          },
+          "device": {
+            "ua": "Mozilla/5.0",
+            "ip": "203.0.113.5"
+          },
+          "regs": {
+            "gdpr": 1
+          },
+          "user": {
+            "consent": "CONSENT"
+          }
+        },
+        "impIDs": [
+          "imp-1"
+        ]
+      },
+      "mockResponse": {
+        "status": 200,
+        "body": {
+          "id": "request-id",
+          "cur": "EUR",
+          "seatbid": [
+            {
+              "seat": "smxsp",
+              "bid": [
+                {
+                  "id": "test-1",
+                  "impid": "imp-1",
+                  "price": 0.5,
+                  "adm": "<div>SmartXSP Prebid test</div>",
+                  "adomain": [
+                    "smartxsp.io"
+                  ],
+                  "crid": "smartxsp-test",
+                  "w": 320,
+                  "h": 50,
+                  "mtype": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expectedBidResponses": [
+    {
+      "currency": "EUR",
+      "bids": [
+        {
+          "bid": {
+            "id": "test-1",
+            "impid": "imp-1",
+            "price": 0.5,
+            "adm": "<div>SmartXSP Prebid test</div>",
+            "adomain": [
+              "smartxsp.io"
+            ],
+            "crid": "smartxsp-test",
+            "w": 320,
+            "h": 50,
+            "mtype": 1
+          },
+          "type": "banner"
+        }
+      ]
+    }
+  ]
+}
