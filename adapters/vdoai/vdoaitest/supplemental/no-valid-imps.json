@@ -1,0 +1,32 @@
+{
+  "mockBidRequest": {
+    "id": "test-request-id",
+    "imp": [
+      {
+        "id": "imp-2",
+        "banner": {
+          "format": [
+            {
+              "w": 300,
+              "h": 250
+            }
+          ]
+        },
+        "ext": {
+          "bidder": {
+            "publisherId": 5
+          }
+        }
+      }
+    ],
+    "site": {
+      "page": "https://example.com/page"
+    }
+  },
+  "expectedMakeRequestsErrors": [
+    {
+      "value": "ignoring imp id=imp-2, error while decoding impExt, err: ",
+      "comparison": "startswith"
+    }
+  ]
+}
