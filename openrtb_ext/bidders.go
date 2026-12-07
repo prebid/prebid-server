@@ -70,6 +70,7 @@ var coreBidderNames []BidderName = []BidderName{
 	BidderAvocet,
 	BidderAxis,
 	BidderAxonix,
+	BidderAzberry,
 	BidderBeachfront,
 	BidderBeintoo,
 	BidderBematterfull,
@@ -472,6 +473,7 @@ const (
 	BidderAvocet            BidderName = "avocet"
 	BidderAxis              BidderName = "axis"
 	BidderAxonix            BidderName = "axonix"
+	BidderAzberry           BidderName = "azberry"
 	BidderBeachfront        BidderName = "beachfront"
 	BidderBeintoo           BidderName = "beintoo"
 	BidderBematterfull      BidderName = "bematterfull"

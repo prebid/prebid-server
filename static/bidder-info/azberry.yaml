@@ -1,0 +1,32 @@
+# Azberry issues one sid per publisher, used on all of its ad units; a request
+# is sent under the sid of its first imp. The default endpoint is the US one.
+# Hosts in other regions can point adapters.azberry.endpoint at:
+#
+#   US    "https://us1rtb.oneadtag.com/api/v1/bid?sid={{.SourceId}}"
+#   EU    "https://eu1rtb.oneadtag.com/api/v1/bid?sid={{.SourceId}}"
+#   APAC  "https://ap1rtb.oneadtag.com/api/v1/bid?sid={{.SourceId}}"
+endpoint: "https://us1rtb.oneadtag.com/api/v1/bid?sid={{.SourceId}}"
+endpointCompression: gzip
+gvlVendorID: 1548
+maintainer:
+  email: prebid@azberry.com
+geoscope:
+  - global
+capabilities:
+  app:
+    mediaTypes:
+      - banner
+      - video
+      - native
+  site:
+    mediaTypes:
+      - banner
+      - video
+      - native
+openrtb:
+  version: 2.5
+  multiformat-supported: true
+userSync:
+  iframe:
+    url: "https://us1rtb-user-sync.oneadtag.com/api/v1/sync/start?sid=prebid&gdpr={{.GDPR}}&consent={{.GDPRConsent}}&redirect={{.RedirectURL}}"
+    userMacro: "$USER_ID"
