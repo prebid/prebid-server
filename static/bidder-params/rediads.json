@@ -5,10 +5,11 @@
   "type": "object",
   "properties": {
     "account_id": {
-      "type": "string"
+      "type": ["string", "integer"],
+      "minLength": 1
     },
     "slot": {
-      "type": "string"
+      "type": ["string", "integer"]
     },
     "endpoint": {
       "type": "string",

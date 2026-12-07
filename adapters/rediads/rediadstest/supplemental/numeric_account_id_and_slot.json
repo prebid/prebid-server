@@ -1,0 +1,35 @@
+{
+  "mockBidRequest": {
+    "id": "test-request-id",
+    "imp": [
+      {
+        "id": "test-imp-id",
+        "banner": {"format": [{"w": 300, "h": 250}]},
+        "ext": {"bidder": {"account_id": 251102, "slot": 77}}
+      }
+    ],
+    "site": {"page": "https://example.com/a"}
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://fake.test.io/pserver",
+        "body": {
+          "id": "test-request-id",
+          "imp": [
+            {
+              "id": "test-imp-id",
+              "banner": {"format": [{"w": 300, "h": 250}]},
+              "tagid": "77",
+              "ext": {}
+            }
+          ],
+          "site": {"page": "https://example.com/a", "publisher": {"id": "251102"}}
+        },
+        "impIDs": ["test-imp-id"]
+      },
+      "mockResponse": {"status": 204, "body": {}}
+    }
+  ],
+  "expectedBidResponses": []
+}
