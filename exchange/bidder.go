@@ -26,7 +26,6 @@ import (
 	"github.com/prebid/prebid-server/v4/experiment/adscert"
 	"github.com/prebid/prebid-server/v4/hooks/hookexecution"
 	loggerI "github.com/prebid/prebid-server/v4/logger"
-	"github.com/prebid/prebid-server/v4/version"
 
 	"github.com/prebid/openrtb/v20/adcom1"
 	nativeRequests "github.com/prebid/openrtb/v20/native1/request"
@@ -79,6 +78,7 @@ type bidRequestOptions struct {
 	tmaxAdjustments        *TmaxAdjustmentsPreprocessed
 	bidderRequestStartTime time.Time
 	responseDebugAllowed   bool
+	xPrebidHeader          string
 }
 
 type extraBidderRespInfo struct {
@@ -212,15 +212,13 @@ func (bidder *BidderAdapter) requestBid(ctx context.Context, bidderRequest Bidde
 			}
 			return nil, extraBidderRespInfo{}, errs
 		}
-		xPrebidHeader := version.BuildXPrebidHeaderForRequest(bidderRequest.BidRequest, version.Ver)
-
 		for i := 0; i < len(reqData); i++ {
 			if reqData[i].Headers != nil {
 				reqData[i].Headers = reqData[i].Headers.Clone()
 			} else {
 				reqData[i].Headers = http.Header{}
 			}
-			reqData[i].Headers.Add("X-Prebid", xPrebidHeader)
+			reqData[i].Headers.Add("X-Prebid", bidRequestOptions.xPrebidHeader)
 			if reqInfo.GlobalPrivacyControlHeader == "1" {
 				reqData[i].Headers.Add("Sec-GPC", reqInfo.GlobalPrivacyControlHeader)
 			}
