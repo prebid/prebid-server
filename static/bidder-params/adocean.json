@@ -21,7 +21,7 @@
         },
         "emitterRequestParams": {
             "type": "object",
-            "description": "Extra targeting parameters. For in-app requests, href defaults to app.domain (without a scheme) unless explicitly supplied.",
+            "description": "Extra targeting parameters.",
             "additionalProperties": {
                 "type": ["string", "number", "boolean"]
             }
