@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -1249,6 +1250,12 @@ func (m *adapterCallMetrics) RecordAdapterTime(labels metrics.AdapterLabels, len
 	m.times = append(m.times, labels.Adapter)
 }
 
+func (m *adapterCallMetrics) calls() (requests, times []openrtb_ext.BidderName) {
+	m.Lock()
+	defer m.Unlock()
+	return slices.Clone(m.requests), slices.Clone(m.times)
+}
+
 // adServerAuctionTest runs the auction with appnexus as the ad server and telaria as the SSP
 type adServerAuctionTest struct {
 	exchange        *exchange
@@ -1354,8 +1361,14 @@ func TestHoldAuctionShortCircuit(t *testing.T) {
 			start := time.Now()
 			response, ext := test.hold(t, `{"ap":true,"apb":["appnexus"],"mode":"`+mode+`","short_circuit":{"enabled":true}}`)
 			assert.Less(t, time.Since(start), 4*time.Second, "PBS must not wait for the SSP")
-			assert.Equal(t, []openrtb_ext.BidderName{openrtb_ext.BidderAppnexus}, recorded.requests)
-			assert.Equal(t, []openrtb_ext.BidderName{openrtb_ext.BidderAppnexus}, recorded.times)
+			// the request metric is recorded after the bidder returns its bids
+			assert.Eventually(t, func() bool {
+				requests, _ := recorded.calls()
+				return len(requests) > 0
+			}, time.Second, time.Millisecond)
+			requests, times := recorded.calls()
+			assert.Equal(t, []openrtb_ext.BidderName{openrtb_ext.BidderAppnexus}, requests)
+			assert.Equal(t, []openrtb_ext.BidderName{openrtb_ext.BidderAppnexus}, times)
 
 			require.Len(t, response.SeatBid, 1)
 			assert.Equal(t, "appnexus", response.SeatBid[0].Seat)
@@ -1467,6 +1480,11 @@ func TestRejectsBid(t *testing.T) {
 			description: "markup not secure, native",
 			givenBid:    &entities.PbsOrtbBid{Bid: &openrtb2.Bid{ImpID: "imp", AdM: "http://domain.com"}, BidType: openrtb_ext.BidTypeNative},
 			expected:    false,
+		},
+		{
+			description: "ext.prebid.meta with a wrong type",
+			givenBid:    &entities.PbsOrtbBid{Bid: &openrtb2.Bid{ImpID: "imp", W: 300, H: 250, Ext: json.RawMessage(`{"prebid":{"meta":{"advertiserId":"abc"}}}`)}, BidType: openrtb_ext.BidTypeBanner},
+			expected:    true,
 		},
 		{
 			description: "DSA missing",
