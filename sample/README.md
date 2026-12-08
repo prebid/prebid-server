@@ -85,7 +85,7 @@ Shows deal metadata from an ad server adapter (`seatbid[].bid[].ext.prebid.deal`
       endpoint: "http://echoserver:8080/bid"
   ```
 
-- `echoserver` is the fake bidder. It runs in its own container. The bidder params of each impression tell it what to answer:
+- `echoserver` is the fake bidder. It runs in its own container and returns banner bids only. The bidder params of each impression tell it what to answer:
 
   | Params | Answer |
   |---|---|
@@ -98,7 +98,10 @@ Shows deal metadata from an ad server adapter (`seatbid[].bid[].ext.prebid.deal`
 
 - The second group of cards on the page shows the auction logic of Prebid Server: ranking by deal priority, `priority_offsets`, `pre-auction` mode, `short_circuit` and the floor from a deal. Each card sends one request straight to `/openrtb2/auction`, because these are settings of the whole request, and shows the winner Prebid Server picks and `ext.prebid.as` of the response. To add one, add an entry to `serverScenarios` in `pbjs.html`. The floor cards need price floors, which `app.yaml` enables.
 
+An image built from an older checkout has no `echo` adapter, so build the image again first:
+
 ```sh
+$ docker-compose build 002_ad_server_deals
 $ docker-compose up 002_ad_server_deals
 ```
 
