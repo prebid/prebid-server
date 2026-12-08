@@ -251,10 +251,18 @@
         }, {
             code: 'untrusted-bidder',
             title: 'Deal from a bidder that is not trusted',
-            note: 'echountrusted is not in allowPriorityBids, so Prebid Server removes its deal and keeps the bid.',
+            note: 'echountrusted is not in allowPriorityBids, so Prebid Server removes its deal and keeps the bid. The bid wins on price.',
             bids: {
                 echountrusted: { price: 4, dealid: 'sponsorship-2', deal: { type: 1, cpm: 20, priority: 1 } },
                 echossp: { price: 1.5 }
+            }
+        }, {
+            code: 'untrusted-bidder-lower-bid',
+            title: 'Deal from a bidder that is not trusted, higher open bid',
+            note: 'Without its deal the bid of echountrusted is an open market bid. The higher bid of echossp wins.',
+            bids: {
+                echountrusted: { price: 1.5, dealid: 'sponsorship-4', deal: { type: 1, cpm: 20, priority: 1 } },
+                echossp: { price: 4 }
             }
         }, {
             code: 'invalid-deal',
@@ -321,7 +329,7 @@
                     '<span class="badge ok">source: ' + escapeHtml(deal.source) + '</span>';
             }
             if (bid.dealId) {
-                return '<span class="badge bad">deal removed by Prebid Server</span>';
+                return '<span class="badge bad">deal metadata removed, bid kept</span>';
             }
             return '<span class="badge">no deal</span>';
         }
