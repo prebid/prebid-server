@@ -206,8 +206,6 @@ var mtypeBidType = map[openrtb2.MarkupType]openrtb_ext.BidType{
 	openrtb2.MarkupNative: openrtb_ext.BidTypeNative,
 }
 
-// bidTypeOf types a bid by its mtype, or, for a bid without one, by the single media type its imp
-// asks for.
 // callImps maps the imps of the call this response answers, read from the call's own body, so a
 // bid can only answer an imp of the publisher whose call it came back on.
 func callImps(requestData *adapters.RequestData) (map[string]*openrtb2.Imp, error) {
@@ -222,6 +220,8 @@ func callImps(requestData *adapters.RequestData) (map[string]*openrtb2.Imp, erro
 	return imps, nil
 }
 
+// bidTypeOf types a bid by its mtype, or, for a bid without one, by the single media type its imp
+// asks for.
 func bidTypeOf(bid *openrtb2.Bid, imp *openrtb2.Imp) (openrtb_ext.BidType, error) {
 	if imp == nil {
 		return "", &errortypes.BadServerResponse{Message: fmt.Sprintf("bid %s is for imp %s, which is not in this request", bid.ID, bid.ImpID)}
