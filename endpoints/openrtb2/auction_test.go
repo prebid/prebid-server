@@ -1986,6 +1986,20 @@ func TestValidateRequestExt(t *testing.T) {
 			givenRequestExt: json.RawMessage(`{"prebid":{"as":{"ap":true,"floor":{"enabled":true,"source":"price"}}}}`),
 			expectedErrors:  []string{`request.ext.prebid.as.floor.source must be "priority_adjusted_cpm" or "cpm"`},
 		},
+		{
+			description:     "ad server floor in parallel mode",
+			givenRequestExt: json.RawMessage(`{"prebid":{"as":{"ap":true,"apb":["appnexus"],"floor":{"enabled":true}}}}`),
+			expectedErrors:  []string{`request.ext.prebid.as.floor was ignored: mode is not "pre-auction"`},
+		},
+		{
+			description:     "ad server tmax_ms of 0",
+			givenRequestExt: json.RawMessage(`{"prebid":{"as":{"ap":true,"apb":["appnexus"],"mode":"pre-auction","tmax_ms":0}}}`),
+			expectedErrors:  []string{"request.ext.prebid.as.tmax_ms of 0 was ignored"},
+		},
+		{
+			description:     "ad server floor and tmax_ms of 0 without ap",
+			givenRequestExt: json.RawMessage(`{"prebid":{"as":{"apb":["appnexus"],"floor":{"enabled":true},"tmax_ms":0}}}`),
+		},
 	}
 
 	for _, test := range testCases {
