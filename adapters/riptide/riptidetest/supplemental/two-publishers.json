@@ -26,7 +26,20 @@
         },
         "impIDs": ["bid-a"]
       },
-      "mockResponse": { "status": 204 }
+      "mockResponse": {
+        "status": 200,
+        "body": {
+          "id": "request-11",
+          "seatbid": [
+            {
+              "bid": [
+                { "id": "a1", "impid": "bid-a", "price": 1, "adm": "<div/>", "crid": "c1", "mtype": 1 },
+                { "id": "b1", "impid": "bid-b", "price": 9, "adm": "<div/>", "crid": "c2", "mtype": 1 }
+              ]
+            }
+          ]
+        }
+      }
     },
     {
       "expectedRequest": {
@@ -41,5 +54,18 @@
       "mockResponse": { "status": 204 }
     }
   ],
-  "expectedBidResponses": []
+  "expectedBidResponses": [
+    {
+      "currency": "USD",
+      "bids": [
+        {
+          "bid": { "id": "a1", "impid": "bid-a", "price": 1, "adm": "<div/>", "crid": "c1", "mtype": 1 },
+          "type": "banner"
+        }
+      ]
+    }
+  ],
+  "expectedMakeBidsErrors": [
+    { "value": "bid b1 is for imp bid-b, which is not in this request", "comparison": "literal" }
+  ]
 }

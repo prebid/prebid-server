@@ -153,7 +153,7 @@ func publisherOf(existing *openrtb2.Publisher, id string) *openrtb2.Publisher {
 	return &pub
 }
 
-func (a *adapter) MakeBids(request *openrtb2.BidRequest, _ *adapters.RequestData, response *adapters.ResponseData) (*adapters.BidderResponse, []error) {
+func (a *adapter) MakeBids(_ *openrtb2.BidRequest, requestData *adapters.RequestData, response *adapters.ResponseData) (*adapters.BidderResponse, []error) {
 	switch response.StatusCode {
 	case http.StatusNoContent:
 		return nil, nil
@@ -168,9 +168,9 @@ func (a *adapter) MakeBids(request *openrtb2.BidRequest, _ *adapters.RequestData
 	if resp.NBR != nil || len(resp.SeatBid) == 0 {
 		return nil, nil
 	}
-	imps := make(map[string]*openrtb2.Imp, len(request.Imp))
-	for i := range request.Imp {
-		imps[request.Imp[i].ID] = &request.Imp[i]
+	imps, err := callImps(requestData)
+	if err != nil {
+		return nil, []error{err}
 	}
 	out := adapters.NewBidderResponseWithBidsCapacity(len(resp.SeatBid[0].Bid))
 	if resp.Cur != "" {
@@ -208,9 +208,23 @@ var mtypeBidType = map[openrtb2.MarkupType]openrtb_ext.BidType{
 
 // bidTypeOf types a bid by its mtype, or, for a bid without one, by the single media type its imp
 // asks for.
+// callImps maps the imps of the call this response answers, read from the call's own body, so a
+// bid can only answer an imp of the publisher whose call it came back on.
+func callImps(requestData *adapters.RequestData) (map[string]*openrtb2.Imp, error) {
+	var sent openrtb2.BidRequest
+	if err := jsonutil.Unmarshal(requestData.Body, &sent); err != nil {
+		return nil, &errortypes.BadInput{Message: "riptide call body: " + err.Error()}
+	}
+	imps := make(map[string]*openrtb2.Imp, len(sent.Imp))
+	for i := range sent.Imp {
+		imps[sent.Imp[i].ID] = &sent.Imp[i]
+	}
+	return imps, nil
+}
+
 func bidTypeOf(bid *openrtb2.Bid, imp *openrtb2.Imp) (openrtb_ext.BidType, error) {
 	if imp == nil {
-		return "", &errortypes.BadServerResponse{Message: fmt.Sprintf("bid %s answers unknown imp %s", bid.ID, bid.ImpID)}
+		return "", &errortypes.BadServerResponse{Message: fmt.Sprintf("bid %s is for imp %s, which is not in this request", bid.ID, bid.ImpID)}
 	}
 	if bid.MType != 0 {
 		if t, ok := mtypeBidType[bid.MType]; ok {

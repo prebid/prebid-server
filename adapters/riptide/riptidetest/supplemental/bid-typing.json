@@ -68,6 +68,6 @@
   "expectedMakeBidsErrors": [
     { "value": "bid untyped-multi has no mtype and imp multi is not single-format", "comparison": "literal" },
     { "value": "bid bad-mtype has unknown mtype 9", "comparison": "literal" },
-    { "value": "bid stray answers unknown imp other", "comparison": "literal" }
+    { "value": "bid stray is for imp other, which is not in this request", "comparison": "literal" }
   ]
 }
