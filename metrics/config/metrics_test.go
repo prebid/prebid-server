@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	mainConfig "github.com/prebid/prebid-server/v2/config"
-	"github.com/prebid/prebid-server/v2/metrics"
-	"github.com/prebid/prebid-server/v2/openrtb_ext"
+	mainConfig "github.com/prebid/prebid-server/v4/config"
+	"github.com/prebid/prebid-server/v4/metrics"
+	"github.com/prebid/prebid-server/v4/openrtb_ext"
 
 	gometrics "github.com/rcrowley/go-metrics"
 )
@@ -53,6 +53,7 @@ func TestMultiMetricsEngine(t *testing.T) {
 		PubID:         "test1",
 		CookieFlag:    metrics.CookieFlagYes,
 		RequestStatus: metrics.RequestStatusOK,
+		RequestSize:   1024,
 	}
 	apnLabels := metrics.AdapterLabels{
 		Source:      metrics.DemandWeb,
@@ -157,6 +158,9 @@ func TestMultiMetricsEngine(t *testing.T) {
 	VerifyMetrics(t, "RequestStatuses.OpenRTB2.BadInput", goEngine.RequestStatuses[metrics.ReqTypeORTB2Web][metrics.RequestStatusBadInput].Count(), 0)
 	VerifyMetrics(t, "RequestStatuses.OpenRTB2.BlockedApp", goEngine.RequestStatuses[metrics.ReqTypeORTB2Web][metrics.RequestStatusBlockedApp].Count(), 0)
 
+	VerifyMetrics(t, "RequestSizeByEndpoint.Auction", goEngine.RequestSizeByEndpoint[metrics.EndpointAuction].Count(), 5)
+	VerifyMetrics(t, "RequestSizeByEndpoint.Auction", goEngine.RequestSizeByEndpoint[metrics.EndpointAuction].Max(), 1024)
+
 	VerifyMetrics(t, "ImpsTypeBanner", goEngine.ImpsTypeBanner.Count(), 5)
 	VerifyMetrics(t, "ImpsTypeVideo", goEngine.ImpsTypeVideo.Count(), 3)
 	VerifyMetrics(t, "ImpsTypeAudio", goEngine.ImpsTypeAudio.Count(), 5)
@@ -202,6 +206,33 @@ func TestMultiMetricsEngine(t *testing.T) {
 			VerifyMetrics(t, fmt.Sprintf("ModuleMetrics.%s.%s.Timeout", module, stage), goEngine.ModuleMetrics[module][stage].TimeoutCounter.Count(), 1)
 		}
 	}
+}
+
+func TestV2MultiMetricsEngineForwardsFetcherMetrics(t *testing.T) {
+	first := &metrics.MetricsEngineMock{}
+	second := &metrics.MetricsEngineMock{}
+	engines := MultiMetricsEngine{first, second}
+	for _, engine := range []*metrics.MetricsEngineMock{first, second} {
+		engine.Mock.On("RecordFetcherResult", "account", metrics.FetcherResultHit).Once()
+		engine.Mock.On(
+			"RecordFetcherBackendFetch",
+			"account",
+			metrics.FetcherOperationGet,
+			metrics.FetcherBackendOK,
+			time.Millisecond,
+		).Once()
+	}
+
+	engines.RecordFetcherResult("account", metrics.FetcherResultHit)
+	engines.RecordFetcherBackendFetch(
+		"account",
+		metrics.FetcherOperationGet,
+		metrics.FetcherBackendOK,
+		time.Millisecond,
+	)
+
+	first.AssertExpectations(t)
+	second.AssertExpectations(t)
 }
 
 func VerifyMetrics(t *testing.T, name string, actual int64, expected int64) {

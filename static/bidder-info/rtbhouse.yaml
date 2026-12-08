@@ -10,6 +10,8 @@ endpoint: "http://prebidserver-s2s-ams.creativecdn.com/bidder/prebidserver/bids"
 # endpoint: "http://prebidserver-s2s-sin.creativecdn.com/bidder/prebidserver/bids"
 geoscope:
   - global
+openrtb:
+  version: 2.6  
 maintainer:
   email: "prebid@rtbhouse.com"
 endpointCompression: gzip
@@ -18,10 +20,12 @@ capabilities:
   app:
     mediaTypes:
       - banner
+      - video
       - native
   site:
     mediaTypes:
       - banner
+      - video
       - native
 userSync:
   # rtbhouse supports user syncing, but requires configuration by the host. contact this

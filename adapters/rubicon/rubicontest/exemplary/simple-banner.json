@@ -3,7 +3,16 @@
     "id": "test-request-id",
     "device": {
       "ip": "123.123.123.123",
-      "ifa": "zxcjbzxmc-zxcbmz-zxbcz-zxczx"
+      "ifa": "zxcjbzxmc-zxcbmz-zxbcz-zxczx",
+      "ext": {
+        "atts": 0,
+        "prebid": {
+          "interstitial": {
+            "minwidthperc": 10,
+            "minheightperc": 20
+          }
+        }
+      }
     },
     "app": {
       "id": "1",
@@ -131,8 +140,7 @@
           "bidder": {
             "accountId": 1001,
             "siteId": 113932,
-            "zoneId": 535510,
-            "pchain": "pchain"
+            "zoneId": 535510
           },
           "skadn": {
             "version": "1.0",
@@ -149,7 +157,17 @@
           }
         }
       }
-    ]
+    ],
+    "ext": {
+      "prebid": {
+        "multibid": [
+          {
+            "bidder": "rubicon",
+            "maxbids": 2
+          }
+        ]
+      }
+    }
   },
   "httpCalls": [
     {
@@ -159,6 +177,7 @@
           "id": "test-request-id",
           "device": {
             "ext": {
+              "atts": 0,
               "rp": {
                 "pixelratio": 0
               }
@@ -299,9 +318,6 @@
             "id": "1",
             "bundle": "com.wls.testwlsapplication"
           },
-          "source": {
-            "pchain": "pchain"
-          },
           "imp": [
             {
               "id": "test-imp-id",
@@ -320,10 +336,6 @@
                 "rp": {
                   "target": {
                     "pbadslot": "pbadslot",
-                    "pagecat": [
-                      "val1",
-                      "val2"
-                    ],
                     "pbs_login": "xuser",
                     "pbs_url": "http://hosturl.com",
                     "pbs_version": ""
@@ -346,7 +358,8 @@
                   },
                   "sourceapp": "000",
                   "version": "1.0"
-                }
+                },
+                "maxbids": 2
               }
             }
           ]
@@ -379,7 +392,7 @@
                   }
                 }
               ],
-              "seat": "adman"
+              "seat": "rubicon"
             }
           ],
           "cur": "USD"
@@ -403,7 +416,8 @@
             "ext": {
               "prebid": {
                 "meta": {
-                  "networkId": 123
+                  "networkId": 123,
+                  "seat": "rubicon"
                 },
                 "type": "banner"
               }

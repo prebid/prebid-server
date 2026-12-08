@@ -7,8 +7,8 @@ import (
 	"slices"
 
 	"github.com/prebid/openrtb/v20/openrtb2"
-	"github.com/prebid/prebid-server/v2/util/jsonutil"
-	"github.com/prebid/prebid-server/v2/util/ptrutil"
+	"github.com/prebid/prebid-server/v4/util/jsonutil"
+	"github.com/prebid/prebid-server/v4/util/ptrutil"
 )
 
 // RequestWrapper wraps the OpenRTB request to provide a storage location for unmarshalled ext fields, so they
@@ -1278,9 +1278,7 @@ func (re *RegExt) unmarshal(extJson json.RawMessage) error {
 
 	gpcJson, hasGPC := re.ext[gpcKey]
 	if hasGPC && gpcJson != nil {
-		if err := jsonutil.Unmarshal(gpcJson, &re.gpc); err != nil {
-			return err
-		}
+		return jsonutil.ParseIntoString(gpcJson, &re.gpc)
 	}
 
 	return nil
