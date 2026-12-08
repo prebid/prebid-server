@@ -670,6 +670,10 @@ func (e *exchange) rejectsBid(bid *entities.PbsOrtbBid, r *AuctionRequest) bool 
 	if dsa.Validate(r.BidRequestWrapper, bid) != nil {
 		return true
 	}
+	prebid := &openrtb_ext.ExtBidPrebid{Meta: ptrutil.Clone(bid.BidMeta)}
+	if _, err := makeBidExtJSON(bid.Bid.Ext, prebid, r.ImpExtInfoMap, bid.Bid.ImpID, bid.OriginalBidCPM, bid.OriginalBidCur, bid.AdapterCode); err != nil {
+		return true
+	}
 	validations := e.bidValidationEnforcement
 	validations.SetBannerCreativeMaxSize(r.Account.Validations)
 	if validations.BannerCreativeMaxSize == config.ValidationEnforce && bid.BidType == openrtb_ext.BidTypeBanner {
