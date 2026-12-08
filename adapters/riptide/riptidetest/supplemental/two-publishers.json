@@ -1,0 +1,71 @@
+{
+  "mockBidRequest": {
+    "id": "request-11",
+    "site": { "page": "https://publisher.example/" },
+    "imp": [
+      {
+        "id": "bid-b",
+        "banner": { "format": [{ "w": 300, "h": 250 }] },
+        "ext": { "bidder": { "publisherId": "pub-b", "placementId": "tag-b" } }
+      },
+      {
+        "id": "bid-a",
+        "banner": { "format": [{ "w": 300, "h": 250 }] },
+        "ext": { "bidder": { "publisherId": "pub-a", "placementId": "tag-a" } }
+      }
+    ]
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://serve.riptideads.com/ortb",
+        "body": {
+          "id": "request-11",
+          "site": { "page": "https://publisher.example/", "publisher": { "id": "pub-a" } },
+          "imp": [{ "id": "bid-a", "tagid": "tag-a", "banner": { "format": [{ "w": 300, "h": 250 }] } }]
+        },
+        "impIDs": ["bid-a"]
+      },
+      "mockResponse": {
+        "status": 200,
+        "body": {
+          "id": "request-11",
+          "seatbid": [
+            {
+              "bid": [
+                { "id": "a1", "impid": "bid-a", "price": 1, "adm": "<div/>", "crid": "c1", "mtype": 1 },
+                { "id": "b1", "impid": "bid-b", "price": 9, "adm": "<div/>", "crid": "c2", "mtype": 1 }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expectedRequest": {
+        "uri": "https://serve.riptideads.com/ortb",
+        "body": {
+          "id": "request-11",
+          "site": { "page": "https://publisher.example/", "publisher": { "id": "pub-b" } },
+          "imp": [{ "id": "bid-b", "tagid": "tag-b", "banner": { "format": [{ "w": 300, "h": 250 }] } }]
+        },
+        "impIDs": ["bid-b"]
+      },
+      "mockResponse": { "status": 204 }
+    }
+  ],
+  "expectedBidResponses": [
+    {
+      "currency": "USD",
+      "bids": [
+        {
+          "bid": { "id": "a1", "impid": "bid-a", "price": 1, "adm": "<div/>", "crid": "c1", "mtype": 1 },
+          "type": "banner"
+        }
+      ]
+    }
+  ],
+  "expectedMakeBidsErrors": [
+    { "value": "bid b1 is for imp bid-b, which is not in this request", "comparison": "literal" }
+  ]
+}
