@@ -85,7 +85,7 @@ Shows deal metadata from an ad server adapter (`seatbid[].bid[].ext.prebid.deal`
       endpoint: "http://echoserver:8080/bid"
   ```
 
-- `echoserver` is the fake bidder. It runs in its own container. The bidder params of each impression tell it what to answer:
+- `echoserver` is the fake bidder. It runs in its own container and returns banner bids only. The bidder params of each impression tell it what to answer:
 
   | Params | Answer |
   |---|---|
@@ -96,7 +96,10 @@ Shows deal metadata from an ad server adapter (`seatbid[].bid[].ext.prebid.deal`
 
 - One adapter acts as several bidders. The page and `request.json` declare aliases of `echo` in `ext.prebid.aliases` and trust only `echoadserver` in `ext.prebid.as.apb`. The page uses `echoadserver`, `echossp`, `echossp2` and `echountrusted`. Each ad unit on the page is one scenario, for example a guaranteed deal against a higher open market bid. To add a scenario, add an entry to `scenarios` in `pbjs.html`.
 
+An image built from an older checkout has no `echo` adapter, so build the image again first:
+
 ```sh
+$ docker-compose build 002_ad_server_deals
 $ docker-compose up 002_ad_server_deals
 ```
 
