@@ -673,7 +673,7 @@ func (e *exchange) rejectsBid(bid *entities.PbsOrtbBid, r *AuctionRequest) bool 
 	validations := e.bidValidationEnforcement
 	validations.SetBannerCreativeMaxSize(r.Account.Validations)
 	if validations.BannerCreativeMaxSize == config.ValidationEnforce && bid.BidType == openrtb_ext.BidTypeBanner {
-		if bid.Bid.W > validations.MaxCreativeWidth || bid.Bid.H > validations.MaxCreativeHeight {
+		if exceedsMaxCreativeSize(bid.Bid, validations) {
 			return true
 		}
 	}
@@ -683,6 +683,5 @@ func (e *exchange) rejectsBid(bid *entities.PbsOrtbBid, r *AuctionRequest) bool 
 	if bid.BidType != openrtb_ext.BidTypeBanner && bid.BidType != openrtb_ext.BidTypeVideo {
 		return false
 	}
-	adm := bid.Bid.AdM
-	return (strings.Contains(adm, "http:") || strings.Contains(adm, "http%3A")) && !strings.Contains(adm, "https:") && !strings.Contains(adm, "https%3A")
+	return isInsecureAdM(bid.Bid.AdM)
 }

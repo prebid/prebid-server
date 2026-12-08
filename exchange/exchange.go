@@ -1614,7 +1614,7 @@ func isAdsCertEnabled(experiment *openrtb_ext.Experiment, info config.BidderInfo
 }
 
 func (e exchange) validateBannerCreativeSize(bid *entities.PbsOrtbBid, bidResponseExt *openrtb_ext.ExtBidResponse, adapter openrtb_ext.BidderName, pubID string, validationType string) bool {
-	if bid.Bid.W > e.bidValidationEnforcement.MaxCreativeWidth || bid.Bid.H > e.bidValidationEnforcement.MaxCreativeHeight {
+	if exceedsMaxCreativeSize(bid.Bid, e.bidValidationEnforcement) {
 		// Add error to debug array
 		errorMessage := setErrorMessageCreativeSize(validationType)
 		bidCreativeMaxSizeError := openrtb_ext.ExtBidderMessage{
@@ -1632,10 +1632,7 @@ func (e exchange) validateBannerCreativeSize(bid *entities.PbsOrtbBid, bidRespon
 }
 
 func (e exchange) validateBidAdM(bid *entities.PbsOrtbBid, bidResponseExt *openrtb_ext.ExtBidResponse, adapter openrtb_ext.BidderName, pubID string, validationType string) bool {
-	invalidAdM := []string{"http:", "http%3A"}
-	requiredAdM := []string{"https:", "https%3A"}
-
-	if (strings.Contains(bid.Bid.AdM, invalidAdM[0]) || strings.Contains(bid.Bid.AdM, invalidAdM[1])) && (!strings.Contains(bid.Bid.AdM, requiredAdM[0]) && !strings.Contains(bid.Bid.AdM, requiredAdM[1])) {
+	if isInsecureAdM(bid.Bid.AdM) {
 		// Add error to debug array
 		errorMessage := setErrorMessageSecureMarkup(validationType)
 		bidSecureMarkupError := openrtb_ext.ExtBidderMessage{
@@ -1650,6 +1647,17 @@ func (e exchange) validateBidAdM(bid *entities.PbsOrtbBid, bidResponseExt *openr
 		return false
 	}
 	return true
+}
+
+func exceedsMaxCreativeSize(bid *openrtb2.Bid, validations config.Validations) bool {
+	return bid.W > validations.MaxCreativeWidth || bid.H > validations.MaxCreativeHeight
+}
+
+func isInsecureAdM(adM string) bool {
+	invalidAdM := []string{"http:", "http%3A"}
+	requiredAdM := []string{"https:", "https%3A"}
+
+	return (strings.Contains(adM, invalidAdM[0]) || strings.Contains(adM, invalidAdM[1])) && (!strings.Contains(adM, requiredAdM[0]) && !strings.Contains(adM, requiredAdM[1]))
 }
 
 func setErrorMessageCreativeSize(validationType string) string {
