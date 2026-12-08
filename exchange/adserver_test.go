@@ -871,7 +871,7 @@ func TestGetBidsShortCircuitMultipleImps(t *testing.T) {
 			assert.Len(t, bidders.calls, test.expectedCalls)
 			assert.Len(t, bids["as"].Bids, 2)
 			if test.expectedShortCircuited {
-				skipped := int(RequestSkippedAdServerShortCircuit)
+				skipped := int(RequestBlockedOptimized)
 				assert.Equal(t, SeatNonBidBuilder{"ssp": {{ImpId: "imp-1", StatusCode: skipped}, {ImpId: "imp-2", StatusCode: skipped}}}, info.seatNonBidBuilder)
 				assert.NotContains(t, bids, openrtb_ext.BidderName("ssp"))
 			} else {
@@ -1342,7 +1342,7 @@ func TestHoldAuctionShortCircuit(t *testing.T) {
 			assert.Nil(t, ext.Debug.AdServer.Phases.BiddersMS, "the SSP phase did not run")
 			assert.Equal(t, []openrtb_ext.SeatNonBid{{
 				Seat:   "telaria",
-				NonBid: []openrtb_ext.NonBid{{ImpId: "imp", StatusCode: int(RequestSkippedAdServerShortCircuit)}},
+				NonBid: []openrtb_ext.NonBid{{ImpId: "imp", StatusCode: int(RequestBlockedOptimized)}},
 			}}, test.seatNonBid)
 			assert.NotContains(t, ext.ResponseTimeMillis, openrtb_ext.BidderTelaria)
 			assert.NotContains(t, ext.Errors, openrtb_ext.BidderTelaria)

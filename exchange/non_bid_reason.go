@@ -17,13 +17,13 @@ const (
 	ErrorGeneral                           NonBidReason = 100 // Error - General
 	ErrorTimeout                           NonBidReason = 101 // Error - Timeout
 	ErrorBidderUnreachable                 NonBidReason = 103 // Error - Bidder Unreachable
+	RequestBlockedOptimized                NonBidReason = 203 // Request Blocked - Optimized
 	ResponseRejectedGeneral                NonBidReason = 300
 	ResponseRejectedBelowFloor             NonBidReason = 301 // Response Rejected - Below Floor
 	ResponseRejectedCategoryMappingInvalid NonBidReason = 303 // Response Rejected - Category Mapping Invalid
 	ResponseRejectedBelowDealFloor         NonBidReason = 304 // Response Rejected - Bid was Below Deal Floor
 	ResponseRejectedCreativeSizeNotAllowed NonBidReason = 351 // Response Rejected - Invalid Creative (Size Not Allowed)
 	ResponseRejectedCreativeNotSecure      NonBidReason = 352 // Response Rejected - Invalid Creative (Not Secure)
-	RequestSkippedAdServerShortCircuit     NonBidReason = 530 // Vendor-specific: Request Skipped - Ad Server Short-Circuit
 )
 
 func errorToNonBidReason(err error) NonBidReason {

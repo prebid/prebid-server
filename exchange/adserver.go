@@ -402,7 +402,7 @@ func (o *adServerOutcome) skip(others []BidderRequest, nonBids SeatNonBidBuilder
 		o.skipped = append(o.skipped, string(request.BidderName))
 	}
 	sort.Strings(o.skipped)
-	return rejectRequests(others, RequestSkippedAdServerShortCircuit, nonBids)
+	return rejectRequests(others, RequestBlockedOptimized, nonBids)
 }
 
 // rejectRequests adds a non bid for each imp of the bidders that were not called
