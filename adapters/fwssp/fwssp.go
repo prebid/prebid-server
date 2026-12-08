@@ -43,7 +43,7 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, reqInfo *adapters.E
 		}
 
 		var tid string
-		if err := json.Unmarshal(params.TID, &tid); err != nil {
+		if err := jsonutil.Unmarshal(params.TID, &tid); err != nil {
 			tid = ""
 		}
 		ext, err := jsonutil.Marshal(&fwsspImpExt{
@@ -87,12 +87,12 @@ func parseTIDT(value json.RawMessage) int {
 	}
 
 	var tidt int
-	if err := json.Unmarshal(value, &tidt); err == nil {
+	if err := jsonutil.Unmarshal(value, &tidt); err == nil {
 		return tidt
 	}
 
 	var tidtString string
-	if err := json.Unmarshal(value, &tidtString); err != nil {
+	if err := jsonutil.Unmarshal(value, &tidtString); err != nil {
 		return 0
 	}
 	tidt, err := strconv.Atoi(tidtString)
