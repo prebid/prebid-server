@@ -33,7 +33,7 @@ type ExtBidPrebidDeal struct {
 	Priority            *int     `json:"priority,omitempty"`
 	Source              string   `json:"source,omitempty"`
 
-	// extra keeps the fields of a parsed deal that are not in this struct or have a wrong type
+	// extra keeps the fields of a parsed deal that are not in this struct
 	extra map[string]json.RawMessage
 }
 
@@ -100,16 +100,12 @@ func ParseDeal(dealID string, raw []byte) (*ExtBidPrebidDeal, error) {
 }
 
 func (deal *ExtBidPrebidDeal) keepExtraFields(fields map[string]dealField) {
-	read := map[string]bool{
-		"type":                  true,
-		"source":                true,
-		"cpm":                   deal.CPM != nil,
-		"priority_adjusted_cpm": deal.PriorityAdjustedCPM != nil,
-		"on_schedule":           deal.OnSchedule != nil,
-		"priority":              deal.Priority != nil,
-	}
 	for key, field := range fields {
-		if read[key] || !keepsField(field) {
+		switch key {
+		case "type", "cpm", "priority_adjusted_cpm", "on_schedule", "priority", "source":
+			continue
+		}
+		if !keepsField(field) {
 			continue
 		}
 		if deal.extra == nil {

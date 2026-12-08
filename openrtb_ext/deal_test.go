@@ -36,15 +36,10 @@ func TestParseDeal(t *testing.T) {
 			expectedDeal: &ExtBidPrebidDeal{Type: DealTypeHouse},
 		},
 		{
-			name:   "badly-typed-optional-fields-are-not-read",
-			dealID: "deal-1",
-			raw:    json.RawMessage(`{"type":3,"cpm":-1,"priority_adjusted_cpm":"8.4","on_schedule":null,"priority":4.5}`),
-			expectedDeal: &ExtBidPrebidDeal{Type: DealTypeNonReservation, extra: map[string]json.RawMessage{
-				"cpm":                   json.RawMessage(`-1`),
-				"priority_adjusted_cpm": json.RawMessage(`"8.4"`),
-				"on_schedule":           json.RawMessage(`null`),
-				"priority":              json.RawMessage(`4.5`),
-			}},
+			name:         "badly-typed-optional-fields-are-not-read",
+			dealID:       "deal-1",
+			raw:          json.RawMessage(`{"type":3,"cpm":-1,"priority_adjusted_cpm":"8.4","on_schedule":null,"priority":4.5}`),
+			expectedDeal: &ExtBidPrebidDeal{Type: DealTypeNonReservation},
 		},
 		{
 			name:   "unknown-fields-are-kept",
@@ -157,7 +152,7 @@ func TestExtBidPrebidDealMarshal(t *testing.T) {
 		{
 			name:     "unknown-and-badly-typed-fields",
 			raw:      json.RawMessage(`{"type":3,"on_schedule":-1,"priority":"4","line_item_id":"li-1"}`),
-			expected: `{"type":3,"on_schedule":-1,"priority":"4","line_item_id":"li-1","source":"adserver"}`,
+			expected: `{"type":3,"line_item_id":"li-1","source":"adserver"}`,
 		},
 	}
 
