@@ -13,7 +13,7 @@ import (
 	"github.com/prebid/prebid-server/v4/util/jsonutil"
 )
 
-// Chartboost bids exclusively in USD and interprets imp.bidfloor as a USD amount.
+// Chartboost bids exclusively in USD and interprets imp.bidfloor and imp.pmp.deals[].bidfloor as USD amounts.
 const bidderCurrency = "USD"
 
 type adapter struct {
@@ -28,6 +28,10 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, reqInfo *adapters.E
 	imps := make([]openrtb2.Imp, 0, len(request.Imp))
 	for _, imp := range request.Imp {
 		if err := convertBidFloorToUSD(&imp, reqInfo); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if err := convertDealBidFloorsToUSD(&imp, reqInfo); err != nil {
 			errs = append(errs, err)
 			continue
 		}
@@ -63,20 +67,60 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, reqInfo *adapters.E
 // convertBidFloorToUSD rewrites a non-USD bid floor into USD using the conversion rates
 // known to Prebid Server. The imp is a shallow copy, so modifying its scalar fields is safe.
 func convertBidFloorToUSD(imp *openrtb2.Imp, reqInfo *adapters.ExtraRequestInfo) error {
-	if imp.BidFloor <= 0 || imp.BidFloorCur == "" || strings.EqualFold(imp.BidFloorCur, bidderCurrency) {
-		return nil
-	}
-
-	converted, err := reqInfo.ConvertCurrency(imp.BidFloor, imp.BidFloorCur, bidderCurrency)
+	converted, cur, err := toUSD(imp.BidFloor, imp.BidFloorCur, reqInfo)
 	if err != nil {
 		return &errortypes.BadInput{
 			Message: fmt.Sprintf("Unable to convert bid floor of imp %s from %s to %s: %s", imp.ID, imp.BidFloorCur, bidderCurrency, err),
 		}
 	}
-
-	imp.BidFloor = converted
-	imp.BidFloorCur = bidderCurrency
+	imp.BidFloor, imp.BidFloorCur = converted, cur
 	return nil
+}
+
+// convertDealBidFloorsToUSD rewrites non-USD deal bid floors into USD. The pmp and deals
+// are shared with the original request, so they are copied before being modified.
+func convertDealBidFloorsToUSD(imp *openrtb2.Imp, reqInfo *adapters.ExtraRequestInfo) error {
+	if imp.PMP == nil || len(imp.PMP.Deals) == 0 {
+		return nil
+	}
+
+	var deals []openrtb2.Deal
+	for i, deal := range imp.PMP.Deals {
+		converted, cur, err := toUSD(deal.BidFloor, deal.BidFloorCur, reqInfo)
+		if err != nil {
+			return &errortypes.BadInput{
+				Message: fmt.Sprintf("Unable to convert bid floor of deal %s in imp %s from %s to %s: %s", deal.ID, imp.ID, deal.BidFloorCur, bidderCurrency, err),
+			}
+		}
+		if converted == deal.BidFloor && cur == deal.BidFloorCur {
+			continue
+		}
+		if deals == nil {
+			deals = make([]openrtb2.Deal, len(imp.PMP.Deals))
+			copy(deals, imp.PMP.Deals)
+		}
+		deals[i].BidFloor, deals[i].BidFloorCur = converted, cur
+	}
+
+	if deals != nil {
+		pmp := *imp.PMP
+		pmp.Deals = deals
+		imp.PMP = &pmp
+	}
+	return nil
+}
+
+// toUSD converts a floor to USD. Floors that are unset, already in USD or have no currency
+// (which OpenRTB defines as USD) are returned unchanged.
+func toUSD(floor float64, cur string, reqInfo *adapters.ExtraRequestInfo) (float64, string, error) {
+	if floor <= 0 || cur == "" || strings.EqualFold(cur, bidderCurrency) {
+		return floor, cur, nil
+	}
+	converted, err := reqInfo.ConvertCurrency(floor, cur, bidderCurrency)
+	if err != nil {
+		return 0, "", err
+	}
+	return converted, bidderCurrency, nil
 }
 
 // MakeBids does no bid shaping beyond what prebid-server core requires, which is a
