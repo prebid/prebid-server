@@ -1,0 +1,249 @@
+
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<title>appnerve: Go Coverage Report</title>
+		<style>
+			body {
+				background: black;
+				color: rgb(80, 80, 80);
+			}
+			body, pre, #legend span {
+				font-family: Menlo, monospace;
+				font-weight: bold;
+			}
+			#topbar {
+				background: black;
+				position: fixed;
+				top: 0; left: 0; right: 0;
+				height: 42px;
+				border-bottom: 1px solid rgb(80, 80, 80);
+			}
+			#content {
+				margin-top: 50px;
+			}
+			#nav, #legend {
+				float: left;
+				margin-left: 10px;
+			}
+			#legend {
+				margin-top: 12px;
+			}
+			#nav {
+				margin-top: 10px;
+			}
+			#legend span {
+				margin: 0 5px;
+			}
+			.cov0 { color: rgb(192, 0, 0) }
+.cov1 { color: rgb(128, 128, 128) }
+.cov2 { color: rgb(116, 140, 131) }
+.cov3 { color: rgb(104, 152, 134) }
+.cov4 { color: rgb(92, 164, 137) }
+.cov5 { color: rgb(80, 176, 140) }
+.cov6 { color: rgb(68, 188, 143) }
+.cov7 { color: rgb(56, 200, 146) }
+.cov8 { color: rgb(44, 212, 149) }
+.cov9 { color: rgb(32, 224, 152) }
+.cov10 { color: rgb(20, 236, 155) }
+
+		</style>
+	</head>
+	<body>
+		<div id="topbar">
+			<div id="nav">
+				<select id="files">
+				
+				<option value="file0">github.com/prebid/prebid-server/v4/adapters/appnerve/appnerve.go (91.5%)</option>
+				
+				</select>
+			</div>
+			<div id="legend">
+				<span>not tracked</span>
+			
+				<span class="cov0">not covered</span>
+				<span class="cov8">covered</span>
+			
+			</div>
+		</div>
+		<div id="content">
+		
+		<pre class="file" id="file0" style="display: none">package appnerve
+
+import (
+        "encoding/json"
+        "fmt"
+        "math"
+        "net/http"
+        "net/url"
+        "strings"
+
+        "github.com/prebid/openrtb/v20/openrtb2"
+        "github.com/prebid/prebid-server/v4/adapters"
+        "github.com/prebid/prebid-server/v4/config"
+        "github.com/prebid/prebid-server/v4/errortypes"
+        "github.com/prebid/prebid-server/v4/openrtb_ext"
+)
+
+type adapter struct{ endpoint string }
+
+// Builder builds a new instance of the Appnerve adapter for the given bidder with the given config.
+func Builder(_ openrtb_ext.BidderName, cfg config.Adapter, _ config.Server) (adapters.Bidder, error) <span class="cov8" title="1">{
+        endpoint, err := url.Parse(cfg.Endpoint)
+        if err != nil || endpoint.Scheme == "" || endpoint.Host == "" </span><span class="cov8" title="1">{
+                return nil, fmt.Errorf("invalid appnerve endpoint %q", cfg.Endpoint)
+        }</span>
+        <span class="cov8" title="1">return &amp;adapter{endpoint: cfg.Endpoint}, nil</span>
+}
+
+func (a *adapter) MakeRequests(request *openrtb2.BidRequest, _ *adapters.ExtraRequestInfo) ([]*adapters.RequestData, []error) <span class="cov8" title="1">{
+        var requests []*adapters.RequestData
+        var errs []error
+        for _, imp := range request.Imp </span><span class="cov8" title="1">{
+                var ext adapters.ExtImpBidder
+                var params openrtb_ext.ExtImpAppnerve
+                if err := json.Unmarshal(imp.Ext, &amp;ext); err != nil </span><span class="cov0" title="0">{
+                        errs = append(errs, &amp;errortypes.BadInput{Message: "invalid impression extension"})
+                        continue</span>
+                }
+                <span class="cov8" title="1">if err := json.Unmarshal(ext.Bidder, &amp;params); err != nil </span><span class="cov8" title="1">{
+                        errs = append(errs, &amp;errortypes.BadInput{Message: "invalid Appnerve parameters"})
+                        continue</span>
+                }
+                <span class="cov8" title="1">id := strings.TrimSpace(params.SourceID)
+                if id == "" </span><span class="cov8" title="1">{
+                        id = strings.TrimSpace(params.PlacementID)
+                }</span>
+                <span class="cov8" title="1">if id == "" || imp.ID == "" </span><span class="cov8" title="1">{
+                        errs = append(errs, &amp;errortypes.BadInput{Message: "sourceId (or placementId) and imp.id are required"})
+                        continue</span>
+                }
+                // Preserve publisher fields, but remove the PBS adapter's private parameters.
+                <span class="cov8" title="1">var fields map[string]json.RawMessage
+                if err := json.Unmarshal(imp.Ext, &amp;fields); err != nil </span><span class="cov0" title="0">{
+                        errs = append(errs, err)
+                        continue</span>
+                }
+                <span class="cov8" title="1">delete(fields, "bidder")
+                imp.Ext, _ = json.Marshal(fields)
+                imp.TagID = id
+                copied := *request
+                copied.Imp = []openrtb2.Imp{imp}
+                body, err := json.Marshal(copied)
+                if err != nil </span><span class="cov0" title="0">{
+                        errs = append(errs, err)
+                        continue</span>
+                }
+                <span class="cov8" title="1">requests = append(requests, &amp;adapters.RequestData{
+                        Method: http.MethodPost, Uri: a.endpoint + "?ssp_id=" + url.QueryEscape(id), Body: body,
+                        Headers: http.Header{"Content-Type": {"application/json"}, "Accept": {"application/json"}, "X-OpenRTB-Version": {"2.6"}},
+                        ImpIDs:  []string{imp.ID},
+                })</span>
+        }
+        <span class="cov8" title="1">return requests, errs</span>
+}
+
+func (a *adapter) MakeBids(_ *openrtb2.BidRequest, sent *adapters.RequestData, received *adapters.ResponseData) (*adapters.BidderResponse, []error) <span class="cov8" title="1">{
+        if adapters.IsResponseStatusCodeNoContent(received) </span><span class="cov8" title="1">{
+                return nil, nil
+        }</span>
+        <span class="cov8" title="1">if err := adapters.CheckResponseStatusCodeForErrors(received); err != nil </span><span class="cov8" title="1">{
+                return nil, []error{err}
+        }</span>
+        <span class="cov8" title="1">var response openrtb2.BidResponse
+        if err := json.Unmarshal(received.Body, &amp;response); err != nil </span><span class="cov8" title="1">{
+                return nil, []error{&amp;errortypes.BadServerResponse{Message: "invalid auction response JSON"}}
+        }</span>
+        <span class="cov8" title="1">var outbound openrtb2.BidRequest
+        if err := json.Unmarshal(sent.Body, &amp;outbound); err != nil || len(outbound.Imp) != 1 </span><span class="cov0" title="0">{
+                return nil, []error{&amp;errortypes.BadServerResponse{Message: "invalid adapter request context"}}
+        }</span>
+        <span class="cov8" title="1">imp := outbound.Imp[0]
+        result := adapters.NewBidderResponseWithBidsCapacity(1)
+        result.Currency = response.Cur
+        if result.Currency == "" </span><span class="cov8" title="1">{
+                result.Currency = "USD"
+        }</span>
+        <span class="cov8" title="1">var errs []error
+        for _, seat := range response.SeatBid </span><span class="cov8" title="1">{
+                for _, bid := range seat.Bid </span><span class="cov8" title="1">{
+                        if bid.ImpID != imp.ID || bid.ID == "" || bid.AdM == "" || bid.Price &lt;= 0 || math.IsNaN(bid.Price) || math.IsInf(bid.Price, 0) </span><span class="cov8" title="1">{
+                                errs = append(errs, &amp;errortypes.BadServerResponse{Message: "invalid bid identity, creative or price"})
+                                continue</span>
+                        }
+                        <span class="cov8" title="1">kind, err := bidType(bid, imp)
+                        if err != nil </span><span class="cov8" title="1">{
+                                errs = append(errs, err)
+                                continue</span>
+                        }
+                        <span class="cov8" title="1">copied := bid
+                        result.Bids = append(result.Bids, &amp;adapters.TypedBid{Bid: &amp;copied, BidType: kind})</span>
+                }
+        }
+        <span class="cov8" title="1">return result, errs</span>
+}
+
+func bidType(bid openrtb2.Bid, imp openrtb2.Imp) (openrtb_ext.BidType, error) <span class="cov8" title="1">{
+        var ext struct {
+                Prebid struct {
+                        Type string `json:"type"`
+                } `json:"prebid"`
+        }
+        if len(bid.Ext) &gt; 0 </span><span class="cov8" title="1">{
+                if err := json.Unmarshal(bid.Ext, &amp;ext); err != nil </span><span class="cov8" title="1">{
+                        return "", &amp;errortypes.BadServerResponse{Message: "invalid bid extension"}
+                }</span>
+        }
+        <span class="cov8" title="1">types := map[string]bool{"banner": imp.Banner != nil, "video": imp.Video != nil, "native": imp.Native != nil, "audio": imp.Audio != nil}
+        if ext.Prebid.Type != "" </span><span class="cov8" title="1">{
+                if types[ext.Prebid.Type] </span><span class="cov8" title="1">{
+                        return openrtb_ext.BidType(ext.Prebid.Type), nil
+                }</span>
+                <span class="cov8" title="1">return "", &amp;errortypes.BadServerResponse{Message: "unrequested bid media type"}</span>
+        }
+        <span class="cov8" title="1">var kind string
+        count := 0
+        for candidate, present := range types </span><span class="cov8" title="1">{
+                if present </span><span class="cov8" title="1">{
+                        kind = candidate
+                        count++
+                }</span>
+        }
+        <span class="cov8" title="1">if count == 1 </span><span class="cov8" title="1">{
+                return openrtb_ext.BidType(kind), nil
+        }</span>
+        <span class="cov8" title="1">return "", &amp;errortypes.BadServerResponse{Message: "multi-format bid requires ext.prebid.type"}</span>
+}
+</pre>
+		
+		</div>
+	</body>
+	<script>
+	(function() {
+		var files = document.getElementById('files');
+		var visible;
+		files.addEventListener('change', onChange, false);
+		function select(part) {
+			if (visible)
+				visible.style.display = 'none';
+			visible = document.getElementById(part);
+			if (!visible)
+				return;
+			files.value = part;
+			visible.style.display = 'block';
+			location.hash = part;
+		}
+		function onChange() {
+			select(files.value);
+			window.scrollTo(0, 0);
+		}
+		if (location.hash != "") {
+			select(location.hash.substr(1));
+		}
+		if (!visible) {
+			select("file0");
+		}
+	})();
+	</script>
+</html>
