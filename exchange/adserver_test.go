@@ -20,6 +20,7 @@ import (
 	"github.com/prebid/prebid-server/v4/exchange/entities"
 	"github.com/prebid/prebid-server/v4/gdpr"
 	"github.com/prebid/prebid-server/v4/hooks/hookexecution"
+	"github.com/prebid/prebid-server/v4/metrics"
 	metricsConfig "github.com/prebid/prebid-server/v4/metrics/config"
 	"github.com/prebid/prebid-server/v4/openrtb_ext"
 	"github.com/prebid/prebid-server/v4/util/jsonutil"
@@ -1228,6 +1229,26 @@ func TestAdServerOutcomeWrite(t *testing.T) {
 	assert.Equal(t, &openrtb_ext.ExtResponseDebugAdServer{StrippedDeals: stripped, Phases: outcome.phases, Floors: outcome.floors}, ext.Debug.AdServer)
 }
 
+// adapterCallMetrics keeps the adapters that got a request and a time metric
+type adapterCallMetrics struct {
+	metricsConfig.NilMetricsEngine
+	sync.Mutex
+	requests []openrtb_ext.BidderName
+	times    []openrtb_ext.BidderName
+}
+
+func (m *adapterCallMetrics) RecordAdapterRequest(labels metrics.AdapterLabels) {
+	m.Lock()
+	defer m.Unlock()
+	m.requests = append(m.requests, labels.Adapter)
+}
+
+func (m *adapterCallMetrics) RecordAdapterTime(labels metrics.AdapterLabels, length time.Duration) {
+	m.Lock()
+	defer m.Unlock()
+	m.times = append(m.times, labels.Adapter)
+}
+
 // adServerAuctionTest runs the auction with appnexus as the ad server and telaria as the SSP
 type adServerAuctionTest struct {
 	exchange        *exchange
@@ -1327,9 +1348,14 @@ func TestHoldAuctionShortCircuit(t *testing.T) {
 				Ext: json.RawMessage(`{"prebid":{"deal":{"type":1,"cpm":20,"priority":4}}}`),
 			}, true)
 
+			recorded := &adapterCallMetrics{}
+			test.exchange.me = recorded
+
 			start := time.Now()
 			response, ext := test.hold(t, `{"ap":true,"apb":["appnexus"],"mode":"`+mode+`","short_circuit":{"enabled":true}}`)
 			assert.Less(t, time.Since(start), 4*time.Second, "PBS must not wait for the SSP")
+			assert.Equal(t, []openrtb_ext.BidderName{openrtb_ext.BidderAppnexus}, recorded.requests)
+			assert.Equal(t, []openrtb_ext.BidderName{openrtb_ext.BidderAppnexus}, recorded.times)
 
 			require.Len(t, response.SeatBid, 1)
 			assert.Equal(t, "appnexus", response.SeatBid[0].Seat)

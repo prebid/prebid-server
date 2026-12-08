@@ -780,9 +780,13 @@ func (e *exchange) getAllBids(
 			brw := new(bidResponseWrapper)
 			brw.bidder = bidderRequest.BidderName
 			brw.adapter = bidderRequest.BidderCoreName
+			// a bidder that PBS stopped after a short-circuit did not fail, so its call is not recorded
+			stopped := false
 			// Defer basic metrics to insure we capture them after all the values have been set
 			defer func() {
-				e.me.RecordAdapterRequest(bidderRequest.BidderLabels)
+				if !stopped {
+					e.me.RecordAdapterRequest(bidderRequest.BidderLabels)
+				}
 			}()
 			start := time.Now()
 
@@ -808,6 +812,7 @@ func (e *exchange) getAllBids(
 			}
 			seatBids, extraBidderRespInfo, err := e.adapterMap[bidderRequest.BidderCoreName].requestBid(ctx, bidderRequest, conversions, &reqInfo, e.adsCertSigner, bidReqOptions, alternateBidderCodes, hookExecutor, bidAdjustmentRules)
 			brw.bidderResponseStartTime = extraBidderRespInfo.respProcessingStartTime
+			stopped = errors.Is(ctx.Err(), context.Canceled)
 
 			// Add in time reporting
 			elapsed := time.Since(start)
@@ -820,7 +825,9 @@ func (e *exchange) getAllBids(
 				ae.HttpCalls = seatBids[0].HttpCalls
 			}
 			// Timing statistics
-			e.me.RecordAdapterTime(bidderRequest.BidderLabels, elapsed)
+			if !stopped {
+				e.me.RecordAdapterTime(bidderRequest.BidderLabels, elapsed)
+			}
 			bidderRequest.BidderLabels.AdapterBids = bidsToMetric(brw.adapterSeatBids)
 			bidderRequest.BidderLabels.AdapterErrors = errorsToMetric(err)
 			// Append any bid validation errors to the error list
