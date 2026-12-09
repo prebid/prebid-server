@@ -1,8 +1,8 @@
 package analytics
 
 import (
-	"github.com/prebid/prebid-server/v3/gdpr"
-	"github.com/prebid/prebid-server/v3/privacy"
+	"github.com/prebid/prebid-server/v4/gdpr"
+	"github.com/prebid/prebid-server/v4/privacy"
 )
 
 type Runner interface {

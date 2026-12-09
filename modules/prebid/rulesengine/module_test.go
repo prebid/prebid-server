@@ -1,14 +1,143 @@
 package rulesengine
 
 import (
+	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
+	hs "github.com/prebid/prebid-server/v4/hooks/hookstage"
+	"github.com/prebid/prebid-server/v4/modules/moduledeps"
 	"github.com/stretchr/testify/assert"
 )
 
+// TestBuilderWithWorkingDir tests the Builder function by changing the working directory
+// to ensure the schema file can be found
+func TestBuilderWithWorkingDir(t *testing.T) {
+	// Save the current working directory
+	origWd, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("Failed to get current working directory: %v", err)
+	}
+
+	// Change to the project root directory
+	err = os.Chdir(filepath.Join(origWd, "..", "..", ".."))
+	if err != nil {
+		t.Fatalf("Failed to change to project root directory: %v", err)
+	}
+
+	// Restore the original working directory when the test is done
+	defer func() {
+		err := os.Chdir(origWd)
+		if err != nil {
+			t.Fatalf("Failed to restore original working directory: %v", err)
+		}
+	}()
+
+	testCases := []struct {
+		name             string
+		config           json.RawMessage
+		deps             moduledeps.ModuleDeps
+		expectError      bool
+		expectedModuleOK bool
+	}{
+		{
+			name:             "empty-config",
+			config:           json.RawMessage(``),
+			deps:             moduledeps.ModuleDeps{},
+			expectError:      false,
+			expectedModuleOK: true,
+		},
+		{
+			name:             "nil-config",
+			config:           nil,
+			deps:             moduledeps.ModuleDeps{},
+			expectError:      false,
+			expectedModuleOK: true,
+		},
+		{
+			name:             "invalid-config",
+			config:           json.RawMessage(`{"enabled": true, "refreshrateseconds": "invalid-format"}`),
+			deps:             moduledeps.ModuleDeps{},
+			expectError:      true,
+			expectedModuleOK: false,
+		},
+		{
+			name:   "with-geoscope-data",
+			config: json.RawMessage(``),
+			deps: moduledeps.ModuleDeps{
+				Geoscope: map[string][]string{
+					"bidder1": {"USA", "CAN"},
+					"bidder2": {"GBR", "FRA"},
+				},
+			},
+			expectError:      false,
+			expectedModuleOK: true,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Call the Builder function directly
+			module, err := Builder(tc.config, tc.deps)
+
+			// Check for expected errors
+			if tc.expectError {
+				assert.Error(t, err)
+			} else {
+				assert.NoError(t, err)
+			}
+
+			// For non-error cases, verify the module structure
+			if !tc.expectError && tc.expectedModuleOK {
+				// Verify the module is not nil
+				assert.NotNil(t, module)
+
+				// Type assertion to Module
+				m, ok := module.(Module)
+				assert.True(t, ok, "Expected module to be of type Module")
+
+				// Verify module components are initialized
+				assert.NotNil(t, m.Cache)
+				assert.NotNil(t, m.TreeManager)
+			}
+		})
+	}
+}
+
 var sampleJsonConfig json.RawMessage = json.RawMessage(`{"enabled": true, "ruleSets": []}`)
+
+// TestHandleProcessedAuctionHookNoConfig verifies that when the account has no rules engine
+// configuration, the hook short-circuits and returns an empty result with no warnings or errors,
+// without touching the cache or tree manager (so a zero-value Module is safe here).
+func TestHandleProcessedAuctionHookNoConfig(t *testing.T) {
+	tests := []struct {
+		name          string
+		accountConfig json.RawMessage
+	}{
+		{name: "nil_account_config", accountConfig: nil},
+		{name: "empty_account_config", accountConfig: json.RawMessage{}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := Module{}
+
+			result, err := m.HandleProcessedAuctionHook(
+				context.Background(),
+				hs.ModuleInvocationContext{AccountID: "account-1", AccountConfig: tt.accountConfig},
+				hs.ProcessedAuctionRequestPayload{},
+			)
+
+			assert.NoError(t, err)
+			assert.Equal(t, hs.HookResult[hs.ProcessedAuctionRequestPayload]{}, result)
+			assert.Empty(t, result.Warnings)
+			assert.Empty(t, result.Errors)
+		})
+	}
+}
 
 func TestConfigChanged(t *testing.T) {
 
