@@ -1,0 +1,33 @@
+{
+  "description": "gdpr_consent with consent_type=4 goes to regs.gpp",
+  "query": "srid=s&gdpr_consent=DBABMA~abc&consent_type=4",
+  "stored_bid_request": {
+    "imp": [
+      {
+        "id": "imp1"
+      }
+    ],
+    "site": {}
+  },
+  "expected_bid_request": {
+    "imp": [
+      {
+        "id": "imp1"
+      }
+    ],
+    "site": {},
+    "regs": {
+      "gpp": "DBABMA~abc"
+    },
+    "ext": {
+      "prebid": {
+        "storedrequest": {
+          "id": "s"
+        },
+        "server": {
+          "http_method": "GET"
+        }
+      }
+    }
+  }
+}

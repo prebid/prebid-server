@@ -1,0 +1,19 @@
+{
+  "description": "GET pubid without a stored context goes to site.publisher and fails site validation like the equivalent POST without a Referer",
+  "httpMethod": "GET",
+  "query": "srid=stored-no-context&dtype=4&pubid=pub-1",
+  "generatedRequestId": "test-get-uuid-no-ctx-pubid",
+  "mockStoredRequests": {
+    "stored-no-context": {
+      "imp": [
+        {
+          "id": "imp1",
+          "banner": {"format": [{"w": 300, "h": 250}]},
+          "ext": {"appnexus": {"placementId": 12345}}
+        }
+      ]
+    }
+  },
+  "expectedReturnCode": 400,
+  "expectedErrorMessage": "Invalid request: request.site should include at least one of request.site.id or request.site.page.\n"
+}

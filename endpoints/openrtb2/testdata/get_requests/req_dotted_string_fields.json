@@ -1,0 +1,37 @@
+{
+  "description": "req.xxx values for OpenRTB string fields stay strings even when they look like numbers or booleans",
+  "query": "srid=s&req.app.bundle=1234567890&req.app.name=true&req.imp.tagid=42&req.app.ver=%221.0%22",
+  "stored_bid_request": {
+    "imp": [
+      {
+        "id": "imp1"
+      }
+    ],
+    "app": {
+      "bundle": "com.stored"
+    }
+  },
+  "expected_bid_request": {
+    "imp": [
+      {
+        "id": "imp1",
+        "tagid": "42"
+      }
+    ],
+    "app": {
+      "bundle": "1234567890",
+      "name": "true",
+      "ver": "1.0"
+    },
+    "ext": {
+      "prebid": {
+        "storedrequest": {
+          "id": "s"
+        },
+        "server": {
+          "http_method": "GET"
+        }
+      }
+    }
+  }
+}

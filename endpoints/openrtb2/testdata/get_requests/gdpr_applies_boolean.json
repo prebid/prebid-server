@@ -1,0 +1,36 @@
+{
+  "description": "gdpr_applies accepts true/false as on the AMP endpoint",
+  "query": "srid=s&gdpr_applies=false",
+  "stored_bid_request": {
+    "imp": [
+      {
+        "id": "imp1"
+      }
+    ],
+    "site": {},
+    "regs": {
+      "gdpr": 1
+    }
+  },
+  "expected_bid_request": {
+    "imp": [
+      {
+        "id": "imp1"
+      }
+    ],
+    "site": {},
+    "regs": {
+      "gdpr": 0
+    },
+    "ext": {
+      "prebid": {
+        "storedrequest": {
+          "id": "s"
+        },
+        "server": {
+          "http_method": "GET"
+        }
+      }
+    }
+  }
+}

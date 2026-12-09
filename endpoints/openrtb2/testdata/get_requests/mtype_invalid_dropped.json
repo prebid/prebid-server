@@ -1,0 +1,48 @@
+{
+  "description": "an unknown mtype is dropped like any invalid param; media params apply to the stored media",
+  "query": "srid=s&mtype=9&w=320&h=50",
+  "stored_bid_request": {
+    "imp": [
+      {
+        "id": "imp1",
+        "banner": {
+          "format": [
+            {
+              "w": 300,
+              "h": 250
+            }
+          ]
+        }
+      }
+    ],
+    "site": {}
+  },
+  "expected_bid_request": {
+    "imp": [
+      {
+        "id": "imp1",
+        "banner": {
+          "w": 320,
+          "h": 50,
+          "format": [
+            {
+              "w": 320,
+              "h": 50
+            }
+          ]
+        }
+      }
+    ],
+    "site": {},
+    "ext": {
+      "prebid": {
+        "storedrequest": {
+          "id": "s"
+        },
+        "server": {
+          "http_method": "GET"
+        }
+      }
+    }
+  }
+}
