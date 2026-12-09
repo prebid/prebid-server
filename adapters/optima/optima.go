@@ -218,12 +218,6 @@ func mirrorUSPrivacy(regs *openrtb2.Regs) (*openrtb2.Regs, error) {
 // top-level dimensions. The floor is converted to USD, the only currency Optima
 // accepts.
 func mapImp(imp openrtb2.Imp, reqInfo *adapters.ExtraRequestInfo) (openrtb2.Imp, error) {
-	if imp.Banner == nil && imp.Video == nil {
-		return openrtb2.Imp{}, &errortypes.BadInput{
-			Message: fmt.Sprintf("optima: imp %s has no banner or video object; only banner, interstitial and video imps are supported", imp.ID),
-		}
-	}
-
 	// imp is a copy of the request's imp, so the floor fields can be set directly.
 	if err := floorToUSD(&imp, reqInfo); err != nil {
 		return openrtb2.Imp{}, &errortypes.BadInput{

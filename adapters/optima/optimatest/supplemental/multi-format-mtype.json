@@ -1,0 +1,81 @@
+{
+  "mockBidRequest": {
+    "id": "test-req-multi-mtype",
+    "at": 1,
+    "app": {
+      "bundle": "com.example.game"
+    },
+    "imp": [
+      {
+        "id": "imp-multi",
+        "banner": { "w": 320, "h": 480 },
+        "video": { "mimes": ["video/mp4"], "w": 640, "h": 360 },
+        "ext": { "bidder": { "supply_id": "testkey" } }
+      }
+    ]
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "http://optima.example.com/ortb/testkey",
+        "body": {
+          "id": "test-req-multi-mtype",
+          "at": 1,
+          "cur": ["USD"],
+          "app": {
+            "bundle": "com.example.game"
+          },
+          "imp": [
+            {
+              "id": "imp-multi",
+              "banner": { "w": 320, "h": 480 },
+              "video": { "mimes": ["video/mp4"], "w": 640, "h": 360 },
+              "ext": { "bidder": { "supply_id": "testkey" } }
+            }
+          ]
+        },
+        "impIDs": ["imp-multi"]
+      },
+      "mockResponse": {
+        "status": 200,
+        "body": {
+          "id": "test-req-multi-mtype",
+          "cur": "USD",
+          "seatbid": [
+            {
+              "seat": "adx-platform",
+              "bid": [
+                {
+                  "id": "bid-banner",
+                  "impid": "imp-multi",
+                  "price": 1.5,
+                  "adm": "<div>banner</div>",
+                  "crid": "cr-banner",
+                  "mtype": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expectedBidResponses": [
+    {
+      "currency": "USD",
+      "bids": [
+        {
+          "bid": {
+            "id": "bid-banner",
+            "impid": "imp-multi",
+            "price": 1.5,
+            "adm": "<div>banner</div>",
+            "crid": "cr-banner",
+            "mtype": 1
+          },
+          "type": "banner"
+        }
+      ]
+    }
+  ]
+}
