@@ -4,6 +4,8 @@ gvlVendorID: 791
 modifyingVastXmlAllowed: true
 maintainer:
   email: "tech@mediasquare.fr"
+openrtb:
+  version: 2.6
 capabilities:
   app:
     mediaTypes:
