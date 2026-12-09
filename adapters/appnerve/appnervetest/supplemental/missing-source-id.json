@@ -23,7 +23,7 @@
   "expectedBidResponses": [],
   "expectedMakeRequestsErrors": [
     {
-      "value": "sourceId (or placementId) and imp.id are required",
+      "value": "sourceId (or placementId) is required",
       "comparison": "literal"
     }
   ]

@@ -1,7 +1,8 @@
 endpoint: "https://exchange.appnerve.net/openrtb2/auction"
 maintainer:
   email: prebid@appnerve.com
-modifyingVastXmlAllowed: false
+openrtb:
+  version: 2.6
 capabilities:
   app:
     mediaTypes: [banner, video, native, audio]

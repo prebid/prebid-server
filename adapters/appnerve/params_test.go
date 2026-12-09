@@ -16,7 +16,7 @@ func TestParameters(t *testing.T) {
 			t.Fatalf("rejected %s: %v", value, err)
 		}
 	}
-	for _, value := range []string{`{}`, `null`, `{"sourceId":42}`, `{"sourceId":""}`, `{"sourceId":"   "}`} {
+	for _, value := range []string{`{}`, `null`, `{"sourceId":42}`, `{"sourceId":""}`, `{"sourceId":"   "}`, `{"placementId":42}`, `{"placementId":""}`, `{"placementId":"   "}`} {
 		if err := validator.Validate(openrtb_ext.BidderAppnerve, json.RawMessage(value)); err == nil {
 			t.Fatalf("accepted %s", value)
 		}

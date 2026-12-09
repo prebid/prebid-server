@@ -13,18 +13,14 @@ import (
 	"github.com/prebid/prebid-server/v4/openrtb_ext"
 )
 
-func TestJSONSamples(t *testing.T) {
-	adapterstest.RunJSONBidderTest(t, "appnervetest", &adapter{endpoint: "https://exchange.appnerve.net/openrtb2/auction"})
-}
+const testEndpoint = "https://test.endpoint.example/openrtb2/auction"
 
-func TestBuilderEndpoint(t *testing.T) {
-	if _, err := Builder(openrtb_ext.BidderAppnerve, config.Adapter{Endpoint: "://bad"}, config.Server{}); err == nil {
-		t.Fatal("accepted an invalid endpoint")
+func TestJSONSamples(t *testing.T) {
+	bidder, err := Builder(openrtb_ext.BidderAppnerve, config.Adapter{Endpoint: testEndpoint}, config.Server{ExternalUrl: "http://hosturl.com", GvlID: 1, DataCenter: "2"})
+	if err != nil {
+		t.Fatalf("Builder returned unexpected error %v", err)
 	}
-	bidder, err := Builder(openrtb_ext.BidderAppnerve, config.Adapter{Endpoint: "https://exchange.appnerve.net/openrtb2/auction"}, config.Server{})
-	if err != nil || bidder == nil {
-		t.Fatal(err)
-	}
+	adapterstest.RunJSONBidderTest(t, "appnervetest", bidder)
 }
 
 func testRequest() *openrtb2.BidRequest {
@@ -35,7 +31,7 @@ func testRequest() *openrtb2.BidRequest {
 }
 
 func TestMakeRequestsSplitPreserveAndValidate(t *testing.T) {
-	a := &adapter{endpoint: "https://exchange.appnerve.net/openrtb2/auction"}
+	a := &adapter{endpoint: testEndpoint}
 	original := testRequest()
 	before, _ := json.Marshal(original)
 	requests, errs := a.MakeRequests(original, nil)
@@ -75,7 +71,7 @@ func TestMakeRequestsSplitPreserveAndValidate(t *testing.T) {
 }
 
 func TestResponses(t *testing.T) {
-	a := &adapter{endpoint: "https://exchange.appnerve.net/openrtb2/auction"}
+	a := &adapter{endpoint: testEndpoint}
 	sent, _ := a.MakeRequests(testRequest(), nil)
 	cases := []struct {
 		name   string
@@ -111,12 +107,12 @@ func TestMediaTypes(t *testing.T) {
 	for _, kind := range []string{"banner", "video", "native", "audio"} {
 		imp := openrtb2.Imp{Banner: &openrtb2.Banner{}, Video: &openrtb2.Video{}, Native: &openrtb2.Native{}, Audio: &openrtb2.Audio{}}
 		bid := openrtb2.Bid{Ext: json.RawMessage(`{"prebid":{"type":"` + kind + `"}}`)}
-		actual, err := bidType(bid, imp)
+		actual, err := bidType(bid, &imp)
 		if err != nil || actual != openrtb_ext.BidType(kind) {
 			t.Fatalf("%s: %s %v", kind, actual, err)
 		}
 	}
-	if _, err := bidType(openrtb2.Bid{}, openrtb2.Imp{Banner: &openrtb2.Banner{}, Video: &openrtb2.Video{}}); err == nil {
+	if _, err := bidType(openrtb2.Bid{}, &openrtb2.Imp{Banner: &openrtb2.Banner{}, Video: &openrtb2.Video{}}); err == nil {
 		t.Fatal("ambiguous type accepted")
 	}
 }

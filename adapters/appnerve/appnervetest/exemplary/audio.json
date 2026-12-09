@@ -25,7 +25,7 @@
   "httpCalls": [
     {
       "expectedRequest": {
-        "uri": "https://exchange.appnerve.net/openrtb2/auction?ssp_id=review-source",
+        "uri": "https://test.endpoint.example/openrtb2/auction?ssp_id=review-source",
         "impIDs": [
           "fixture-imp"
         ],
@@ -67,7 +67,8 @@
                     "prebid": {
                       "type": "audio"
                     }
-                  }
+                  },
+                  "crid": "creative-1"
                 }
               ]
             }
@@ -90,7 +91,8 @@
               "prebid": {
                 "type": "audio"
               }
-            }
+            },
+            "crid": "creative-1"
           },
           "type": "audio"
         }
