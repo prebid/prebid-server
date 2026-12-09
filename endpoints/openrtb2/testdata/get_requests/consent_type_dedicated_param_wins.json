@@ -1,0 +1,36 @@
+{
+  "description": "usp wins over consent_string with consent_type=3; tcfc still goes to user.consent",
+  "query": "srid=s&usp=1YYN&consent_string=1YNN&consent_type=3&tcfc=TCF",
+  "stored_bid_request": {
+    "imp": [
+      {
+        "id": "imp1"
+      }
+    ],
+    "site": {}
+  },
+  "expected_bid_request": {
+    "imp": [
+      {
+        "id": "imp1"
+      }
+    ],
+    "site": {},
+    "regs": {
+      "us_privacy": "1YYN"
+    },
+    "user": {
+      "consent": "TCF"
+    },
+    "ext": {
+      "prebid": {
+        "storedrequest": {
+          "id": "s"
+        },
+        "server": {
+          "http_method": "GET"
+        }
+      }
+    }
+  }
+}

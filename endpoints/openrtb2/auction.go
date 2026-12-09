@@ -300,7 +300,7 @@ func (deps *endpointDeps) Auction(w http.ResponseWriter, r *http.Request, _ http
 	if err != nil {
 		logger.Errorf("Error setting seat non-bid: %v", err)
 	}
-	labels, ao = sendAuctionResponse(w, hookExecutor, response, req, account, labels, ao, false)
+	labels, ao = sendAuctionResponse(w, hookExecutor, response, req, account, labels, ao)
 }
 
 // setSeatNonBidRaw is transitional function for setting SeatNonBid inside bidResponse.Ext
@@ -347,9 +347,7 @@ func rejectAuctionRequest(
 	ao.Response = response
 	ao.Errors = append(ao.Errors, rejectErr)
 
-	// Exit-point stage must NOT be triggered on rejection paths (4xx/5xx errors).
-	// Pass hasErrors=true so sendAuctionResponse skips ExecuteExitpointStage.
-	return sendAuctionResponse(w, hookExecutor, response, &openrtb_ext.RequestWrapper{BidRequest: request}, account, labels, ao, true)
+	return sendAuctionResponse(w, hookExecutor, response, &openrtb_ext.RequestWrapper{BidRequest: request}, account, labels, ao)
 }
 
 func sendAuctionResponse(
@@ -360,7 +358,6 @@ func sendAuctionResponse(
 	account *config.Account,
 	labels metrics.Labels,
 	ao analytics.AuctionObject,
-	hasErrors bool,
 ) (metrics.Labels, analytics.AuctionObject) {
 	hookExecutor.ExecuteAuctionResponseStage(response)
 
@@ -392,13 +389,9 @@ func sendAuctionResponse(
 
 	w.Header().Set("Content-Type", "application/json")
 
-	// Exitpoint modifies the response and sets response headers according to hook implementation.
-	// If the module sets Body, it is written directly; otherwise Response is JSON-encoded.
-	var finalResponse interface{} = response
-	var body []byte
-	if !hasErrors {
-		finalResponse, body = hookExecutor.ExecuteExitpointStage(req, response, w)
-	}
+	// Exitpoint will modify the response and set response headers according to hook implementation.
+	// A module that sets Body has its bytes written as is instead of the JSON-encoded Response.
+	finalResponse, body := hookExecutor.ExecuteExitpointStage(req, response, w)
 
 	// If an error happens when encoding the response, there isn't much we can do.
 	// If we've sent _any_ bytes, then Go would have sent the 200 status code first.
@@ -443,11 +436,6 @@ func (deps *endpointDeps) parseRequest(httpRequest *http.Request, labels *metric
 
 	switch httpRequest.Method {
 	case http.MethodGet:
-		// GET requests carry the bid request in query parameters; the JSON is
-		// constructed in-process, so compression negotiation and body size
-		// limits do not apply. Inventory fields and the imp-level patch are returned
-		// separately and applied after processStoredRequests via gp.applyInventory
-		// and applyGETImpPatch.
 		requestJson, gp, err = parseGETRequest(httpRequest, deps.cfg.MaxInitialLineLength, deps.cfg.MaxRequestSize)
 		if err != nil {
 			errs = []error{err}
@@ -556,18 +544,13 @@ func (deps *endpointDeps) parseRequest(httpRequest *http.Request, labels *metric
 		return
 	}
 
-	// Apply the GET inventory fields and imp patch collected during parseGETRequest.
-	// Both steps run after processStoredRequests so that applyInventory can inspect the
-	// stored request to determine the correct context object (site/app/dooh), and so
-	// applyGETImpPatch preserves stored imp fields (id, ext/bidder params, mimes).
+	// The rest of a GET request needs the stored request merged first.
 	if gp != nil {
 		var getErr error
-		if requestJson, getErr = gp.applyInventory(requestJson, storedRequests[storedBidRequestId]); getErr != nil {
+		if requestJson, getErr = gp.applyInventory(requestJson); getErr != nil {
 			errs = []error{getErr}
 			return
 		}
-		// Apply req.xxx indexed dotted paths (e.g. req.user.data.0.id=x) now that the
-		// stored request's arrays are present in the merged JSON.
 		if len(gp.reqIndexedPatches) > 0 {
 			if requestJson, getErr = applyGETReqIndexedPatches(requestJson, gp.reqIndexedPatches); getErr != nil {
 				errs = []error{getErr}
@@ -2028,9 +2011,7 @@ func getAccountIdFromRawRequest(hasStoredRequest bool, storedRequest json.RawMes
 		}
 	}
 
-	// The GET pubid/account param is written to publisher.id by applyInventory, which runs
-	// after this function. Override whatever publisher.id the stored request declared so that
-	// the account used for access control matches the publisher.id bidders will receive.
+	// A GET pubid replaces the stored publisher.id later, so it also selects the account.
 	if getPubID != "" {
 		accountId = getPubID
 	}

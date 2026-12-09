@@ -25,24 +25,13 @@ func mustParseQuery(raw string) url.Values {
 	return v
 }
 
-// parseGETResult is a helper that simulates the full GET pipeline up to inventory
-// application: parseGETRequest then applyInventory. When the request has no
-// channel-specific params and the parsed data has no channel context, a minimal
-// site{} is injected before applyInventory so that the channel-determination check
-// does not error — the real pipeline provides this context via the stored request.
+// parseGETResult runs parseGETRequest then applyInventory and returns the request as a map.
 func parseGETResult(t *testing.T, rawQuery string) map[string]interface{} {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodGet, "/openrtb2/auction?"+rawQuery, nil)
 	data, gp, err := parseGETRequest(req, 0, 0)
 	require.NoError(t, err)
-	if !gp.hasInventory() && detectContextKey(data) == "" {
-		var base map[string]interface{}
-		require.NoError(t, json.Unmarshal(data, &base))
-		base["site"] = map[string]interface{}{}
-		data, err = json.Marshal(base)
-		require.NoError(t, err)
-	}
-	data, err = gp.applyInventory(data, nil)
+	data, err = gp.applyInventory(data)
 	require.NoError(t, err)
 	var out map[string]interface{}
 	require.NoError(t, json.Unmarshal(data, &out))
@@ -318,39 +307,40 @@ func TestParseGETRequest_BannerDefault(t *testing.T) {
 	})
 }
 
-// --- TestParseGETRequest_DtypeDooh ---
+// --- TestParseGETRequest_NoContext ---
 
-// TestParseGETRequest_DtypeDooh verifies that dtype=8 (DOOH device type) signals
-// a DOOH request even when the stored request has no site/app/dooh object.
-// Without this fix, setSiteImplicitly would turn the request into a site request.
-func TestParseGETRequest_DtypeDooh(t *testing.T) {
-	t.Run("dtype=8 alone creates dooh object, no site", func(t *testing.T) {
+// Without a declared context the GET params are applied as a POST body would carry them,
+// and setSiteImplicitly later completes the site exactly as it does for POST.
+func TestParseGETRequest_NoContext(t *testing.T) {
+	t.Run("dtype=8 alone adds no context object", func(t *testing.T) {
 		m := parseGETResult(t, "srid=x&dtype=8")
-		_, hasDooh := m["dooh"]
-		assert.True(t, hasDooh, "dooh object must be present when dtype=8")
-		_, hasSite := m["site"]
-		assert.False(t, hasSite, "site must not be created when dtype=8")
+		assert.NotContains(t, m, "dooh")
+		assert.NotContains(t, m, "site")
 	})
 
-	t.Run("dtype=8 with pubid routes publisher to dooh", func(t *testing.T) {
-		m := parseGETResult(t, "srid=x&dtype=8&pubid=pub-dooh")
-		dooh, ok := m["dooh"].(map[string]interface{})
-		require.True(t, ok, "dooh object missing")
-		publisher, ok := dooh["publisher"].(map[string]interface{})
-		require.True(t, ok, "dooh.publisher missing")
-		assert.Equal(t, "pub-dooh", publisher["id"])
-		_, hasSite := m["site"]
-		assert.False(t, hasSite, "site must not be created when dtype=8")
+	t.Run("pubid alone goes to site", func(t *testing.T) {
+		m := parseGETResult(t, "srid=x&dtype=8&pubid=pub-1")
+		assert.Equal(t, map[string]interface{}{"publisher": map[string]interface{}{"id": "pub-1"}}, m["site"])
+		assert.NotContains(t, m, "dooh")
 	})
 
-	t.Run("stored site wins over dtype=8 hint", func(t *testing.T) {
-		// Simulate a stored request that already has a site object.
-		// We inject it via req.site.page dotted-path which sets site before applyInventory.
-		m := parseGETResult(t, "srid=x&dtype=8&req.site.page=https://example.com")
-		_, hasSite := m["site"]
-		assert.True(t, hasSite, "stored site context must survive dtype=8")
-		_, hasDooh := m["dooh"]
-		assert.False(t, hasDooh, "dooh must not be created when site is explicitly declared")
+	t.Run("app params select app", func(t *testing.T) {
+		m := parseGETResult(t, "srid=x&bundle=com.example&pubid=pub-1")
+		assert.Equal(t, map[string]interface{}{"bundle": "com.example", "publisher": map[string]interface{}{"id": "pub-1"}}, m["app"])
+		assert.NotContains(t, m, "site")
+	})
+
+	t.Run("declared dooh receives pubid", func(t *testing.T) {
+		m := parseGETResult(t, "srid=x&pubid=pub-dooh&req.dooh.id=screen-1")
+		assert.Equal(t, map[string]interface{}{"id": "screen-1", "publisher": map[string]interface{}{"id": "pub-dooh"}}, m["dooh"])
+	})
+
+	t.Run("page and app params together are rejected", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/openrtb2/auction?srid=x&page=https://a.com&bundle=com.a", nil)
+		data, gp, err := parseGETRequest(req, 0, 0)
+		require.NoError(t, err)
+		_, err = gp.applyInventory(data)
+		assert.Error(t, err)
 	})
 }
 
@@ -573,35 +563,6 @@ func TestParseGETRequest_SaridSetsStoredAuctionResponse(t *testing.T) {
 	assert.Equal(t, "stored-resp-1", sar["id"])
 }
 
-// TestSetGETImpExtField_InvalidExistingExt verifies that malformed imp.ext is
-// reported instead of being silently discarded.
-func TestSetGETImpExtField_InvalidExistingExt(t *testing.T) {
-	_, err := setGETImpExtField(json.RawMessage(`{not json`), "prebid", "storedauctionresponse", map[string]string{"id": "a"})
-	assert.Error(t, err)
-}
-
-// TestSetGETImpExtField_NonObjectOuterKey verifies we do not clobber a conflicting
-// non-object value at imp.ext.prebid.
-func TestSetGETImpExtField_NonObjectOuterKey(t *testing.T) {
-	_, err := setGETImpExtField(json.RawMessage(`{"prebid":"scalar"}`), "prebid", "storedauctionresponse", map[string]string{"id": "a"})
-	assert.Error(t, err)
-}
-
-// TestSetGETImpExtField_PreservesUnrelatedKeys verifies sibling keys survive a merge.
-func TestSetGETImpExtField_PreservesUnrelatedKeys(t *testing.T) {
-	out, err := setGETImpExtField(json.RawMessage(`{"bidder":{"x":1},"prebid":{"keep":"me"}}`), "prebid", "storedauctionresponse", map[string]string{"id": "a"})
-	require.NoError(t, err)
-
-	var m map[string]interface{}
-	require.NoError(t, json.Unmarshal(out, &m))
-	assert.Contains(t, m, "bidder")
-
-	prebid, ok := m["prebid"].(map[string]interface{})
-	require.True(t, ok)
-	assert.Equal(t, "me", prebid["keep"])
-	assert.Equal(t, map[string]interface{}{"id": "a"}, prebid["storedauctionresponse"])
-}
-
 // parseGETResultWithHeaders parses a GET request with both query params and headers.
 func parseGETResultWithHeaders(t *testing.T, rawQuery string, headers map[string]string) map[string]interface{} {
 	t.Helper()
@@ -813,7 +774,7 @@ func TestParseGETRequest_AppliesOverridesToStoredRequest(t *testing.T) {
 	require.NoError(t, err)
 
 	// Simulate auction.go post-merge steps.
-	merged, err = gp.applyInventory(merged, stored)
+	merged, err = gp.applyInventory(merged)
 	require.NoError(t, err)
 	merged, err = applyGETImpPatch(merged, gp.impPatch, gp.impIndexPatches)
 	require.NoError(t, err)
@@ -1019,7 +980,7 @@ func TestGETRequestStoredFixtures(t *testing.T) {
 			merged, err := jsonpatch.MergePatch(tc.StoredBidRequest, getJSON)
 			require.NoError(t, err, "stored+GET merge must not error")
 
-			merged, err = gp.applyInventory(merged, tc.StoredBidRequest)
+			merged, err = gp.applyInventory(merged)
 			require.NoError(t, err, "applyInventory must not error")
 
 			if len(gp.reqIndexedPatches) > 0 {
@@ -1259,6 +1220,62 @@ func TestParseGETRequest_AliasPrecedence(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m, gp := parse(t, tc.query)
 			tc.check(t, m, gp)
+		})
+	}
+}
+
+func TestGETRequestKeepsLargeIntegers(t *testing.T) {
+	const largeInt = "9007199254740993" // 2^53 + 1, not representable as float64
+
+	t.Run("stored value survives an indexed req.xxx path", func(t *testing.T) {
+		stored := []byte(`{"user":{"data":[{"id":"d0"}],"ext":{"big":` + largeInt + `}}}`)
+		patches := []reqIndexedPatch{{segs: []string{"user", "data", "0", "name"}, val: "x"}}
+
+		out, err := applyGETReqIndexedPatches(stored, patches)
+
+		require.NoError(t, err)
+		assert.Contains(t, string(out), `"big":`+largeInt)
+		assert.Contains(t, string(out), `"name":"x"`)
+	})
+
+	t.Run("req= blob value survives parsing", func(t *testing.T) {
+		blob := url.QueryEscape(`{"user":{"ext":{"big":` + largeInt + `}}}`)
+		req := httptest.NewRequest(http.MethodGet, "/openrtb2/auction?srid=s&req="+blob, nil)
+
+		out, _, err := parseGETRequest(req, 0, 0)
+
+		require.NoError(t, err)
+		assert.Contains(t, string(out), `"big":`+largeInt)
+	})
+
+	t.Run("req.xxx value survives parsing", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/openrtb2/auction?srid=s&req.user.ext.big="+largeInt, nil)
+
+		out, _, err := parseGETRequest(req, 0, 0)
+
+		require.NoError(t, err)
+		assert.Contains(t, string(out), `"big":`+largeInt)
+	})
+}
+
+func TestIsStringField(t *testing.T) {
+	tests := []struct {
+		path     string
+		expected bool
+	}{
+		{path: "app.bundle", expected: true},
+		{path: "site.publisher.id", expected: true},
+		{path: "user.data.0.id", expected: true},
+		{path: "bcat.0", expected: true},
+		{path: "tmax", expected: false},
+		{path: "bcat", expected: false},
+		{path: "site.ext.vendor", expected: false},
+		{path: "app.unknown", expected: false},
+		{path: "user.data.x.id", expected: false},
+	}
+	for _, test := range tests {
+		t.Run(test.path, func(t *testing.T) {
+			assert.Equal(t, test.expected, isStringField(getBidRequestType, strings.Split(test.path, ".")))
 		})
 	}
 }

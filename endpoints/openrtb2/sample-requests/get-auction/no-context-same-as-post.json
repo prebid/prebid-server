@@ -1,5 +1,5 @@
 {
-  "description": "GET with no stored context and no directional inventory params produces an explicit channel error instead of falling through to site validation",
+  "description": "GET with no stored context and no inventory params fails site validation like the equivalent POST",
   "httpMethod": "GET",
   "query": "srid=stored-no-context&dtype=4",
   "generatedRequestId": "test-get-uuid-no-ctx",
@@ -15,5 +15,5 @@
     }
   },
   "expectedReturnCode": 400,
-  "expectedErrorMessage": "Invalid request: GET request cannot determine channel: stored request has no site/app/dooh and params contain no directional signal; add page (site) or bundle/name (app)\n"
+  "expectedErrorMessage": "Invalid request: request.site should include at least one of request.site.id or request.site.page.\n"
 }

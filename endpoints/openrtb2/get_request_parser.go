@@ -1,6 +1,7 @@
 package openrtb2
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -8,26 +9,23 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
 
+	"github.com/prebid/openrtb/v20/openrtb2"
 	"github.com/prebid/prebid-server/v4/config/util"
 	"github.com/prebid/prebid-server/v4/logger"
 	"github.com/prebid/prebid-server/v4/util/jsonutil"
 	jsonpatch "gopkg.in/evanphx/json-patch.v5"
 )
 
-// getMultiImpLogSampleRate is the fraction of discarded-impression events written to the
-// application log. The condition is not expected in normal operation, but a misconfigured
-// stored request can trigger it on every request, so the log entry is sampled.
+// getMultiImpLogSampleRate is sampled because a misconfigured stored request would log on every request.
 const getMultiImpLogSampleRate = 0.01
 
-// enforceSingleImp implements the GET interface assumption that a request carries exactly
-// one impression. If merging the stored request yields more than one imp, every
-// imp after the first is discarded and a sampled log entry is emitted with the referrer and
-// account so the misconfiguration can be traced back to its publisher.
-// Called on raw JSON before applyGETImpPatch so the patch is applied only to imp[0].
+// enforceSingleImp keeps only the first imp, as the GET interface carries one impression,
+// and logs a sample of the discards with referrer and account.
 func enforceSingleImp(httpRequest *http.Request, requestJson []byte, accountID string) ([]byte, error) {
 	if len(requestJson) == 0 {
 		return requestJson, nil
@@ -100,10 +98,8 @@ func sanitizeGETQuery(q url.Values) url.Values {
 	return out
 }
 
-// getParams holds the output of parseGETRequest: a bid request JSON skeleton, an
-// imp-level merge patch applied after stored request merge, and inventory fields that
-// are deferred until the stored request is known so they can be routed to the correct
-// context object (site/app/dooh).
+// getParams holds the parts of a GET request that can only be applied once the stored
+// request is merged: the imp patches and the inventory fields.
 type getParams struct {
 	impPatch          json.RawMessage
 	impIndexPatches   map[int]map[string]interface{} // per-imp patches from req.imp.N.xxx paths
@@ -114,9 +110,7 @@ type getParams struct {
 	content           map[string]interface{}
 }
 
-// reqIndexedPatch holds a single req.xxx dotted-path override that contains an array
-// index. These are deferred until after processStoredRequests so that the arrays
-// declared by the stored request are present when setAtPath navigates into them.
+// reqIndexedPatch is a req.xxx path with an array index; it targets an array of the stored request.
 type reqIndexedPatch struct {
 	segs []string
 	val  interface{}
@@ -126,83 +120,44 @@ func (p *getParams) hasInventory() bool {
 	return p.pubid != "" || p.page != "" || len(p.app) > 0 || len(p.content) > 0
 }
 
-// detectContextKey returns the OpenRTB context declared in requestJson ("site", "app",
-// "dooh"), or "" when none is present. It checks the merged request rather than the raw
-// stored request so that req.xxx dotted-path params (e.g. req.dooh.id=…) are respected.
-// device.devicetype=8 (DOOH) is treated as an implied dooh context when no explicit
-// site/app/dooh object is present.
+// detectContextKey returns the context object ("site", "app" or "dooh") declared in the
+// merged request, or "" when there is none.
 func detectContextKey(requestJson []byte) string {
 	var m map[string]json.RawMessage
 	if json.Unmarshal(requestJson, &m) != nil {
 		return ""
 	}
-	if _, ok := m["app"]; ok {
-		return "app"
-	}
-	if _, ok := m["dooh"]; ok {
-		return "dooh"
-	}
-	if _, ok := m["site"]; ok {
-		return "site"
-	}
-	// device.devicetype=8 signals DOOH even without an explicit dooh object.
-	if dev, ok := m["device"]; ok {
-		var devMap map[string]json.RawMessage
-		if json.Unmarshal(dev, &devMap) == nil {
-			if dt, ok := devMap["devicetype"]; ok {
-				var v int
-				if json.Unmarshal(dt, &v) == nil && v == 8 {
-					return "dooh"
-				}
-			}
+	for _, key := range []string{"app", "dooh", "site"} {
+		if _, ok := m[key]; ok {
+			return key
 		}
 	}
 	return ""
 }
 
-// applyInventory writes the deferred inventory fields (pubid, page, app params, content)
-// into requestJson. Context resolution follows three rules:
-//
-//  1. Stored / dotted-path context wins — if the merged request already declares site,
-//     app, or dooh the params land there. Params intended for a different context are
-//     silently discarded with a warning log.
-//
-//  2. When no context is present in the merged request, the params themselves signal
-//     intent: page → site; bundle/name/domain/storeurl → app. Both together is an
-//     explicit error.
-//
-//  3. Shared params only (pubid, content) with no stored context and no directional
-//     params produce an explicit error instead of silently defaulting to site.
-func (p *getParams) applyInventory(requestJson []byte, _ json.RawMessage) ([]byte, error) {
-	ctxKey := detectContextKey(requestJson)
-
-	// When there are no inventory params and the stored context already resolves to a
-	// concrete non-dooh channel (site or app), there is nothing to apply — return early.
-	// Otherwise, fall through:
-	//   ctxKey == "dooh" (or dtype=8 implied): inject an empty dooh object so that
-	//     setSiteImplicitly does not create a site for a DOOH request.
-	//   ctxKey == "": context rules below produce the "cannot determine channel" error
-	//     even when no inventory params are present.
-	if !p.hasInventory() && ctxKey != "" && ctxKey != "dooh" {
+// applyInventory writes the inventory params (pubid, page, app params, content) into the
+// context object of the merged request, so the result matches a POST body carrying the
+// same fields. A declared context always wins; params meant for another context are
+// dropped. Without a declared context, page selects site and app params select app; the
+// remaining params go to site, the object setSiteImplicitly builds for such a POST.
+func (p *getParams) applyInventory(requestJson []byte) ([]byte, error) {
+	if !p.hasInventory() {
 		return requestJson, nil
 	}
 
+	ctxKey := detectContextKey(requestJson)
 	if ctxKey == "" {
-		// No stored / dotted-path context — derive from params.
 		hasSite := p.page != ""
 		hasApp := len(p.app) > 0
 		switch {
 		case hasSite && hasApp:
 			return nil, fmt.Errorf("GET request specifies both site params (page) and app params (bundle/name/domain/storeurl); the stored request must declare the channel")
-		case hasSite:
-			ctxKey = "site"
 		case hasApp:
 			ctxKey = "app"
 		default:
-			return nil, fmt.Errorf("GET request cannot determine channel: stored request has no site/app/dooh and params contain no directional signal; add page (site) or bundle/name (app)")
+			ctxKey = "site"
 		}
 	} else {
-		// Stored / dotted-path context wins — warn about discarded intent.
 		if p.page != "" && ctxKey != "site" {
 			logger.Warnf("GET page param ignored; request context is %s", ctxKey)
 		}
@@ -226,18 +181,8 @@ func (p *getParams) applyInventory(requestJson []byte, _ json.RawMessage) ([]byt
 	if len(p.content) > 0 {
 		ctxPatch["content"] = p.content
 	}
-	// When dtype=8 implied dooh but there is no explicit dooh object yet, we must
-	// merge dooh:{} even if there are no inventory fields to add — this prevents
-	// setSiteImplicitly from creating a site object for a DOOH request.
 	if len(ctxPatch) == 0 {
-		var rawCheck map[string]json.RawMessage
-		if json.Unmarshal(requestJson, &rawCheck) == nil {
-			if _, hasExplicit := rawCheck[ctxKey]; hasExplicit {
-				return requestJson, nil
-			}
-		} else {
-			return requestJson, nil
-		}
+		return requestJson, nil
 	}
 
 	patchJSON, err := json.Marshal(map[string]interface{}{ctxKey: ctxPatch})
@@ -247,26 +192,11 @@ func (p *getParams) applyInventory(requestJson []byte, _ json.RawMessage) ([]byt
 	return jsonpatch.MergePatch(requestJson, patchJSON)
 }
 
-// parseGETRequest builds an OpenRTB BidRequest JSON from HTTP GET query parameters.
-// The stored request ID (srid) is required — without it we cannot know the auction structure.
-// All other parameters are optional and overlay on top of the stored request.
-//
-// Returns (requestJSON, *getParams, error). getParams carries the imp-level merge patch and
-// the inventory fields (pubid, page, content); both must be applied AFTER processStoredRequests
-// via getParams.applyInventory and applyGETImpPatch. Keeping these separate avoids writing
-// inventory fields to the wrong context object when the stored request declares app or dooh.
-//
-// Parameter precedence (lowest → highest):
-//  1. Stored request (loaded later in the normal parseRequest / processStoredRequests flow)
-//  2. Individual GET query params mapped to OpenRTB fields
-//  3. X-Device-* HTTP headers override all conflicting values (Tech Response §3.1 rule 4).
-//
-// Standard transport headers (User-Agent, X-Forwarded-For, …) sit below query
-// params in the precedence order: they are only used when neither an X-Device-*
-// header nor a query param set the field.
-//
-// Request-level params are built as a sparse map so that explicit zero values (e.g.
-// coppa=0) survive JSON marshalling and correctly override stored request values.
+// parseGETRequest builds the request JSON that is merged over the stored request named by
+// srid. Values are written to sparse maps so an explicit zero, such as coppa=0, still
+// overrides the stored value. Precedence, lowest first: stored request, req= blob,
+// standard headers (User-Agent, X-Forwarded-For), named params, X-Device-* headers,
+// req.xxx paths.
 func parseGETRequest(r *http.Request, maxInitialLineLength int, maxObjectBytes int64) ([]byte, *getParams, error) {
 	if maxInitialLineLength > 0 {
 		if lineLength := len(r.Method) + 1 + len(r.URL.RequestURI()) + 1 + len(r.Proto); lineLength > maxInitialLineLength {
@@ -281,10 +211,6 @@ func parseGETRequest(r *http.Request, maxInitialLineLength int, maxObjectBytes i
 		return nil, nil, fmt.Errorf("GET /openrtb2/auction requires 'srid' (stored request ID) query parameter")
 	}
 
-	// Fast path: only srid provided — all auction structure comes from the stored request.
-	// Device headers (X-Device-*, User-Agent, X-Forwarded-For) are still applied so
-	// the request carries accurate device context even when no query params overlay it.
-	// X-Device-Player goes into the imp patch even here.
 	if len(q) == 1 {
 		reqMap := map[string]interface{}{
 			"ext": map[string]interface{}{
@@ -309,8 +235,6 @@ func parseGETRequest(r *http.Request, maxInitialLineLength int, maxObjectBytes i
 
 	reqMap := map[string]interface{}{}
 
-	// req=<json|base64> — an arbitrary object merged as the base before named params.
-	// Named params and req.xxx dotted paths take precedence over this blob.
 	if raw := qFirst(q, "req"); raw != "" {
 		if maxObjectBytes > 0 && int64(len(raw)) > maxObjectBytes {
 			return nil, nil, fmt.Errorf("req param exceeds max size of %d bytes", maxObjectBytes)
@@ -319,7 +243,7 @@ func parseGETRequest(r *http.Request, maxInitialLineLength int, maxObjectBytes i
 		if err != nil {
 			return nil, nil, fmt.Errorf("req: %w", err)
 		}
-		if err := json.Unmarshal(blob, &reqMap); err != nil {
+		if err := unmarshalKeepingNumbers(blob, &reqMap); err != nil {
 			return nil, nil, fmt.Errorf("req: %w", err)
 		}
 		stripDroppedKeys(reqMap)
@@ -327,7 +251,6 @@ func parseGETRequest(r *http.Request, maxInitialLineLength int, maxObjectBytes i
 
 	reqW := newMapWriter(q, reqMap)
 
-	// ext.prebid skeleton
 	prebidMap := map[string]interface{}{
 		"storedrequest": map[string]interface{}{"id": srid},
 		"server":        map[string]interface{}{"http_method": "GET"},
@@ -339,12 +262,8 @@ func parseGETRequest(r *http.Request, maxInitialLineLength int, maxObjectBytes i
 	reqW.flag("test", 1)
 	reqW.intN("tmax", getDomainPositive)
 
-	// Privacy params (sparse — coppa=0 is preserved)
 	applyGETPrivacyParamsToMap(q, reqMap)
 
-	// Inventory params (pubid, page, content) are deferred to applyInventory, called
-	// after processStoredRequests, so we can detect whether the stored request declares
-	// app or dooh and route the fields to the correct context object.
 	appMap := map[string]interface{}{}
 	aw := newMapWriter(q, appMap)
 	aw.text("bundle", "app_bundle")
@@ -359,28 +278,23 @@ func parseGETRequest(r *http.Request, maxInitialLineLength int, maxObjectBytes i
 		content: buildGETContentMap(q),
 	}
 
-	// Blocking
 	reqW.csv("bcat")
 	reqW.csv("badv")
 
-	// Build the imp-level patch; returned separately so ext.prebid stays clean.
-	// Applied by the caller via applyGETImpPatch after processStoredRequests.
 	impPatch, err := buildImpOverrideFromGET(r.Header, q)
 	if err != nil {
 		return nil, nil, err
 	}
 	gp.impPatch = impPatch
 
-	// Header params (device fields; X-Device-Player goes into imp patch above).
 	applyGETHeaderParamsToMap(r.Header, reqMap)
 
-	// Merge prebid into the existing ext map so that vendor ext fields set via req= are preserved.
 	extMap := subMap(reqMap, "ext")
-	extMap["prebid"] = prebidMap
+	extPrebid := subMap(extMap, "prebid")
+	mergeInto(extPrebid, prebidMap)
+	extMap["prebid"] = extPrebid
 	reqMap["ext"] = extMap
 
-	// req.xxx dotted paths — highest precedence, applied after all named params and headers.
-	// Unmarshal impPatch into a map so dotted paths can add/modify every-imp fields.
 	impPatchMap := map[string]interface{}{}
 	if len(gp.impPatch) > 0 {
 		if err := json.Unmarshal(gp.impPatch, &impPatchMap); err != nil {
@@ -400,19 +314,19 @@ func parseGETRequest(r *http.Request, maxInitialLineLength int, maxObjectBytes i
 	return b, gp, err
 }
 
-// applyGETPrivacyParamsToMap writes privacy-related query params into reqMap as a
-// sparse map. Using maps (rather than marshalling structs) ensures that explicit
-// zero values like coppa=0 appear in the JSON output and correctly override stored
-// request values during the MergePatch merge.
+// applyGETPrivacyParamsToMap writes the privacy and device query params into reqMap.
 func applyGETPrivacyParamsToMap(q url.Values, reqMap map[string]interface{}) {
 	regsMap := map[string]interface{}{}
 	rw := newMapWriter(q, regsMap)
-	rw.intN("gdpr", getDomainInt8, "gdpr_applies")
-	rw.text("gpp", "gppc")
-	// gpp_sid: positive-integer CSV — filtered individually, not a simple domain check.
-	if gpps := qCSV(q, "gpps"); len(gpps) > 0 {
+	rw.intN("gdpr", getDomainInt8)
+	if _, hasGDPR := regsMap["gdpr"]; !hasGDPR {
+		if gdpr, ok := parseGDPRApplies(qFirst(q, "gdpr_applies")); ok {
+			regsMap["gdpr"] = gdpr
+		}
+	}
+	if gppSIDs := qCSV(q, "gpps", "gpp_sid"); len(gppSIDs) > 0 {
 		var ids []int
-		for _, s := range gpps {
+		for _, s := range gppSIDs {
 			if i := qParseInt(s); i > 0 {
 				ids = append(ids, i)
 			}
@@ -422,29 +336,46 @@ func applyGETPrivacyParamsToMap(q url.Values, reqMap map[string]interface{}) {
 		}
 	}
 	rw.intN("coppa", getDomainInt8)
-	rw.text("us_privacy", "usp")
-	// gpc lives in regs.ext, not regs directly.
 	if gpc, ok := qIntIn(q, getDomainNonNegative, "gpc"); ok {
 		regsExt := subMap(regsMap, "ext")
-		regsExt["gpc"] = gpc
+		regsExt["gpc"] = strconv.Itoa(gpc)
 		regsMap["ext"] = regsExt
 	}
-	// cst=3 routes cs to regs.us_privacy (CCPA); any other value routes it to user.consent.
-	cst := qParseInt(qFirst(q, "cst"))
-	if cs := qFirst(q, "cs"); cs != "" && cst == 3 {
-		regsMap["us_privacy"] = cs
+
+	tcfConsent := qFirst(q, "tcfc")
+	usPrivacy := qFirst(q, "us_privacy", "usp")
+	gpp := qFirst(q, "gpp", "gppc")
+	// A generic consent string goes where consent_type says, as on the AMP endpoint:
+	// 3 is CCPA, 4 is GPP, anything else is TCF. A dedicated param always wins.
+	if consent := qFirst(q, "gdpr_consent", "consent_string", "cs"); consent != "" {
+		switch qParseInt(qFirst(q, "consent_type", "cst")) {
+		case 3:
+			if usPrivacy == "" {
+				usPrivacy = consent
+			}
+		case 4:
+			if gpp == "" {
+				gpp = consent
+			}
+		default:
+			if tcfConsent == "" {
+				tcfConsent = consent
+			}
+		}
+	}
+	if usPrivacy != "" {
+		regsMap["us_privacy"] = usPrivacy
+	}
+	if gpp != "" {
+		regsMap["gpp"] = gpp
 	}
 	if len(regsMap) > 0 {
 		reqMap["regs"] = regsMap
 	}
 
-	if consent := qFirst(q, "tcfc", "gdpr_consent", "consent_string"); consent != "" {
+	if tcfConsent != "" {
 		userMap := subMap(reqMap, "user")
-		userMap["consent"] = consent
-		reqMap["user"] = userMap
-	} else if cs := qFirst(q, "cs"); cs != "" && cst != 3 {
-		userMap := subMap(reqMap, "user")
-		userMap["consent"] = cs
+		userMap["consent"] = tcfConsent
 		reqMap["user"] = userMap
 	}
 	if addtlConsent := qFirst(q, "addtl_consent"); addtlConsent != "" {
@@ -467,13 +398,11 @@ func applyGETPrivacyParamsToMap(q url.Values, reqMap map[string]interface{}) {
 	}
 	dw.text("ua")
 	dw.intN("devicetype", getDomainInt8, "dtype")
-	// ifa_type lives in device.ext, not device directly.
 	if ifaType := qFirst(q, "ifat"); ifaType != "" {
 		devExt := subMap(deviceMap, "ext")
 		devExt["ifa_type"] = ifaType
 		deviceMap["ext"] = devExt
 	}
-	// ip/ipv6: custom — requires net.ParseIP normalisation and To4 routing.
 	if parsed := net.ParseIP(strings.TrimSpace(qFirst(q, "ip"))); parsed != nil {
 		if parsed.To4() != nil {
 			deviceMap["ip"] = parsed.String()
@@ -527,17 +456,11 @@ func buildGETContentMap(q url.Values) map[string]interface{} {
 	return contentMap
 }
 
-// applyGETHeaderParamsToMap writes X-Device-* header values into the device sub-map
-// of reqMap, applying three-tier precedence for ua and ip:
-//  1. X-Device-User-Agent / X-Device-IP — always override, including query params.
-//  2. Query params (already in deviceMap) — survive when X-Device-* is absent.
-//  3. Standard transport headers (User-Agent, X-Forwarded-For, …) — fallback only.
-//
-// X-Device-Player is handled in buildImpOverrideFromGET (imp-level field).
+// applyGETHeaderParamsToMap writes the device headers into reqMap. X-Device-User-Agent and
+// X-Device-IP override the query params; User-Agent and X-Forwarded-For only fill gaps.
 func applyGETHeaderParamsToMap(h http.Header, reqMap map[string]interface{}) {
 	deviceMap := subMap(reqMap, "device")
 
-	// ua — three-tier
 	if xdua := strings.TrimSpace(h.Get("X-Device-User-Agent")); xdua != "" {
 		deviceMap["ua"] = xdua
 	} else if _, hasUA := deviceMap["ua"]; !hasUA {
@@ -546,7 +469,6 @@ func applyGETHeaderParamsToMap(h http.Header, reqMap map[string]interface{}) {
 		}
 	}
 
-	// ip — three-tier
 	applyGETIPToMap(h, deviceMap)
 
 	if make := firstHeader(h, "X-Device-Make"); make != "" {
@@ -564,7 +486,6 @@ func applyGETHeaderParamsToMap(h http.Header, reqMap map[string]interface{}) {
 	}
 }
 
-// applyGETIPToMap applies the three-tier IP precedence directly to a device map.
 func applyGETIPToMap(h http.Header, deviceMap map[string]interface{}) {
 	if xdip := strings.TrimSpace(h.Get("X-Device-IP")); xdip != "" {
 		if comma := strings.IndexByte(xdip, ','); comma >= 0 {
@@ -603,11 +524,7 @@ func applyGETIPToMap(h http.Header, deviceMap map[string]interface{}) {
 	}
 }
 
-// buildImpOverrideFromGET builds a sparse imp JSON Merge Patch containing only the
-// query params that were explicitly set. The caller (parseGETRequest) returns it as
-// the second value and passes it to applyGETImpPatch after processStoredRequests,
-// so stored imp fields (id, ext with bidder params, mimes) are preserved and only
-// the GET-specific fields (w, h, etc.) are overlaid via RFC 7396 recursive merge.
+// buildImpOverrideFromGET builds the merge patch applied to the stored imp.
 func buildImpOverrideFromGET(h http.Header, q url.Values) (json.RawMessage, error) {
 	impMap := map[string]interface{}{}
 
@@ -634,36 +551,38 @@ func buildImpOverrideFromGET(h http.Header, q url.Values) (json.RawMessage, erro
 		impMap["ext"] = impExtMap
 	}
 
-	mtype := qFirst(q, "mtype")
-	switch mtype {
-	case "2", "vid":
-		// Explicit video: overlay video params, delete all other media from stored request.
+	// An explicit mtype keeps only that media object; the others are set to null so the
+	// merge patch removes them from the stored imp. An unknown mtype is dropped like any
+	// other invalid param.
+	switch getMediaTypes[qFirst(q, "mtype")] {
+	case "video":
 		if vm := buildSparseVideoParams(q); len(vm) > 0 {
 			impMap["video"] = vm
 		}
 		impMap["banner"] = nil
 		impMap["audio"] = nil
 		impMap["native"] = nil
-	case "3", "aud":
-		// Explicit audio: overlay audio params, delete all other media from stored request.
+	case "audio":
 		if am := buildSparseAudioParams(q); len(am) > 0 {
 			impMap["audio"] = am
 		}
 		impMap["banner"] = nil
 		impMap["video"] = nil
 		impMap["native"] = nil
-	case "1", "ban":
-		// Explicit banner: overlay banner params, delete all other media from stored request.
+	case "banner":
 		if bm := buildSparseBannerParams(q); len(bm) > 0 {
 			impMap["banner"] = bm
 		}
 		impMap["video"] = nil
 		impMap["audio"] = nil
 		impMap["native"] = nil
-	case "":
-		// No mtype: build all three media param maps and defer selection until the stored
-		// imp has been resolved. applyGETImpPatch will detect the existing media type and
-		// apply only the matching sub-map via the "_deferred_media" key.
+	case "native":
+		impMap["banner"] = nil
+		impMap["video"] = nil
+		impMap["audio"] = nil
+	default:
+		// Without mtype the media params apply to whichever media object the stored imp
+		// has; applyGETImpPatch picks the matching map from "_deferred_media".
 		deferredMedia := map[string]interface{}{}
 		if bm := buildSparseBannerParams(q); len(bm) > 0 {
 			deferredMedia["banner"] = bm
@@ -677,18 +596,6 @@ func buildImpOverrideFromGET(h http.Header, q url.Values) (json.RawMessage, erro
 		if len(deferredMedia) > 0 {
 			impMap["_deferred_media"] = deferredMedia
 		}
-	case "4", "nat":
-		// Explicit native: no GET media params for native itself, delete all other media.
-		impMap["banner"] = nil
-		impMap["video"] = nil
-		impMap["audio"] = nil
-	default:
-		// Unknown mtype: no GET media params apply.
-		// Null all known media types so stored values are cleared.
-		impMap["banner"] = nil
-		impMap["video"] = nil
-		impMap["audio"] = nil
-		impMap["native"] = nil
 	}
 
 	if player := strings.TrimSpace(h.Get("X-Device-Player")); player != "" {
@@ -699,6 +606,14 @@ func buildImpOverrideFromGET(h http.Header, q url.Values) (json.RawMessage, erro
 		return nil, nil
 	}
 	return json.Marshal(impMap)
+}
+
+// getMediaTypes maps the accepted mtype values to the imp media object they select.
+var getMediaTypes = map[string]string{
+	"1": "banner", "ban": "banner",
+	"2": "video", "vid": "video",
+	"3": "audio", "aud": "audio",
+	"4": "native", "nat": "native",
 }
 
 // applySharedAVParams writes all params shared between video and audio into m,
@@ -793,9 +708,7 @@ func buildSparseAudioParams(q url.Values) map[string]interface{} {
 // Dimensions below this threshold are not usable for ad serving.
 const minAdDim = 10
 
-// isValidAdDim reports whether a WxH pair is usable for ad serving. Square
-// dimensions (w == h) are accepted at any positive size even below minAdDim,
-// matching the PBS param sheet rule for banner w/sizes.
+// isValidAdDim reports whether a WxH pair is usable; square sizes are accepted below minAdDim.
 func isValidAdDim(w, h int) bool {
 	return w > 0 && h > 0 && (w == h || (w >= minAdDim && h >= minAdDim))
 }
@@ -871,16 +784,7 @@ func buildSparseBannerParams(q url.Values) map[string]interface{} {
 	return m
 }
 
-// applyGETImpPatch applies impPatch as a JSON Merge Patch to every imp in requestJSON.
-// Called after processStoredRequests so stored imp fields (id, ext, mimes) are
-// preserved and only the GET-specific fields are overlaid via RFC 7396 rules.
-//
-// When impPatch contains "_deferred_media" (no explicit mtype in the GET request),
-// this function detects which media type each stored imp already has and applies only
-// the matching sub-map from the deferred set, leaving the imp's other media objects
-// untouched.
-//
-// impPatch is the second return value of parseGETRequest; a nil or empty patch is a no-op.
+// applyGETImpPatch merges impPatch into every imp, then the req.imp.N patches into their imp.
 func applyGETImpPatch(requestJSON []byte, impPatch json.RawMessage, indexPatches map[int]map[string]interface{}) ([]byte, error) {
 	if len(impPatch) == 0 && len(indexPatches) == 0 {
 		return requestJSON, nil
@@ -901,7 +805,6 @@ func applyGETImpPatch(requestJSON []byte, impPatch json.RawMessage, indexPatches
 		return nil, err
 	}
 
-	// Apply every-imp patch.
 	if len(impPatch) > 0 {
 		var patchMap map[string]json.RawMessage
 		if err := json.Unmarshal(impPatch, &patchMap); err != nil {
@@ -932,7 +835,6 @@ func applyGETImpPatch(requestJSON []byte, impPatch json.RawMessage, indexPatches
 		}
 	}
 
-	// Apply per-imp index patches (req.imp.N.xxx dotted paths).
 	for idx, patch := range indexPatches {
 		if idx < 0 || idx >= len(imps) {
 			continue
@@ -955,16 +857,13 @@ func applyGETImpPatch(requestJSON []byte, impPatch json.RawMessage, indexPatches
 	return json.Marshal(reqMap)
 }
 
-// resolveGETImpPatch builds an effective patch for one imp when the original patch
-// contains deferred media params (no explicit mtype). It detects the imp's existing
-// media type and injects the matching sub-map from deferredRaw, discarding the rest.
+// resolveGETImpPatch keeps, from the deferred media params, only those for the imp's media type.
 func resolveGETImpPatch(patchMap map[string]json.RawMessage, deferredRaw json.RawMessage, imp json.RawMessage) (json.RawMessage, error) {
 	var deferredMedia map[string]json.RawMessage
 	if err := json.Unmarshal(deferredRaw, &deferredMedia); err != nil {
 		return nil, err
 	}
 
-	// Build effective patch without the internal key.
 	effective := make(map[string]json.RawMessage, len(patchMap))
 	for k, v := range patchMap {
 		if k != "_deferred_media" {
@@ -972,7 +871,6 @@ func resolveGETImpPatch(patchMap map[string]json.RawMessage, deferredRaw json.Ra
 		}
 	}
 
-	// Apply only the media params that match the stored imp's media type.
 	if mediaType := detectStoredImpMediaType(imp); mediaType != "" {
 		if mediaParams, ok := deferredMedia[mediaType]; ok {
 			effective[mediaType] = mediaParams
@@ -982,17 +880,9 @@ func resolveGETImpPatch(patchMap map[string]json.RawMessage, deferredRaw json.Ra
 	return json.Marshal(effective)
 }
 
-// withTransferredMediaExt returns the patch with ext from a displaced media object
-// injected into the newly activated one, or the original patch unchanged when no
-// transfer is needed.
-//
-// When an explicit mtype param switches the active media type (e.g., video → audio),
-// the patch nullifies the old media object via RFC 7396. Any vendor ext carried by
-// that object (e.g., video.ext.vendor) is otherwise silently lost. This function
-// detects that case and injects the ext into the new media object, but only when the
-// new object does not already carry one (explicit GET params take precedence).
+// withTransferredMediaExt moves the ext of the media object an explicit mtype removes onto
+// the media object it selects, unless that one already has an ext.
 func withTransferredMediaExt(imp json.RawMessage, patchMap map[string]json.RawMessage, patch json.RawMessage) (json.RawMessage, error) {
-	// Identify the media type being activated by the patch (present, non-null object).
 	var newMT string
 	for _, mt := range []string{"video", "audio", "banner", "native"} {
 		if v, ok := patchMap[mt]; ok && string(v) != "null" {
@@ -1004,7 +894,6 @@ func withTransferredMediaExt(imp json.RawMessage, patchMap map[string]json.RawMe
 		return patch, nil
 	}
 
-	// No transfer needed if the new media object already carries ext.
 	var newMediaFields map[string]json.RawMessage
 	if err := json.Unmarshal(patchMap[newMT], &newMediaFields); err != nil {
 		return patch, nil
@@ -1013,13 +902,11 @@ func withTransferredMediaExt(imp json.RawMessage, patchMap map[string]json.RawMe
 		return patch, nil
 	}
 
-	// Decode the stored imp fields once.
 	var impFields map[string]json.RawMessage
 	if err := json.Unmarshal(imp, &impFields); err != nil {
 		return patch, nil
 	}
 
-	// Find ext from the highest-priority displaced media object (video > audio > banner > native).
 	var extToTransfer json.RawMessage
 	for _, mt := range []string{"video", "audio", "banner", "native"} {
 		if mt == newMT {
@@ -1048,7 +935,6 @@ func withTransferredMediaExt(imp json.RawMessage, patchMap map[string]json.RawMe
 		return patch, nil
 	}
 
-	// Inject ext into the new media object and rebuild the patch.
 	newMediaFields["ext"] = extToTransfer
 	updatedMedia, err := json.Marshal(newMediaFields)
 	if err != nil {
@@ -1062,9 +948,7 @@ func withTransferredMediaExt(imp json.RawMessage, patchMap map[string]json.RawMe
 	return json.Marshal(updatedPatch)
 }
 
-// detectStoredImpMediaType returns the primary media type present in a stored imp.
-// Priority order: video > audio > banner > native.
-// Returns "" when no recognised media object is found.
+// detectStoredImpMediaType returns the first media type the imp has, in the order video, audio, banner, native.
 func detectStoredImpMediaType(imp json.RawMessage) string {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(imp, &fields); err != nil {
@@ -1078,25 +962,83 @@ func detectStoredImpMediaType(imp json.RawMessage) string {
 	return ""
 }
 
-// droppedPathSegments lists path segments that are dropped when processing req.xxx
-// dotted paths or req= / req.imp= blob overlays. These are internal parser markers
-// that must never be injectable from outside.
+// droppedPathSegments are internal parser keys that req=, req.imp= and req.xxx must not set.
 var droppedPathSegments = map[string]bool{
 	"_deferred_media": true,
 }
 
-// parsePathValue converts a raw query-param string to a typed Go value using JSON
-// semantics: if the string is valid JSON it is parsed (3→float64, true→bool,
-// null→nil, "x"→string, {...}→map, [...]→slice); otherwise the raw string is
-// returned as-is.
-func parsePathValue(raw string) interface{} {
-	b := []byte(raw)
-	if json.Valid(b) {
-		var v interface{}
-		json.Unmarshal(b, &v) //nolint: errcheck — Valid guarantees success
-		return v
+var (
+	getBidRequestType = reflect.TypeOf(openrtb2.BidRequest{})
+	getImpType        = reflect.TypeOf(openrtb2.Imp{})
+)
+
+// pathValue converts the value of a req.xxx param into the JSON value written at segs,
+// where segs is relative to root. A string field of the OpenRTB model keeps the text as
+// is, so req.app.bundle=123 gives "123" as it would in a POST body. Any other field, ext
+// included, takes the value as JSON when it parses (3, true, null, {...}) and as a
+// string otherwise. null removes the field whatever its type.
+func pathValue(root reflect.Type, segs []string, raw string) interface{} {
+	if raw != "null" && isStringField(root, segs) && !strings.HasPrefix(raw, `"`) {
+		return raw
 	}
-	return raw
+	var v interface{}
+	if unmarshalKeepingNumbers([]byte(raw), &v) != nil {
+		return raw
+	}
+	return v
+}
+
+// isStringField reports whether segs names a string field of t, following json tags
+// through structs, pointers and slice indexes.
+func isStringField(t reflect.Type, segs []string) bool {
+	for _, seg := range segs {
+		for t.Kind() == reflect.Pointer {
+			t = t.Elem()
+		}
+		switch t.Kind() {
+		case reflect.Slice, reflect.Array:
+			if _, err := strconv.Atoi(seg); err != nil {
+				return false
+			}
+			t = t.Elem()
+		case reflect.Struct:
+			field, ok := structFieldByJSONName(t, seg)
+			if !ok {
+				return false
+			}
+			t = field.Type
+		default:
+			return false
+		}
+	}
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	return t.Kind() == reflect.String
+}
+
+func structFieldByJSONName(t reflect.Type, name string) (reflect.StructField, bool) {
+	for i := 0; i < t.NumField(); i++ {
+		field := t.Field(i)
+		if tagName, _, _ := strings.Cut(field.Tag.Get("json"), ","); tagName == name {
+			return field, true
+		}
+	}
+	return reflect.StructField{}, false
+}
+
+// unmarshalKeepingNumbers decodes JSON like json.Unmarshal but keeps numbers as
+// json.Number, so integers above 2^53 survive the round trip unchanged.
+func unmarshalKeepingNumbers(data []byte, v interface{}) error {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	if err := decoder.Decode(v); err != nil {
+		return err
+	}
+	if decoder.More() {
+		return fmt.Errorf("unexpected data after JSON value")
+	}
+	return nil
 }
 
 // stripDroppedKeys removes any key listed in droppedPathSegments from m, recursively.
@@ -1144,7 +1086,6 @@ func setAtPath(m map[string]interface{}, segs []string, val interface{}) {
 		m[key] = val
 		return
 	}
-	// If the next segment is a numeric index, navigate into an array element.
 	if idx, err := strconv.Atoi(segs[1]); err == nil {
 		arr, _ := m[key].([]interface{})
 		if idx < 0 || idx >= len(arr) {
@@ -1201,16 +1142,14 @@ func applyGETDottedPaths(q url.Values, reqMap, impPatchMap map[string]interface{
 			return fmt.Errorf("req.%s value exceeds max size of %d bytes", path, maxObjectBytes)
 		}
 
-		// imp-level routing.
 		if segs[0] == "imp" {
 			if len(segs) == 1 {
-				// req.imp=<json|base64> — blob overlay for every imp.
 				blob, err := parseReqParam(raw)
 				if err != nil {
 					return fmt.Errorf("req.imp: %w", err)
 				}
 				var blobMap map[string]interface{}
-				if err := json.Unmarshal(blob, &blobMap); err != nil {
+				if err := unmarshalKeepingNumbers(blob, &blobMap); err != nil {
 					return fmt.Errorf("req.imp: %w", err)
 				}
 				stripDroppedKeys(blobMap)
@@ -1219,7 +1158,6 @@ func applyGETDottedPaths(q url.Values, reqMap, impPatchMap map[string]interface{
 			}
 			rest := segs[1:]
 			if idx, err := strconv.Atoi(rest[0]); err == nil {
-				// req.imp.N.field=val — per-imp patch.
 				if len(rest) < 2 {
 					continue // req.imp.0 with no sub-path — nothing to set
 				}
@@ -1229,23 +1167,19 @@ func applyGETDottedPaths(q url.Values, reqMap, impPatchMap map[string]interface{
 				if gp.impIndexPatches[idx] == nil {
 					gp.impIndexPatches[idx] = map[string]interface{}{}
 				}
-				setAtPath(gp.impIndexPatches[idx], rest[1:], parsePathValue(raw))
+				setAtPath(gp.impIndexPatches[idx], rest[1:], pathValue(getImpType, rest[1:], raw))
 			} else {
-				// req.imp.field=val — every-imp patch.
-				setAtPath(impPatchMap, rest, parsePathValue(raw))
+				setAtPath(impPatchMap, rest, pathValue(getImpType, rest, raw))
 			}
 			continue
 		}
 
-		// Req-level dotted path.
-		// If the path contains a numeric segment the target is an element of an array
-		// declared by the stored request. Defer until after processStoredRequests so
-		// the array is present when setAtPath navigates into it.
+		// An index targets an array of the stored request, so it waits for the merge.
 		if segsContainNumeric(segs[1:]) {
-			gp.reqIndexedPatches = append(gp.reqIndexedPatches, reqIndexedPatch{segs: segs, val: parsePathValue(raw)})
+			gp.reqIndexedPatches = append(gp.reqIndexedPatches, reqIndexedPatch{segs: segs, val: pathValue(getBidRequestType, segs, raw)})
 			continue
 		}
-		setAtPath(reqMap, segs, parsePathValue(raw))
+		setAtPath(reqMap, segs, pathValue(getBidRequestType, segs, raw))
 	}
 	return nil
 }
@@ -1260,13 +1194,10 @@ func segsContainNumeric(segs []string) bool {
 	return false
 }
 
-// applyGETReqIndexedPatches applies req.xxx dotted paths that contain array indices to
-// requestJson. These are deferred until after processStoredRequests so that the arrays
-// from the stored request are present when setAtPath navigates into them.
-// An out-of-bounds index is silently dropped, consistent with req.imp.N out-of-range behaviour.
+// applyGETReqIndexedPatches applies the indexed req.xxx paths; an index out of range is dropped.
 func applyGETReqIndexedPatches(requestJson []byte, patches []reqIndexedPatch) ([]byte, error) {
 	var m map[string]interface{}
-	if err := json.Unmarshal(requestJson, &m); err != nil {
+	if err := unmarshalKeepingNumbers(requestJson, &m); err != nil {
 		return nil, err
 	}
 	for _, p := range patches {
@@ -1289,9 +1220,7 @@ func parseReqParam(raw string) ([]byte, error) {
 	return nil, fmt.Errorf("value is neither valid JSON nor base64-encoded JSON")
 }
 
-// subMap returns the map[string]interface{} stored at key in m, or a new empty
-// map when the key is absent or holds a non-map value. The caller is responsible
-// for writing the returned map back to m[key] when needed.
+// subMap returns the map at m[key], or a new map the caller must store back.
 func subMap(m map[string]interface{}, key string) map[string]interface{} {
 	sub, _ := m[key].(map[string]interface{})
 	if sub == nil {
@@ -1310,36 +1239,6 @@ func firstHeader(h http.Header, names ...string) string {
 	return ""
 }
 
-// setGETImpExtField merges a value into imp.ext at path ext[outerKey][innerKey],
-// preserving any keys that are already present. It returns an error rather than
-// silently discarding malformed JSON, so the caller can reject the request
-// instead of emitting an imp.ext that quietly lost data.
-func setGETImpExtField(ext json.RawMessage, outerKey, innerKey string, value interface{}) (json.RawMessage, error) {
-	m := map[string]interface{}{}
-	if len(ext) > 0 {
-		if err := jsonutil.Unmarshal(ext, &m); err != nil {
-			return nil, fmt.Errorf("failed to unmarshal imp.ext while setting %s.%s: %w", outerKey, innerKey, err)
-		}
-	}
-
-	outer, ok := m[outerKey].(map[string]interface{})
-	if !ok {
-		if existing, present := m[outerKey]; present && existing != nil {
-			return nil, fmt.Errorf("imp.ext.%s must be a JSON object to set %s", outerKey, innerKey)
-		}
-		outer = map[string]interface{}{}
-	}
-
-	outer[innerKey] = value
-	m[outerKey] = outer
-
-	b, err := json.Marshal(m)
-	if err != nil {
-		return nil, fmt.Errorf("failed to marshal imp.ext while setting %s.%s: %w", outerKey, innerKey, err)
-	}
-	return b, nil
-}
-
 // --- query param helpers ---
 
 // getIntDomain defines the inclusive range of acceptable integer values for a GET param.
@@ -1350,7 +1249,6 @@ var (
 	getDomainInt8        = getIntDomain{math.MinInt8, math.MaxInt8}
 	getDomainNonNegative = getIntDomain{0, math.MaxInt}
 	getDomainPositive    = getIntDomain{1, math.MaxInt}
-	getDomainMinDim      = getIntDomain{minAdDim, math.MaxInt}
 )
 
 // qIntIn parses the first matching param as an int and returns (value, true) only
@@ -1449,28 +1347,12 @@ func qCSV(q url.Values, names ...string) []string {
 	return result
 }
 
-// qInt parses the first matching param (alias-aware) as an integer.
-//
-// A malformed value is deliberately treated the same as an absent one: both
-// return -1, which callers interpret as "leave the field unset" so the value
-// falls back to the stored request default.
-//
-// This is intentional and follows the GET interface requirements, which state
-// that invalid parameter values are dropped and unknown parameters are silently
-// ignored, rather than failing the request. GET query strings can be truncated
-// or mangled by intermediate proxies, so a single bad parameter must not reject
-// an otherwise serviceable auction request.
-//
-// Note that -1 is also a legitimate sentinel for several OpenRTB fields (e.g.
-// startdelay, podseq, slotinpod), which is why call sites use field-specific
-// comparisons such as `> 0` or `>= 0` instead of a blanket check.
+// qInt returns the first matching param as an int, or -1 when it is absent or malformed:
+// the GET interface drops invalid values so the stored request value applies.
 func qInt(q url.Values, names ...string) int {
 	return qParseInt(qFirst(q, names...))
 }
 
-// qParseInt parses a string as an int, returning -1 for both an empty string and
-// an unparsable value. See qInt for why invalid input is dropped rather than
-// surfaced as an error.
 func qParseInt(s string) int {
 	if s == "" {
 		return -1
@@ -1482,10 +1364,18 @@ func qParseInt(s string) int {
 	return i
 }
 
-// qFloat parses the first matching param as a float64.
-// Returns (value, true) only when the value is finite and > 0.
-// Inf, NaN, zero, and negative values all return (0, false), as do absent or
-// unparsable params — consistent with the invalid-values-are-dropped rule.
+// parseGDPRApplies reads gdpr_applies, which accepts 1/0 and true/false as on the AMP endpoint.
+func parseGDPRApplies(value string) (int, bool) {
+	switch value {
+	case "1", "true":
+		return 1, true
+	case "0", "false":
+		return 0, true
+	}
+	return 0, false
+}
+
+// qFloat returns the first matching param when it is a finite number above zero.
 func qFloat(q url.Values, names ...string) (float64, bool) {
 	s := qFirst(q, names...)
 	if s == "" {

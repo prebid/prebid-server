@@ -1,0 +1,33 @@
+{
+  "description": "consent_string with consent_type=3 goes to regs.us_privacy, as on the AMP endpoint",
+  "query": "srid=s&consent_string=1YNN&consent_type=3",
+  "stored_bid_request": {
+    "imp": [
+      {
+        "id": "imp1"
+      }
+    ],
+    "site": {}
+  },
+  "expected_bid_request": {
+    "imp": [
+      {
+        "id": "imp1"
+      }
+    ],
+    "site": {},
+    "regs": {
+      "us_privacy": "1YNN"
+    },
+    "ext": {
+      "prebid": {
+        "storedrequest": {
+          "id": "s"
+        },
+        "server": {
+          "http_method": "GET"
+        }
+      }
+    }
+  }
+}
