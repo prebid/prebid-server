@@ -8,6 +8,10 @@
         "id": "app-pub-1"
       }
     },
+    "device": {
+      "ua": "Mozilla/5.0 (Linux; Android 14)",
+      "ip": "123.123.123.123"
+    },
     "imp": [
       {
         "id": "test-imp-id",
@@ -37,6 +41,12 @@
           ],
           "Accept": [
             "application/json"
+          ],
+          "User-Agent": [
+            "Mozilla/5.0 (Linux; Android 14)"
+          ],
+          "X-Forwarded-For": [
+            "123.123.123.123"
           ]
         },
         "body": {
@@ -47,6 +57,10 @@
             "publisher": {
               "id": "app-pub-1"
             }
+          },
+          "device": {
+            "ua": "Mozilla/5.0 (Linux; Android 14)",
+            "ip": "123.123.123.123"
           },
           "imp": [
             {

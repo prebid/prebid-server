@@ -9,7 +9,6 @@ maintainer:
 gvlVendorID: 733
 modifyingVastXmlAllowed: true
 openrtb:
-  version: 2.6
   multiformat-supported: false
 capabilities:
   app:
