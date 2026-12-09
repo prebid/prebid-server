@@ -263,3 +263,103 @@ type hardcodedResponseIPValidator struct {
 func (v hardcodedResponseIPValidator) IsValid(net.IP, iputil.IPVersion) bool {
 	return v.response
 }
+
+func TestFindIPFromHeaders(t *testing.T) {
+	alwaysTrue := hardcodedResponseIPValidator{response: true}
+	cloudFront := []IPHeader{{Name: "CloudFront-Viewer-Address", Format: IPHeaderFormatIPPort}, {Name: "X-Forwarded-For"}}
+
+	testCases := []struct {
+		description string
+		headers     []IPHeader
+		reqHeaders  map[string]string
+		remoteAddr  string
+		expectedIP  net.IP
+		expectedVer iputil.IPVersion
+	}{
+		{
+			description: "No headers configured - defaults read",
+			reqHeaders:  map[string]string{"X-Real-IP": "4.4.4.4"},
+			expectedIP:  net.ParseIP("4.4.4.4"),
+			expectedVer: iputil.IPv4,
+		},
+		{
+			description: "Configured headers replace the defaults",
+			headers:     []IPHeader{{Name: "X-Azure-ClientIP"}},
+			reqHeaders:  map[string]string{"True-Client-IP": "1.1.1.1", "X-Azure-ClientIP": "6.6.6.6"},
+			expectedIP:  net.ParseIP("6.6.6.6"),
+			expectedVer: iputil.IPv4,
+		},
+		{
+			description: "Headers are read in configured order",
+			headers:     []IPHeader{{Name: "X-Azure-ClientIP"}, {Name: "X-Forwarded-For"}},
+			reqHeaders:  map[string]string{"X-Forwarded-For": "2.2.2.2", "X-Azure-ClientIP": "6.6.6.6"},
+			expectedIP:  net.ParseIP("6.6.6.6"),
+			expectedVer: iputil.IPv4,
+		},
+		{
+			description: "ip-port - IPv4 with port",
+			headers:     cloudFront,
+			reqHeaders:  map[string]string{"CloudFront-Viewer-Address": "7.7.7.7:46532"},
+			expectedIP:  net.ParseIP("7.7.7.7"),
+			expectedVer: iputil.IPv4,
+		},
+		{
+			description: "ip-port - IPv6 without brackets, port after last colon",
+			headers:     cloudFront,
+			reqHeaders:  map[string]string{"CloudFront-Viewer-Address": "2600:1f18::7:46532"},
+			expectedIP:  net.ParseIP("2600:1f18::7"),
+			expectedVer: iputil.IPv6,
+		},
+		{
+			description: "ip-port - IPv6 with brackets",
+			headers:     cloudFront,
+			reqHeaders:  map[string]string{"CloudFront-Viewer-Address": "[2600:1f18::7]:46532"},
+			expectedIP:  net.ParseIP("2600:1f18::7"),
+			expectedVer: iputil.IPv6,
+		},
+		{
+			description: "ip-port - comma list with ports",
+			headers:     []IPHeader{{Name: "X-Forwarded-For", Format: IPHeaderFormatIPPort}},
+			reqHeaders:  map[string]string{"X-Forwarded-For": "bad, 8.8.8.8:5000, 9.9.9.9:5001"},
+			expectedIP:  net.ParseIP("8.8.8.8"),
+			expectedVer: iputil.IPv4,
+		},
+		{
+			description: "ip format - value with a port is not read",
+			headers:     []IPHeader{{Name: "X-Forwarded-For"}},
+			reqHeaders:  map[string]string{"X-Forwarded-For": "8.8.8.8:5000"},
+			remoteAddr:  "5.5.5.5:5",
+			expectedIP:  net.ParseIP("5.5.5.5"),
+			expectedVer: iputil.IPv4,
+		},
+		{
+			description: "Falls back to the next header, then the remote address",
+			headers:     cloudFront,
+			reqHeaders:  map[string]string{"CloudFront-Viewer-Address": "garbage"},
+			remoteAddr:  "5.5.5.5:5",
+			expectedIP:  net.ParseIP("5.5.5.5"),
+			expectedVer: iputil.IPv4,
+		},
+	}
+
+	for _, test := range testCases {
+		t.Run(test.description, func(t *testing.T) {
+			request := &http.Request{Header: http.Header{}, RemoteAddr: test.remoteAddr}
+			for k, v := range test.reqHeaders {
+				request.Header.Add(k, v)
+			}
+
+			ip, ver := FindIPFromHeaders(request, alwaysTrue, test.headers)
+
+			assert.Equal(t, test.expectedIP, ip)
+			assert.Equal(t, test.expectedVer, ver)
+		})
+	}
+}
+
+func TestIPHeaderValidate(t *testing.T) {
+	assert.NoError(t, IPHeader{Name: "X-Forwarded-For"}.Validate())
+	assert.NoError(t, IPHeader{Name: "CloudFront-Viewer-Address", Format: IPHeaderFormatIPPort}.Validate())
+	assert.Error(t, IPHeader{Name: " "}.Validate())
+	assert.Error(t, IPHeader{Name: "X-Forwarded-For", Format: "forwarded"}.Validate())
+}

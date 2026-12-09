@@ -1511,7 +1511,7 @@ func sanitizeRequest(r *openrtb_ext.RequestWrapper, ipValidator iputil.IPValidat
 func (deps *endpointDeps) setFieldsImplicitly(httpReq *http.Request, r *openrtb_ext.RequestWrapper, account *config.Account) []error {
 	sanitizeRequest(r, deps.privateNetworkIPValidator)
 
-	setDeviceImplicitly(httpReq, r, deps.privateNetworkIPValidator)
+	setDeviceImplicitly(httpReq, r, deps.privateNetworkIPValidator, deps.cfg.RequestValidation.ClientIPHeaders)
 
 	// Per the OpenRTB spec: A bid request must not contain more than one of Site|App|DOOH
 	// Assume it's a site request if it's not declared as one of the other values
@@ -1531,8 +1531,8 @@ func (deps *endpointDeps) setFieldsImplicitly(httpReq *http.Request, r *openrtb_
 }
 
 // setDeviceImplicitly uses implicit info from httpReq to populate bidReq.Device
-func setDeviceImplicitly(httpReq *http.Request, r *openrtb_ext.RequestWrapper, ipValidtor iputil.IPValidator) {
-	setIPImplicitly(httpReq, r, ipValidtor)
+func setDeviceImplicitly(httpReq *http.Request, r *openrtb_ext.RequestWrapper, ipValidtor iputil.IPValidator, ipHeaders []httputil.IPHeader) {
+	setIPImplicitly(httpReq, r, ipValidtor, ipHeaders)
 	setUAImplicitly(httpReq, r)
 	setDoNotTrackImplicitly(httpReq, r)
 }
@@ -1864,9 +1864,9 @@ func getBidRequestID(data json.RawMessage) (string, error) {
 }
 
 // setIPImplicitly sets the IP address on bidReq, if it's not explicitly defined and we can figure it out.
-func setIPImplicitly(httpReq *http.Request, r *openrtb_ext.RequestWrapper, ipValidator iputil.IPValidator) {
+func setIPImplicitly(httpReq *http.Request, r *openrtb_ext.RequestWrapper, ipValidator iputil.IPValidator, ipHeaders []httputil.IPHeader) {
 	if r.Device == nil || (r.Device.IP == "" && r.Device.IPv6 == "") {
-		if ip, ver := httputil.FindIP(httpReq, ipValidator); ip != nil {
+		if ip, ver := httputil.FindIPFromHeaders(httpReq, ipValidator, ipHeaders); ip != nil {
 			switch ver {
 			case iputil.IPv4:
 				if r.Device == nil {
