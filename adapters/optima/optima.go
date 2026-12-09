@@ -31,29 +31,13 @@ func Builder(bidderName openrtb_ext.BidderName, cfg config.Adapter, server confi
 }
 
 func (a *adapter) MakeRequests(request *openrtb2.BidRequest, reqInfo *adapters.ExtraRequestInfo) ([]*adapters.RequestData, []error) {
-	// Optima only serves in-app traffic. Any request carrying a site object is
-	// rejected by the exchange with a 400, so drop it here as bad input
-	// rather than sending it and burning a round trip.
-	if request.Site != nil {
-		return nil, []error{&errortypes.BadInput{
-			Message: "optima: site traffic is not supported, request dropped",
-		}}
-	}
-	if request.App == nil {
-		return nil, []error{&errortypes.BadInput{
-			Message: "optima: request.app is required",
-		}}
-	}
-	// The exchange identifies in-app inventory by bundle and answers 400
-	// missing_app_bundle without it, so fail here instead of burning a round trip.
+	// Prebid Server calls this adapter only for app requests (bidder-info declares app
+	// only), so request.App is set. The exchange identifies in-app inventory by bundle
+	// and answers 400 missing_app_bundle without it, so fail here instead of burning a
+	// round trip.
 	if request.App.Bundle == "" {
 		return nil, []error{&errortypes.BadInput{
 			Message: "optima: request.app.bundle is required",
-		}}
-	}
-	if len(request.Imp) == 0 {
-		return nil, []error{&errortypes.BadInput{
-			Message: "optima: request has no impressions",
 		}}
 	}
 	// Optima clears first price (at 0/1) or second price (at 2) and answers 400
@@ -186,11 +170,6 @@ func supplyID(imp openrtb2.Imp) (string, error) {
 			Message: fmt.Sprintf("optima: imp %s has invalid ext.bidder: %v", imp.ID, err),
 		}
 	}
-	if optimaExt.SupplyId == "" {
-		return "", &errortypes.BadInput{
-			Message: fmt.Sprintf("optima: imp %s is missing required param supply_id", imp.ID),
-		}
-	}
 	return optimaExt.SupplyId, nil
 }
 
@@ -242,15 +221,6 @@ func mapImp(imp openrtb2.Imp, reqInfo *adapters.ExtraRequestInfo) (openrtb2.Imp,
 	if imp.Banner == nil && imp.Video == nil {
 		return openrtb2.Imp{}, &errortypes.BadInput{
 			Message: fmt.Sprintf("optima: imp %s has no banner or video object; only banner, interstitial and video imps are supported", imp.ID),
-		}
-	}
-	// Optima requires video.mimes and fails the whole request with 400
-	// missing_video_mimes without it. Prebid Server rejects such an imp before the
-	// adapter runs, so this only guards paths that bypass that validation; dropping
-	// the one imp keeps the rest of the request sellable.
-	if imp.Video != nil && len(imp.Video.MIMEs) == 0 {
-		return openrtb2.Imp{}, &errortypes.BadInput{
-			Message: fmt.Sprintf("optima: imp %s has a video object without mimes", imp.ID),
 		}
 	}
 
