@@ -404,7 +404,6 @@ func (e *exchange) HoldAuction(ctx context.Context, r *AuctionRequest, debugLog 
 			conversions:     conversions,
 			tmaxAdjustments: r.TmaxAdjustments,
 			rejects:         func(bid *entities.PbsOrtbBid) bool { return e.rejectsBid(bid, r) },
-			categoryMapping: requestExtPrebid.Targeting != nil && requestExtPrebid.Targeting.IncludeBrandCategory != nil,
 			call: func(ctx context.Context, requests []BidderRequest, tmaxAdjustments *TmaxAdjustmentsPreprocessed) (map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, map[openrtb_ext.BidderName]*seatResponseExtra, extraAuctionResponseInfo) {
 				return e.getAllBids(ctx, requests, bidAdjustmentFactors, requestExtPrebid.AdServer, conversions, accountDebugAllow, r.GlobalPrivacyControlHeader, debugLog.DebugOverride, alternateBidderCodes, requestExtLegacy.Prebid.Experiment, r.HookExecutor, bidAdjustmentRules, tmaxAdjustments, responseDebugAllow, liveAdaptersPreferredMediaType)
 			},
@@ -461,7 +460,7 @@ func (e *exchange) HoldAuction(ctx context.Context, r *AuctionRequest, debugLog 
 		//If includebrandcategory is present in ext then CE feature is on.
 		if requestExtPrebid.Targeting != nil && requestExtPrebid.Targeting.IncludeBrandCategory != nil {
 			var rejections []string
-			bidCategory, adapterBids, rejections, err = applyCategoryMapping(ctx, *requestExtPrebid.Targeting, adapterBids, e.categoriesFetcher, targData, &randomDeduplicateBidBooleanGenerator{}, &seatNonBidBuilder, r.Account)
+			bidCategory, adapterBids, rejections, err = applyCategoryMapping(ctx, *requestExtPrebid.Targeting, adapterBids, e.categoriesFetcher, targData, &randomDeduplicateBidBooleanGenerator{}, &seatNonBidBuilder, r.Account, requestExtPrebid.AdServer)
 			if err != nil {
 				return nil, fmt.Errorf("Error in category mapping : %s", err.Error())
 			}
@@ -1028,7 +1027,7 @@ func encodeBidResponseExt(bidResponseExt *openrtb_ext.ExtBidResponse) ([]byte, e
 	return buffer.Bytes(), err
 }
 
-func applyCategoryMapping(ctx context.Context, targeting openrtb_ext.ExtRequestTargeting, seatBids map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, categoriesFetcher stored_requests.CategoryFetcher, targData *targetData, booleanGenerator deduplicateChanceGenerator, seatNonBidBuilder *SeatNonBidBuilder, account config.Account) (map[string]string, map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, []string, error) {
+func applyCategoryMapping(ctx context.Context, targeting openrtb_ext.ExtRequestTargeting, seatBids map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, categoriesFetcher stored_requests.CategoryFetcher, targData *targetData, booleanGenerator deduplicateChanceGenerator, seatNonBidBuilder *SeatNonBidBuilder, account config.Account, adServer *openrtb_ext.ExtRequestPrebidAdServer) (map[string]string, map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, []string, error) {
 	res := make(map[string]string)
 
 	type bidDedupe struct {
@@ -1036,9 +1035,11 @@ func applyCategoryMapping(ctx context.Context, targeting openrtb_ext.ExtRequestT
 		bidIndex   int
 		bidID      string
 		bidPrice   string
+		bid        *entities.PbsOrtbBid
 	}
 
 	dedupe := make(map[string]bidDedupe)
+	ranker := newBidRanker(adServer, targData.preferDeals)
 
 	// applyCategoryMapping doesn't get called unless
 	brandCatExt := targeting.IncludeBrandCategory
@@ -1145,7 +1146,14 @@ func applyCategoryMapping(ctx context.Context, targeting openrtb_ext.ExtRequestT
 				if err != nil {
 					currBidPrice = 0
 				}
-				if dupeBidPrice == currBidPrice {
+				if ranker.adServer != nil && (bid.Deal != nil || dupe.bid.Deal != nil) {
+					// a bid with deal metadata is ranked as in the auction, not by the price bucket
+					if ranker.better(bid, bidderName, dupe.bid, dupe.bidderName) {
+						dupeBidPrice, currBidPrice = -1, 0
+					} else {
+						dupeBidPrice, currBidPrice = 0, -1
+					}
+				} else if dupeBidPrice == currBidPrice {
 					if booleanGenerator.Generate() {
 						dupeBidPrice = -1
 					} else {
@@ -1182,7 +1190,7 @@ func applyCategoryMapping(ctx context.Context, targeting openrtb_ext.ExtRequestT
 				}
 			}
 			res[bidID] = categoryDuration
-			dedupe[dupeKey] = bidDedupe{bidderName: bidderName, bidIndex: bidInd, bidID: bidID, bidPrice: priceBucket}
+			dedupe[dupeKey] = bidDedupe{bidderName: bidderName, bidIndex: bidInd, bidID: bidID, bidPrice: priceBucket, bid: bid}
 		}
 
 		if len(bidsToRemove) > 0 {

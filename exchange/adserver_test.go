@@ -1557,46 +1557,6 @@ func TestGetBidsPreAuctionNoTimeLeftStoredResponses(t *testing.T) {
 	assert.Equal(t, timeout, extra["ssp"].Errors)
 }
 
-func TestGetBidsCategoryMapping(t *testing.T) {
-	sponsorshipBid := dealBid("imp", 4, testDeal{dealType: sponsorship, priority: 4, cpm: 20})
-	tests := []struct {
-		description string
-		givenMode   string
-	}{
-		{
-			description: "pre-auction",
-			givenMode:   openrtb_ext.AdServerModePreAuction,
-		},
-		{
-			description: "parallel",
-			givenMode:   openrtb_ext.AdServerModeParallel,
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.description, func(t *testing.T) {
-			imp := openrtb2.Imp{ID: "imp"}
-			bidders := &fakeBidders{bids: map[string][]*entities.PbsOrtbBid{"as": {sponsorshipBid}, "ssp": {openBid("imp", 6)}}}
-			bidding := adServerAuction{
-				adServer: &openrtb_ext.ExtRequestPrebidAdServer{
-					AllowPriority: true, AllowPriorityBidders: []string{"as"}, Mode: test.givenMode,
-					ShortCircuit: &openrtb_ext.ExtRequestPrebidAdServerShortCircuit{Enabled: true},
-					Floor:        &openrtb_ext.ExtRequestPrebidAdServerFloor{Enabled: true},
-				},
-				request:         requestWithImps(imp),
-				conversions:     currency.NewConstantRates(),
-				categoryMapping: true,
-				call:            bidders.call,
-			}
-
-			bids, _, _, outcome := bidding.getBids(context.Background(), bidderRequestsFor(imp, "as", "ssp"))
-
-			assert.Len(t, bids["ssp"].Bids, 1)
-			assert.False(t, outcome.summary.ShortCircuited)
-			assert.Nil(t, outcome.summary.DerivedFloors)
-		})
-	}
-}
-
 func TestGetBidsPreAuctionTMaxOverflow(t *testing.T) {
 	imp := openrtb2.Imp{ID: "imp"}
 	bidders := &fakeBidders{slow: map[string]bool{"as": true}}

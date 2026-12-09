@@ -138,8 +138,6 @@ type adServerAuction struct {
 	tmaxAdjustments  *TmaxAdjustmentsPreprocessed
 	// nil when no bid is rejected by bid validation
 	rejects func(bid *entities.PbsOrtbBid) bool
-	// category mapping removes bids later, so there is no short-circuit and no floor from deals
-	categoryMapping bool
 	// nil when price floors are disabled
 	enforce floorEnforcer
 	call    bidderCaller
@@ -193,7 +191,7 @@ func (a adServerAuction) getBids(ctx context.Context, requests []BidderRequest) 
 		}
 	}
 	preAuction := a.adServer.Mode == openrtb_ext.AdServerModePreAuction
-	shortCircuit := a.adServer.ShortCircuit != nil && a.adServer.ShortCircuit.Enabled && !a.categoryMapping
+	shortCircuit := a.adServer.ShortCircuit != nil && a.adServer.ShortCircuit.Enabled
 	if len(adServers) == 0 || (!preAuction && !shortCircuit) {
 		bids, extra, info := a.call(ctx, requests, a.tmaxAdjustments)
 		return bids, extra, info, outcome
@@ -259,7 +257,7 @@ func (a adServerAuction) getBidsPreAuction(ctx context.Context, adServers, other
 	bids, extra, info := a.call(adServerCtx, adServers, tmaxAdjustments)
 	cancel()
 	outcome.phases = &openrtb_ext.ExtResponseDebugAdServerPhases{AdServerMS: time.Since(start).Milliseconds()}
-	deriveFloor := a.adServer.Floor != nil && a.adServer.Floor.Enabled && !a.categoryMapping
+	deriveFloor := a.adServer.Floor != nil && a.adServer.Floor.Enabled
 	if shortCircuit || deriveFloor {
 		bids, outcome.floorPass = a.enforceAdServerFloors(bids)
 	}
