@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net"
 	"strings"
+
+	"github.com/prebid/prebid-server/v4/util/httputil"
 )
 
 // RequestValidation specifies the request validation options.
@@ -14,6 +16,10 @@ type RequestValidation struct {
 
 	IPv6PrivateNetworks       []string `mapstructure:"ipv6_private_networks,flow"`
 	IPv6PrivateNetworksParsed []net.IPNet
+
+	// ClientIPHeaders are the request headers read, in order, for the client's IP address when the request body has
+	// none. Empty means httputil.DefaultIPHeaders.
+	ClientIPHeaders []httputil.IPHeader `mapstructure:"client_ip_headers"`
 }
 
 // Parse converts the CIDR representation of the IPv4 and IPv6 private networks as net.IPNet structs, or returns an error if at least one is invalid.
@@ -26,6 +32,12 @@ func (r *RequestValidation) Parse() error {
 	ipv6Nets, err := parseNetworks(r.IPv6PrivateNetworks, net.IPv6len)
 	if err != nil {
 		return errors.New("Invalid private IPv6 network: " + err.Error())
+	}
+
+	for _, h := range r.ClientIPHeaders {
+		if err := h.Validate(); err != nil {
+			return errors.New("Invalid request_validation.client_ip_headers: " + err.Error())
+		}
 	}
 
 	r.IPv4PrivateNetworksParsed = ipv4Nets
