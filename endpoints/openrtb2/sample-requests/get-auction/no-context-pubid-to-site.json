@@ -1,5 +1,5 @@
 {
-  "description": "GET shared params (pubid) without a stored context and without directional params (page or bundle) produce the channel-determination error",
+  "description": "GET pubid without a stored context goes to site.publisher and fails site validation like the equivalent POST without a Referer",
   "httpMethod": "GET",
   "query": "srid=stored-no-context&dtype=4&pubid=pub-1",
   "generatedRequestId": "test-get-uuid-no-ctx-pubid",
@@ -15,5 +15,5 @@
     }
   },
   "expectedReturnCode": 400,
-  "expectedErrorMessage": "Invalid request: GET request cannot determine channel: stored request has no site/app/dooh and params contain no directional signal; add page (site) or bundle/name (app)\n"
+  "expectedErrorMessage": "Invalid request: request.site should include at least one of request.site.id or request.site.page.\n"
 }

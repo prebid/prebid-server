@@ -1,0 +1,18 @@
+{
+  "description": "req.xxx=null removes the stored field, string fields included, as null does in a POST body",
+  "query": "srid=s&req.site.keywords=null",
+  "stored_bid_request": {
+    "imp": [{"id": "imp1"}],
+    "site": {"page": "https://example.com", "keywords": "stored"}
+  },
+  "expected_bid_request": {
+    "imp": [{"id": "imp1"}],
+    "site": {"page": "https://example.com"},
+    "ext": {
+      "prebid": {
+        "storedrequest": {"id": "s"},
+        "server": {"http_method": "GET"}
+      }
+    }
+  }
+}

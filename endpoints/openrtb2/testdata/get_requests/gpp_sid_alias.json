@@ -1,0 +1,36 @@
+{
+  "description": "gpp_sid is an alias of gpps",
+  "query": "srid=s&gpp_sid=2,7",
+  "stored_bid_request": {
+    "imp": [
+      {
+        "id": "imp1"
+      }
+    ],
+    "site": {}
+  },
+  "expected_bid_request": {
+    "imp": [
+      {
+        "id": "imp1"
+      }
+    ],
+    "site": {},
+    "regs": {
+      "gpp_sid": [
+        2,
+        7
+      ]
+    },
+    "ext": {
+      "prebid": {
+        "storedrequest": {
+          "id": "s"
+        },
+        "server": {
+          "http_method": "GET"
+        }
+      }
+    }
+  }
+}

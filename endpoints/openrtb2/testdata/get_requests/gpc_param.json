@@ -1,5 +1,5 @@
 {
-  "description": "gpc goes into regs.ext.gpc",
+  "description": "gpc goes into regs.ext.gpc as a string, like the Sec-GPC header",
   "expected_bid_request": {
     "ext": {
       "prebid": {
@@ -18,7 +18,7 @@
     ],
     "regs": {
       "ext": {
-        "gpc": 1
+        "gpc": "1"
       }
     },
     "site": {}

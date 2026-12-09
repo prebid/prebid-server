@@ -1,5 +1,5 @@
 {
-  "description": "GET dtype=8 against a stored request with no site/app/dooh injects dooh:{} and fails dooh validation, not the channel-determination error and not site validation",
+  "description": "GET dtype=8 against a stored request without site/app/dooh fails site validation like the equivalent POST",
   "httpMethod": "GET",
   "query": "srid=stored-no-context&dtype=8",
   "generatedRequestId": "test-get-uuid-no-ctx-dooh",
@@ -15,5 +15,5 @@
     }
   },
   "expectedReturnCode": 400,
-  "expectedErrorMessage": "Invalid request: request.dooh should include at least one of request.dooh.id or request.dooh.venuetype.\n"
+  "expectedErrorMessage": "Invalid request: request.site should include at least one of request.site.id or request.site.page.\n"
 }

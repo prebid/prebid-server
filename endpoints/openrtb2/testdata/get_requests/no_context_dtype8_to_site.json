@@ -1,5 +1,5 @@
 {
-  "description": "dtype=8 (DOOH device type) implies dooh context; pubid and content route to dooh",
+  "description": "dtype=8 without a declared context: pubid and content go to site, as setSiteImplicitly does for POST",
   "query": "srid=testdooh&dtype=8&pubid=pub-dooh&cgenre=outdoor",
   "stored_bid_request": {
     "imp": [{"id": "imp1"}]
@@ -7,7 +7,7 @@
   "expected_bid_request": {
     "imp": [{"id": "imp1"}],
     "device": {"devicetype": 8},
-    "dooh": {
+    "site": {
       "publisher": {"id": "pub-dooh"},
       "content": {"genre": "outdoor"}
     },

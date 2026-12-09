@@ -1,0 +1,34 @@
+{
+  "description": "ext.prebid from req= is kept; named params still win inside it",
+  "query": "srid=s&debug=1&req=%7B%22ext%22%3A%7B%22prebid%22%3A%7B%22targeting%22%3A%7B%22includeformat%22%3Atrue%7D%2C%22storedrequest%22%3A%7B%22id%22%3A%22other%22%7D%7D%7D%7D",
+  "stored_bid_request": {
+    "imp": [
+      {
+        "id": "imp1"
+      }
+    ],
+    "site": {}
+  },
+  "expected_bid_request": {
+    "imp": [
+      {
+        "id": "imp1"
+      }
+    ],
+    "site": {},
+    "ext": {
+      "prebid": {
+        "targeting": {
+          "includeformat": true
+        },
+        "debug": true,
+        "storedrequest": {
+          "id": "s"
+        },
+        "server": {
+          "http_method": "GET"
+        }
+      }
+    }
+  }
+}
