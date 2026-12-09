@@ -1,0 +1,96 @@
+{
+  "mockBidRequest": {
+    "id": "fixture-request",
+    "imp": [
+      {
+        "id": "fixture-imp",
+        "banner": {
+          "w": 300,
+          "h": 250
+        },
+        "ext": {
+          "bidder": {
+            "sourceId": "review-source"
+          }
+        }
+      }
+    ],
+    "site": {
+      "domain": "publisher.example"
+    }
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://test.endpoint.example/openrtb2/auction?ssp_id=review-source",
+        "impIDs": [
+          "fixture-imp"
+        ],
+        "body": {
+          "id": "fixture-request",
+          "imp": [
+            {
+              "id": "fixture-imp",
+              "banner": {
+                "w": 300,
+                "h": 250
+              },
+              "ext": {},
+              "tagid": "review-source"
+            }
+          ],
+          "site": {
+            "domain": "publisher.example"
+          }
+        }
+      },
+      "mockResponse": {
+        "status": 200,
+        "body": {
+          "seatbid": [
+            {
+              "bid": [
+                {
+                  "id": "b",
+                  "impid": "fixture-imp",
+                  "price": 1,
+                  "adm": "<VAST/>",
+                  "ext": {
+                    "prebid": {
+                      "type": "video"
+                    }
+                  },
+                  "crid": "creative-1"
+                },
+                {
+                  "id": "c",
+                  "impid": "fixture-imp",
+                  "price": 1,
+                  "adm": "<div/>",
+                  "ext": "bad",
+                  "crid": "creative-1"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expectedBidResponses": [
+    {
+      "currency": "USD",
+      "bids": []
+    }
+  ],
+  "expectedMakeBidsErrors": [
+    {
+      "value": "unrequested bid media type",
+      "comparison": "literal"
+    },
+    {
+      "value": "invalid bid extension",
+      "comparison": "literal"
+    }
+  ]
+}

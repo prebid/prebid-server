@@ -1,0 +1,135 @@
+{
+  "mockBidRequest": {
+    "id": "fixture-request",
+    "tmax": 1200,
+    "imp": [
+      {
+        "id": "fixture-imp",
+        "native": {
+          "request": "{\"ver\":\"1.2\",\"assets\":[{\"id\":1,\"title\":{\"len\":90}}]}"
+        },
+        "ext": {
+          "bidder": {
+            "sourceId": "review-source"
+          },
+          "tid": "publisher-tid"
+        }
+      }
+    ],
+    "app": {
+      "bundle": "com.publisher.app",
+      "name": "Publisher App",
+      "publisher": {
+        "id": "publisher-1"
+      }
+    },
+    "device": {
+      "ua": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36",
+      "os": "android",
+      "ifa": "00000000-0000-4000-8000-000000000001",
+      "ipv6": "2001:db8::7"
+    }
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://test.endpoint.example/openrtb2/auction?ssp_id=review-source",
+        "impIDs": [
+          "fixture-imp"
+        ],
+        "body": {
+          "id": "fixture-request",
+          "tmax": 1200,
+          "imp": [
+            {
+              "id": "fixture-imp",
+              "native": {
+                "request": "{\"ver\":\"1.2\",\"assets\":[{\"id\":1,\"title\":{\"len\":90}}]}"
+              },
+              "ext": {
+                "tid": "publisher-tid"
+              },
+              "tagid": "review-source"
+            }
+          ],
+          "app": {
+            "bundle": "com.publisher.app",
+            "name": "Publisher App",
+            "publisher": {
+              "id": "publisher-1"
+            }
+          },
+          "device": {
+            "ua": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36",
+            "os": "android",
+            "ifa": "00000000-0000-4000-8000-000000000001",
+            "ipv6": "2001:db8::7"
+          }
+        },
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "User-Agent": [
+            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36"
+          ],
+          "X-Forwarded-For": [
+            "2001:db8::7"
+          ],
+          "X-Openrtb-Version": [
+            "2.6"
+          ]
+        }
+      },
+      "mockResponse": {
+        "status": 200,
+        "body": {
+          "cur": "USD",
+          "seatbid": [
+            {
+              "bid": [
+                {
+                  "id": "fixture-bid",
+                  "impid": "fixture-imp",
+                  "price": 1,
+                  "adm": "{\"native\":{\"link\":{\"url\":\"https://brand.example\"},\"assets\":[{\"id\":1,\"title\":{\"text\":\"Safe test\"}}]}}",
+                  "ext": {
+                    "prebid": {
+                      "type": "native"
+                    }
+                  },
+                  "crid": "creative-1"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expectedBidResponses": [
+    {
+      "currency": "USD",
+      "bids": [
+        {
+          "bid": {
+            "id": "fixture-bid",
+            "impid": "fixture-imp",
+            "price": 1,
+            "adm": "{\"native\":{\"link\":{\"url\":\"https://brand.example\"},\"assets\":[{\"id\":1,\"title\":{\"text\":\"Safe test\"}}]}}",
+            "ext": {
+              "prebid": {
+                "type": "native"
+              }
+            },
+            "crid": "creative-1"
+          },
+          "type": "native"
+        }
+      ]
+    }
+  ]
+}
