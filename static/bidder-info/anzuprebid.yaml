@@ -1,0 +1,18 @@
+# Anzu's bid endpoint. Each publisher gets an Anzu ID from Anzu, which the adapter sends as the
+# anzu_id query param.
+endpoint: "https://bidder.anzu.io/?anzu_id={{.PlacementID}}"
+endpointCompression: gzip
+geoscope:
+  - global
+maintainer:
+  email: "prebid@anzu.io"
+gvlVendorID: 733
+modifyingVastXmlAllowed: true
+openrtb:
+  multiformat-supported: false
+capabilities:
+  app:
+    mediaTypes:
+      - banner
+      - video
+      - native

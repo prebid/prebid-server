@@ -1,0 +1,16 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "Anzu Prebid Adapter Params",
+  "description": "A schema which validates params accepted by the Anzu Prebid adapter",
+  "type": "object",
+  "properties": {
+    "anzuId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9._~-]+$",
+      "description": "Anzu id provided by Anzu: lowercase letters, digits and . _ ~ -"
+    }
+  },
+  "required": ["anzuId"]
+}
