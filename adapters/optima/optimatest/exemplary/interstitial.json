@@ -63,6 +63,7 @@
                   "price": 3.0,
                   "adm": "<div>fullscreen ad</div>",
                   "crid": "cr-instl-1",
+                  "mtype": 1,
                   "w": 320,
                   "h": 480
                 }
@@ -84,6 +85,7 @@
             "price": 3.0,
             "adm": "<div>fullscreen ad</div>",
             "crid": "cr-instl-1",
+            "mtype": 1,
             "w": 320,
             "h": 480
           },
