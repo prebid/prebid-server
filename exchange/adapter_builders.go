@@ -105,6 +105,7 @@ import (
 	"github.com/prebid/prebid-server/v4/adapters/dmx"
 	"github.com/prebid/prebid-server/v4/adapters/driftpixel"
 	evolution "github.com/prebid/prebid-server/v4/adapters/e_volution"
+	"github.com/prebid/prebid-server/v4/adapters/echo"
 	"github.com/prebid/prebid-server/v4/adapters/edge226"
 	"github.com/prebid/prebid-server/v4/adapters/elementaltv"
 	"github.com/prebid/prebid-server/v4/adapters/emtv"
@@ -397,6 +398,7 @@ func newAdapterBuilders() map[openrtb_ext.BidderName]adapters.Builder {
 		openrtb_ext.BidderDefinemedia:       definemedia.Builder,
 		openrtb_ext.BidderDianomi:           dianomi.Builder,
 		openrtb_ext.BidderDisplayio:         displayio.Builder,
+		openrtb_ext.BidderEcho:              echo.Builder,
 		openrtb_ext.BidderEdge226:           edge226.Builder,
 		openrtb_ext.BidderDmx:               dmx.Builder,
 		openrtb_ext.BidderDriftPixel:        driftpixel.Builder,

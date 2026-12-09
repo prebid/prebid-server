@@ -18,3 +18,37 @@ services:
       - ../sample/001_banner/pbjs.html:/usr/local/bin/static/pbjs.html
       - ../sample/001_banner/stored_request.json:/usr/local/bin/stored_requests/data/by_id/stored_imps/test-imp-id.json
       - ../sample/001_banner/stored_response.json:/usr/local/bin/stored_responses/data/by_id/stored_responses/test-bid-id.json
+
+  002_ad_server_deals:
+    platform: linux/amd64
+    build:
+      context: ../
+      dockerfile: Dockerfile
+      args:
+        - TEST=false
+    image: pbs-sample
+    container_name: 002_ad_server_deals
+    privileged: true
+    depends_on:
+      echoserver:
+        condition: service_healthy
+    # own host ports, so this sample can run next to 001_banner
+    ports:
+      - "8002:8000"
+      - "6062:6060"
+    volumes:
+      - ../sample/002_ad_server_deals/app.yaml:/usr/local/bin/pbs.yaml
+      - ../sample/002_ad_server_deals/pbjs.html:/usr/local/bin/static/pbjs.html
+
+  echoserver:
+    image: golang:1.25
+    container_name: echoserver
+    working_dir: /echoserver
+    command: go run .
+    # go run compiles first; Prebid Server waits until echoserver answers
+    healthcheck:
+      test: ["CMD", "curl", "-s", "-o", "/dev/null", "-X", "POST", "-d", "{}", "localhost:8080/bid"]
+      interval: 2s
+      retries: 60
+    volumes:
+      - ../sample/002_ad_server_deals/echoserver:/echoserver
