@@ -32,26 +32,42 @@
         "panxo": {
           "uid": "coppa-device-uid"
         },
-        "vpw": 1280
+        "vpw": 1280,
+        "ifv": "coppa-vendor-id"
       }
     },
     "user": {
+      "keywords": "games",
+      "kwarray": [
+        "games"
+      ],
+      "customdata": "exchange-cookie-data",
       "geo": {},
+      "data": [
+        {
+          "name": "publisher.example",
+          "segment": [
+            {
+              "id": "games"
+            }
+          ]
+        }
+      ],
       "ext": {
+        "data": {
+          "section": "games"
+        },
         "eids": [
           {
-            "source": "id5-sync.com",
+            "source": "uidapi.com",
             "uids": [
               {
-                "id": "id5-value",
-                "atype": 1
+                "id": "uid2-value",
+                "atype": 3
               }
             ]
           }
-        ],
-        "data": {
-          "section": "games"
-        }
+        ]
       }
     },
     "regs": {
@@ -97,12 +113,7 @@
             }
           },
           "user": {
-            "geo": {},
-            "ext": {
-              "data": {
-                "section": "games"
-              }
-            }
+            "geo": {}
           },
           "regs": {
             "coppa": 1

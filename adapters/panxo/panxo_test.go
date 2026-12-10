@@ -303,7 +303,7 @@ func TestMakeRequestsRejectsMalformedDeviceExt(t *testing.T) {
 	}
 }
 
-func TestMakeRequestsRemovesUserEIDsUnderCOPPA(t *testing.T) {
+func TestMakeRequestsRemovesUserDataUnderCOPPA(t *testing.T) {
 	bidder, err := Builder(
 		openrtb_ext.BidderPanxo,
 		config.Adapter{Endpoint: "https://panxo-sys.com/openrtb/2.6/bid"},
@@ -313,35 +313,64 @@ func TestMakeRequestsRemovesUserEIDsUnderCOPPA(t *testing.T) {
 		t.Fatalf("Builder returned unexpected error: %v", err)
 	}
 
+	// Each user is one that Prebid Server core can hand the adapter after its
+	// COPPA scrub, which removes id, buyeruid, yob and gender and empties the
+	// geo but leaves the fields below. consent, the geo and the other extension
+	// fields are forwarded.
 	tests := []struct {
 		name         string
 		user         string
 		expectedUser string
 	}{
 		{
-			name:         "user.eids is removed",
-			user:         `{"consent":"consent-string","geo":{},"eids":[{"source":"uidapi.com","uids":[{"id":"uid2-value","atype":3}]}],"ext":{"data":{"section":"games"}}}`,
-			expectedUser: `{"consent":"consent-string","geo":{},"ext":{"data":{"section":"games"}}}`,
+			name:         "user.eids",
+			user:         `{"consent":"consent-string","geo":{},"eids":[{"source":"uidapi.com","uids":[{"id":"uid2-value","atype":3}]}]}`,
+			expectedUser: `{"consent":"consent-string","geo":{}}`,
 		},
 		{
-			name:         "user.ext.eids is removed and the other extension fields are kept",
-			user:         `{"geo":{},"ext":{"eids":[{"source":"id5-sync.com","uids":[{"id":"id5-value","atype":1}]}],"data":{"section":"games"},"future":{"nested":[1,"two"]}}}`,
-			expectedUser: `{"geo":{},"ext":{"data":{"section":"games"},"future":{"nested":[1,"two"]}}}`,
+			name:         "user.ext.eids",
+			user:         `{"geo":{},"ext":{"eids":[{"source":"id5-sync.com","uids":[{"id":"id5-value","atype":1}]}],"future":{"nested":[1,"two"]}}}`,
+			expectedUser: `{"geo":{},"ext":{"future":{"nested":[1,"two"]}}}`,
 		},
 		{
-			name:         "both locations are removed and an extension holding only eids is omitted",
-			user:         `{"geo":{},"eids":[{"source":"uidapi.com","uids":[{"id":"uid2-value"}]}],"ext":{"eids":[{"source":"id5-sync.com","uids":[{"id":"id5-value"}]}]}}`,
+			name:         "user.data",
+			user:         `{"geo":{},"data":[{"id":"provider","segment":[{"id":"segment"}]}]}`,
 			expectedUser: `{"geo":{}}`,
 		},
 		{
-			name:         "a null user.ext.eids is removed",
-			user:         `{"ext":{"eids":null,"data":{"section":"games"}}}`,
-			expectedUser: `{"ext":{"data":{"section":"games"}}}`,
+			name:         "user.ext.data",
+			user:         `{"geo":{},"ext":{"data":{"section":"games"},"future":{"nested":[1,"two"]}}}`,
+			expectedUser: `{"geo":{},"ext":{"future":{"nested":[1,"two"]}}}`,
 		},
 		{
-			name:         "a user without EIDs is forwarded unchanged",
-			user:         `{"consent":"consent-string","geo":{},"data":[{"id":"provider","segment":[{"id":"segment"}]}],"ext":{"data":{"section":"games"}}}`,
-			expectedUser: `{"consent":"consent-string","geo":{},"data":[{"id":"provider","segment":[{"id":"segment"}]}],"ext":{"data":{"section":"games"}}}`,
+			name:         "user.keywords",
+			user:         `{"geo":{},"keywords":"games,puzzles"}`,
+			expectedUser: `{"geo":{}}`,
+		},
+		{
+			name:         "user.kwarray",
+			user:         `{"geo":{},"kwarray":["games","puzzles"]}`,
+			expectedUser: `{"geo":{}}`,
+		},
+		{
+			name:         "user.customdata",
+			user:         `{"geo":{},"customdata":"exchange-cookie-data"}`,
+			expectedUser: `{"geo":{}}`,
+		},
+		{
+			name:         "every field, with an extension holding only removed keys omitted",
+			user:         `{"consent":"consent-string","geo":{},"keywords":"games","kwarray":["games"],"customdata":"exchange-cookie-data","data":[{"id":"provider"}],"eids":[{"source":"uidapi.com","uids":[{"id":"uid2-value"}]}],"ext":{"eids":[{"source":"id5-sync.com","uids":[{"id":"id5-value"}]}],"data":{"section":"games"}}}`,
+			expectedUser: `{"consent":"consent-string","geo":{}}`,
+		},
+		{
+			name:         "null extension values",
+			user:         `{"geo":{},"ext":{"eids":null,"data":null,"future":1}}`,
+			expectedUser: `{"geo":{},"ext":{"future":1}}`,
+		},
+		{
+			name:         "a user without these fields is forwarded unchanged",
+			user:         `{"consent":"consent-string","geo":{},"ext":{"future":{"nested":[1,"two"]}}}`,
+			expectedUser: `{"consent":"consent-string","geo":{},"ext":{"future":{"nested":[1,"two"]}}}`,
 		},
 	}
 
@@ -386,7 +415,7 @@ func TestMakeRequestsRemovesUserEIDsUnderCOPPA(t *testing.T) {
 	}
 }
 
-func TestMakeRequestsForwardsUserEIDsOutsideCOPPA(t *testing.T) {
+func TestMakeRequestsRemovesDeviceExtIFVUnderCOPPA(t *testing.T) {
 	bidder, err := Builder(
 		openrtb_ext.BidderPanxo,
 		config.Adapter{Endpoint: "https://panxo-sys.com/openrtb/2.6/bid"},
@@ -396,7 +425,79 @@ func TestMakeRequestsForwardsUserEIDsOutsideCOPPA(t *testing.T) {
 		t.Fatalf("Builder returned unexpected error: %v", err)
 	}
 
-	const user = `{"buyeruid":"panxo-uid","eids":[{"source":"uidapi.com","uids":[{"id":"uid2-value","atype":3}]}],"ext":{"eids":[{"source":"id5-sync.com","uids":[{"id":"id5-value"}]}],"data":{"section":"games"}}}`
+	tests := []struct {
+		name      string
+		coppa     int8
+		deviceExt string
+		// An empty expectedDeviceExt means that no device.ext is sent.
+		expectedDeviceExt string
+	}{
+		{
+			name:              "ifv is removed under COPPA and the other fields are kept",
+			coppa:             1,
+			deviceExt:         `{"ifv":"vendor-id","atts":3,"vpw":1280}`,
+			expectedDeviceExt: `{"atts":3,"vpw":1280}`,
+		},
+		{
+			name:      "ifv and panxo are removed under COPPA and an emptied extension is omitted",
+			coppa:     1,
+			deviceExt: `{"ifv":"vendor-id","panxo":{"uid":"device-uid"}}`,
+		},
+		{
+			name:              "ifv is forwarded outside COPPA",
+			coppa:             0,
+			deviceExt:         `{"ifv":"vendor-id","atts":3}`,
+			expectedDeviceExt: `{"ifv":"vendor-id","atts":3}`,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			request := &openrtb2.BidRequest{
+				ID: "request-1",
+				Imp: []openrtb2.Imp{
+					{ID: "imp-1", Banner: &openrtb2.Banner{}, Ext: json.RawMessage(`{"bidder":{"propertyKey":"one"}}`)},
+					{ID: "imp-2", Banner: &openrtb2.Banner{}, Ext: json.RawMessage(`{"bidder":{"propertyKey":"two"}}`)},
+				},
+				Regs:   &openrtb2.Regs{COPPA: test.coppa},
+				Device: &openrtb2.Device{UA: "Mozilla/5.0", IP: "198.51.100.0", Ext: json.RawMessage(test.deviceExt)},
+			}
+			requests, errs := bidder.MakeRequests(request, nil)
+			if len(errs) != 0 || len(requests) != 2 {
+				t.Fatalf("requests=%d errors=%v", len(requests), errs)
+			}
+			for _, outbound := range requests {
+				var body struct {
+					Device map[string]json.RawMessage `json:"device"`
+				}
+				if err := json.Unmarshal(outbound.Body, &body); err != nil {
+					t.Fatalf("could not decode request: %v", err)
+				}
+				ext, hasExt := body.Device["ext"]
+				if test.expectedDeviceExt == "" {
+					assert.False(t, hasExt, "device.ext sent: %s", ext)
+				} else {
+					assert.JSONEq(t, test.expectedDeviceExt, string(ext))
+				}
+				assert.JSONEq(t, `"198.51.100.0"`, string(body.Device["ip"]))
+			}
+			assert.Equal(t, test.deviceExt, string(request.Device.Ext), "input device changed")
+		})
+	}
+}
+
+func TestMakeRequestsForwardsUserAndDeviceOutsideCOPPA(t *testing.T) {
+	bidder, err := Builder(
+		openrtb_ext.BidderPanxo,
+		config.Adapter{Endpoint: "https://panxo-sys.com/openrtb/2.6/bid"},
+		config.Server{},
+	)
+	if err != nil {
+		t.Fatalf("Builder returned unexpected error: %v", err)
+	}
+
+	const user = `{"buyeruid":"panxo-uid","keywords":"games","kwarray":["games"],"customdata":"exchange-cookie-data","data":[{"id":"provider","segment":[{"id":"segment"}]}],"eids":[{"source":"uidapi.com","uids":[{"id":"uid2-value","atype":3}]}],"ext":{"eids":[{"source":"id5-sync.com","uids":[{"id":"id5-value"}]}],"data":{"section":"games"}}}`
+	const deviceExt = `{"ifv":"vendor-id","atts":3}`
 	gdprApplies := int8(1)
 	for name, regs := range map[string]*openrtb2.Regs{
 		"no regs": nil,
@@ -409,22 +510,27 @@ func TestMakeRequestsForwardsUserEIDsOutsideCOPPA(t *testing.T) {
 				t.Fatal(err)
 			}
 			request := &openrtb2.BidRequest{
-				ID:   "request-1",
-				Imp:  []openrtb2.Imp{{ID: "imp-1", Banner: &openrtb2.Banner{}, Ext: json.RawMessage(`{"bidder":{"propertyKey":"p"}}`)}},
-				Regs: regs,
-				User: &inputUser,
+				ID:     "request-1",
+				Imp:    []openrtb2.Imp{{ID: "imp-1", Banner: &openrtb2.Banner{}, Ext: json.RawMessage(`{"bidder":{"propertyKey":"p"}}`)}},
+				Regs:   regs,
+				User:   &inputUser,
+				Device: &openrtb2.Device{Ext: json.RawMessage(deviceExt)},
 			}
 			requests, errs := bidder.MakeRequests(request, nil)
 			if len(errs) != 0 || len(requests) != 1 {
 				t.Fatalf("requests=%d errors=%v", len(requests), errs)
 			}
 			var body struct {
-				User json.RawMessage `json:"user"`
+				User   json.RawMessage `json:"user"`
+				Device struct {
+					Ext json.RawMessage `json:"ext"`
+				} `json:"device"`
 			}
 			if err := json.Unmarshal(requests[0].Body, &body); err != nil {
 				t.Fatalf("could not decode request: %v", err)
 			}
 			assert.JSONEq(t, user, string(body.User))
+			assert.JSONEq(t, deviceExt, string(body.Device.Ext))
 		})
 	}
 }

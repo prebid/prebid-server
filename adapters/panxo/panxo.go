@@ -45,11 +45,12 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, reqInfo *adapters.E
 	groupOrder := make([]string, 0)
 	var conversionErrors []error
 
-	device, err := deviceWithoutPanxoExt(request.Device)
+	coppa := request.Regs != nil && request.Regs.COPPA == 1
+	device, err := deviceForPanxo(request.Device, coppa)
 	if err != nil {
 		return nil, []error{err}
 	}
-	user, err := userWithoutCOPPAEIDs(request.User, request.Regs)
+	user, err := userForPanxo(request.User, coppa)
 	if err != nil {
 		return nil, []error{err}
 	}
@@ -99,8 +100,9 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, reqInfo *adapters.E
 		// User, Device, site.page and site.ref are forwarded as Prebid Server
 		// core leaves them after its privacy enforcement (TCF, COPPA, US privacy
 		// and GPP activity controls, IP masking). The adapter adds no identity.
-		// It removes device.ext.panxo and, under COPPA, the user EIDs; Site and
-		// App are copied only for their extensions.
+		// It removes device.ext.panxo and, under COPPA, the user data and the
+		// vendor ID that core's COPPA scrub leaves (see userForPanxo and
+		// deviceForPanxo); Site and App are copied only for their extensions.
 		requestCopy.User = user
 		requestCopy.Device = device
 		if request.Site != nil {
@@ -181,71 +183,93 @@ func floorInUSD(amount float64, from string, reqInfo *adapters.ExtraRequestInfo)
 	return converted, nil
 }
 
-// deviceWithoutPanxoExt returns the device sent to Panxo. Prebid Server core
-// does not scrub device.ext, and the Panxo RTD module no longer writes
-// device.ext.panxo, so that key is never forwarded. The rest of the device,
-// including every other device.ext field, is forwarded unchanged. The input
-// device is never modified.
-func deviceWithoutPanxoExt(device *openrtb2.Device) (*openrtb2.Device, error) {
-	if device == nil || len(device.Ext) == 0 {
+// deviceForPanxo returns the device sent to Panxo. Prebid Server core does not
+// scrub device.ext. The Panxo RTD module no longer writes device.ext.panxo, so
+// that key is never forwarded. Under COPPA, device.ext.ifv (the vendor ID) is
+// removed as well. The rest of the device, including every other device.ext
+// field, is forwarded unchanged. The input device is never modified.
+func deviceForPanxo(device *openrtb2.Device, coppa bool) (*openrtb2.Device, error) {
+	if device == nil {
+		return nil, nil
+	}
+	keys := []string{"panxo"}
+	if coppa {
+		keys = append(keys, "ifv")
+	}
+	ext, removed, err := withoutExtKeys(device.Ext, "invalid device.ext", keys...)
+	if err != nil {
+		return nil, err
+	}
+	if !removed {
 		return device, nil
 	}
-	var ext map[string]json.RawMessage
-	if err := jsonutil.Unmarshal(device.Ext, &ext); err != nil {
-		return nil, &errortypes.BadInput{Message: "invalid device.ext"}
-	}
-	if _, exists := ext["panxo"]; !exists {
-		return device, nil
-	}
-	delete(ext, "panxo")
 	deviceCopy := *device
-	deviceCopy.Ext = nil
-	if len(ext) != 0 {
-		outbound, err := jsonutil.Marshal(ext)
-		if err != nil {
-			return nil, err
-		}
-		deviceCopy.Ext = outbound
-	}
+	deviceCopy.Ext = ext
 	return &deviceCopy, nil
 }
 
-// userWithoutCOPPAEIDs returns the user sent to Panxo. When regs.coppa is 1 it
-// removes user.eids and user.ext.eids. Prebid Server core's COPPA scrub removes
-// user.ext.eids only, but the auction endpoint has already moved the EIDs to
-// user.eids when it normalized the request to OpenRTB 2.6, so they survive the
-// scrub (and core moves them back to user.ext.eids for a bidder without the 2.6
-// declaration). Every other user field, including the other user.ext fields, is
-// forwarded as core leaves it. Outside COPPA, or when there are no EIDs, the
-// user is returned unchanged. The input user is never modified.
-func userWithoutCOPPAEIDs(user *openrtb2.User, regs *openrtb2.Regs) (*openrtb2.User, error) {
-	if user == nil || regs == nil || regs.COPPA != 1 {
+// userForPanxo returns the user sent to Panxo. Outside COPPA the user is
+// forwarded as Prebid Server core leaves it. Under COPPA, core removes the user
+// IDs, yob and gender and empties the geo, but leaves the EIDs, the data
+// segments, the keywords and customdata. Its scrub removes user.ext.eids only,
+// and the auction endpoint has already moved the EIDs to user.eids when it
+// normalized the request to OpenRTB 2.6 (core moves them back to user.ext.eids
+// after scrubbing for a bidder without the 2.6 declaration). The adapter
+// therefore removes user.eids, user.ext.eids, user.data, user.ext.data,
+// keywords, kwarray and customdata itself. The other fields, including the
+// other user.ext fields, are forwarded as core leaves them. The input user is
+// never modified.
+func userForPanxo(user *openrtb2.User, coppa bool) (*openrtb2.User, error) {
+	if user == nil || !coppa {
 		return user, nil
 	}
-	var ext map[string]json.RawMessage
-	if len(user.Ext) != 0 {
-		if err := jsonutil.Unmarshal(user.Ext, &ext); err != nil {
-			return nil, &errortypes.BadInput{Message: "invalid user.ext"}
-		}
+	ext, extChanged, err := withoutExtKeys(user.Ext, "invalid user.ext", "eids", "data")
+	if err != nil {
+		return nil, err
 	}
-	_, hasExtEIDs := ext["eids"]
-	if len(user.EIDs) == 0 && !hasExtEIDs {
+	if !extChanged && len(user.EIDs) == 0 && len(user.Data) == 0 && user.Keywords == "" && len(user.KwArray) == 0 && user.CustomData == "" {
 		return user, nil
 	}
 	userCopy := *user
 	userCopy.EIDs = nil
-	if hasExtEIDs {
-		delete(ext, "eids")
-		userCopy.Ext = nil
-		if len(ext) != 0 {
-			outbound, err := jsonutil.Marshal(ext)
-			if err != nil {
-				return nil, err
-			}
-			userCopy.Ext = outbound
+	userCopy.Data = nil
+	userCopy.Keywords = ""
+	userCopy.KwArray = nil
+	userCopy.CustomData = ""
+	userCopy.Ext = ext
+	return &userCopy, nil
+}
+
+// withoutExtKeys returns the extension without the given top-level keys and
+// reports whether any of them was present. An extension left empty is
+// returned as nil. A malformed extension is rejected as bad input with the
+// given message, without echoing its contents.
+func withoutExtKeys(raw json.RawMessage, invalidMessage string, keys ...string) (json.RawMessage, bool, error) {
+	if len(raw) == 0 {
+		return raw, false, nil
+	}
+	var ext map[string]json.RawMessage
+	if err := jsonutil.Unmarshal(raw, &ext); err != nil {
+		return nil, false, &errortypes.BadInput{Message: invalidMessage}
+	}
+	removed := false
+	for _, key := range keys {
+		if _, exists := ext[key]; exists {
+			delete(ext, key)
+			removed = true
 		}
 	}
-	return &userCopy, nil
+	if !removed {
+		return raw, false, nil
+	}
+	if len(ext) == 0 {
+		return nil, true, nil
+	}
+	outbound, err := jsonutil.Marshal(ext)
+	if err != nil {
+		return nil, false, err
+	}
+	return outbound, true, nil
 }
 
 // Copy inventory extensions while limiting the Panxo namespace to the
