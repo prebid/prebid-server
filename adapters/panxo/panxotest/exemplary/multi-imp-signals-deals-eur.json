@@ -293,10 +293,6 @@
               "mobile": 0
             },
             "ext": {
-              "panxo": {
-                "v1": "session-token",
-                "uid": "panxo-psid"
-              },
               "vpw": 1466,
               "vph": 862
             }

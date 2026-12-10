@@ -198,6 +198,111 @@ func TestMakeRequestsRejectsImpressionWithoutPropertyKey(t *testing.T) {
 	}
 }
 
+func TestMakeRequestsRemovesDeviceExtPanxo(t *testing.T) {
+	bidder, err := Builder(
+		openrtb_ext.BidderPanxo,
+		config.Adapter{Endpoint: "https://panxo-sys.com/openrtb/2.6/bid"},
+		config.Server{},
+	)
+	if err != nil {
+		t.Fatalf("Builder returned unexpected error: %v", err)
+	}
+
+	tests := []struct {
+		name      string
+		deviceExt string
+		// An empty expectedDeviceExt means that no device.ext is sent.
+		expectedDeviceExt string
+	}{
+		{
+			name:              "panxo is removed and the other fields are kept",
+			deviceExt:         `{"panxo":{"uid":"device-uid","v1":"session"},"vpw":1920,"vph":1080,"atts":3}`,
+			expectedDeviceExt: `{"vpw":1920,"vph":1080,"atts":3}`,
+		},
+		{
+			name:      "an extension holding only panxo is omitted",
+			deviceExt: `{"panxo":{"uid":"device-uid"}}`,
+		},
+		{
+			name:              "a null panxo value is removed",
+			deviceExt:         `{"panxo":null,"vpw":1920}`,
+			expectedDeviceExt: `{"vpw":1920}`,
+		},
+		{
+			name:              "an extension without panxo is forwarded unchanged",
+			deviceExt:         `{"vpw":1920,"future":{"nested":[1,"two",true]}}`,
+			expectedDeviceExt: `{"vpw":1920,"future":{"nested":[1,"two",true]}}`,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// COPPA is set to show that the key is removed whatever the privacy
+			// signals; core does not scrub device.ext in any case.
+			request := &openrtb2.BidRequest{
+				ID: "request-1",
+				Imp: []openrtb2.Imp{
+					{ID: "imp-1", Banner: &openrtb2.Banner{}, Ext: json.RawMessage(`{"bidder":{"propertyKey":"one"}}`)},
+					{ID: "imp-2", Banner: &openrtb2.Banner{}, Ext: json.RawMessage(`{"bidder":{"propertyKey":"two"}}`)},
+				},
+				Regs:   &openrtb2.Regs{COPPA: 1},
+				Device: &openrtb2.Device{UA: "Mozilla/5.0", IP: "198.51.100.0", IFA: "device-ifa", Ext: json.RawMessage(test.deviceExt)},
+			}
+			requests, errs := bidder.MakeRequests(request, nil)
+			if len(errs) != 0 || len(requests) != 2 {
+				t.Fatalf("requests=%d errors=%v", len(requests), errs)
+			}
+			for _, outbound := range requests {
+				var body struct {
+					Device map[string]json.RawMessage `json:"device"`
+				}
+				if err := json.Unmarshal(outbound.Body, &body); err != nil {
+					t.Fatalf("could not decode request: %v", err)
+				}
+				ext, hasExt := body.Device["ext"]
+				if test.expectedDeviceExt == "" {
+					assert.False(t, hasExt, "device.ext sent: %s", ext)
+				} else {
+					assert.JSONEq(t, test.expectedDeviceExt, string(ext))
+				}
+				assert.JSONEq(t, `"Mozilla/5.0"`, string(body.Device["ua"]))
+				assert.JSONEq(t, `"198.51.100.0"`, string(body.Device["ip"]))
+				assert.JSONEq(t, `"device-ifa"`, string(body.Device["ifa"]))
+			}
+			assert.Equal(t, test.deviceExt, string(request.Device.Ext), "input device changed")
+		})
+	}
+}
+
+func TestMakeRequestsRejectsMalformedDeviceExt(t *testing.T) {
+	bidder, err := Builder(
+		openrtb_ext.BidderPanxo,
+		config.Adapter{Endpoint: "https://panxo-sys.com/openrtb/2.6/bid"},
+		config.Server{},
+	)
+	if err != nil {
+		t.Fatalf("Builder returned unexpected error: %v", err)
+	}
+
+	for _, deviceExt := range []string{`["private-device-value"]`, `"panxo"`, `{"panxo":`} {
+		t.Run(deviceExt, func(t *testing.T) {
+			request := &openrtb2.BidRequest{
+				ID:     "request-1",
+				Imp:    []openrtb2.Imp{{ID: "imp-1", Banner: &openrtb2.Banner{}, Ext: json.RawMessage(`{"bidder":{"propertyKey":"p"}}`)}},
+				Device: &openrtb2.Device{Ext: json.RawMessage(deviceExt)},
+			}
+			requests, errs := bidder.MakeRequests(request, nil)
+			assert.Empty(t, requests)
+			if assert.Len(t, errs, 1) {
+				var badInput *errortypes.BadInput
+				assert.ErrorAs(t, errs[0], &badInput)
+				// The message must not echo the extension's contents.
+				assert.EqualError(t, errs[0], "invalid device.ext")
+			}
+		})
+	}
+}
+
 func TestMakeBidsTypesBannerVideoAndNative(t *testing.T) {
 	bidder, err := Builder(
 		openrtb_ext.BidderPanxo,

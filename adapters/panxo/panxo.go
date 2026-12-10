@@ -45,6 +45,11 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, reqInfo *adapters.E
 	groupOrder := make([]string, 0)
 	var conversionErrors []error
 
+	device, err := deviceWithoutPanxoExt(request.Device)
+	if err != nil {
+		return nil, []error{err}
+	}
+
 	for i := range request.Imp {
 		impPropertyKey, impExt, err := panxoImpExt(request.Imp[i].Ext, i)
 		if err != nil {
@@ -89,9 +94,10 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, reqInfo *adapters.E
 		}
 		// User, Device, site.page and site.ref are forwarded as Prebid Server
 		// core leaves them after its privacy enforcement (TCF, COPPA, US privacy
-		// and GPP activity controls, IP masking). The adapter neither removes
-		// nor adds identity; Site and App are copied only for their extensions.
-		var err error
+		// and GPP activity controls, IP masking). The adapter adds no identity
+		// and removes only device.ext.panxo; Site and App are copied only for
+		// their extensions.
+		requestCopy.Device = device
 		if request.Site != nil {
 			siteCopy := *request.Site
 			siteCopy.Ext, err = inventoryExtWithPanxoSignal(request.Site.Ext)
@@ -168,6 +174,35 @@ func floorInUSD(amount float64, from string, reqInfo *adapters.ExtraRequestInfo)
 		return 0, fmt.Errorf("cannot convert positive bid floor to USD")
 	}
 	return converted, nil
+}
+
+// deviceWithoutPanxoExt returns the device sent to Panxo. Prebid Server core
+// does not scrub device.ext, and the Panxo RTD module no longer writes
+// device.ext.panxo, so that key is never forwarded. The rest of the device,
+// including every other device.ext field, is forwarded unchanged. The input
+// device is never modified.
+func deviceWithoutPanxoExt(device *openrtb2.Device) (*openrtb2.Device, error) {
+	if device == nil || len(device.Ext) == 0 {
+		return device, nil
+	}
+	var ext map[string]json.RawMessage
+	if err := jsonutil.Unmarshal(device.Ext, &ext); err != nil {
+		return nil, &errortypes.BadInput{Message: "invalid device.ext"}
+	}
+	if _, exists := ext["panxo"]; !exists {
+		return device, nil
+	}
+	delete(ext, "panxo")
+	deviceCopy := *device
+	deviceCopy.Ext = nil
+	if len(ext) != 0 {
+		outbound, err := jsonutil.Marshal(ext)
+		if err != nil {
+			return nil, err
+		}
+		deviceCopy.Ext = outbound
+	}
+	return &deviceCopy, nil
 }
 
 // Copy inventory extensions while limiting the Panxo namespace to the

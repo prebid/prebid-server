@@ -29,6 +29,12 @@
       "ipv6": "2001:db8:1234:5600::",
       "geo": {
         "country": "USA"
+      },
+      "ext": {
+        "panxo": {
+          "uid": "coppa-device-uid"
+        },
+        "vpw": 1280
       }
     },
     "user": {},
@@ -71,6 +77,9 @@
             "ipv6": "2001:db8:1234:5600::",
             "geo": {
               "country": "USA"
+            },
+            "ext": {
+              "vpw": 1280
             }
           },
           "user": {},

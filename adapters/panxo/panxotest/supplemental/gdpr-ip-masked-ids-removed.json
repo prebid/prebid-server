@@ -29,6 +29,12 @@
       "ipv6": "2001:db8:85a3::",
       "geo": {
         "country": "FRA"
+      },
+      "ext": {
+        "panxo": {
+          "uid": "gdpr-device-uid"
+        },
+        "vpw": 1280
       }
     },
     "user": {
@@ -73,6 +79,9 @@
             "ipv6": "2001:db8:85a3::",
             "geo": {
               "country": "FRA"
+            },
+            "ext": {
+              "vpw": 1280
             }
           },
           "user": {

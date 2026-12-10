@@ -416,6 +416,9 @@ func TestQAPrivacyEnforcedIdentityForwardedToEveryProperty(t *testing.T) {
 	}
 	// Core may share User and Device pointers with another bidder's request.
 	otherBidderRequest := request
+	// device.ext.panxo is the only field removed from the device.
+	expectedDevice := *request.Device
+	expectedDevice.Ext = json.RawMessage(`{"vpw":1920,"vph":1080}`)
 	expectedPMP := *request.Imp[0].PMP
 	expectedPMP.Deals = append([]openrtb2.Deal(nil), request.Imp[0].PMP.Deals...)
 	expectedPMP.Deals[0].BidFloor = 5
@@ -436,7 +439,7 @@ func TestQAPrivacyEnforcedIdentityForwardedToEveryProperty(t *testing.T) {
 				t.Fatal(err)
 			}
 			assertSameJSON(t, request.User, body.User, "user in property group %d", group)
-			assertSameJSON(t, request.Device, body.Device, "device in property group %d", group)
+			assertSameJSON(t, &expectedDevice, body.Device, "device in property group %d", group)
 			if !reflect.DeepEqual(body.Regs, request.Regs) || !reflect.DeepEqual(body.Source, request.Source) || !reflect.DeepEqual(body.Cur, []string{"USD"}) {
 				t.Errorf("privacy, auction transaction, supply chain or currency changed in group %d", group)
 			}
@@ -471,7 +474,7 @@ func TestQAUserAndDeviceForwardedUnchanged(t *testing.T) {
 		{"empty", &openrtb2.User{}, &openrtb2.Device{}},
 		{"null extensions", &openrtb2.User{Ext: json.RawMessage(`null`)}, &openrtb2.Device{Ext: json.RawMessage(`null`)}},
 		{"empty extensions", &openrtb2.User{Ext: json.RawMessage(`{}`)}, &openrtb2.Device{Ext: json.RawMessage(`{}`)}},
-		{"identity", &openrtb2.User{ID: "user-id", BuyerUID: "panxo-uid", Ext: json.RawMessage(`{"eids":[],"data":{"uid":"user-data-uid"}}`)}, &openrtb2.Device{IFA: "device-ifa", IP: "203.0.113.7", Ext: json.RawMessage(`{"panxo":{"uid":"device-panxo-uid"}}`)}},
+		{"identity", &openrtb2.User{ID: "user-id", BuyerUID: "panxo-uid", Ext: json.RawMessage(`{"eids":[],"data":{"uid":"user-data-uid"}}`)}, &openrtb2.Device{IFA: "device-ifa", IP: "203.0.113.7", Ext: json.RawMessage(`{"atts":3,"ifv":"vendor-id"}`)}},
 		{"masked IP addresses", &openrtb2.User{Consent: "privacy-main"}, &openrtb2.Device{IP: "203.0.113.0", IPv6: "2001:db8:85a3::"}},
 		{"consent of any shape", &openrtb2.User{Consent: "privacy-main", Ext: json.RawMessage(`{"consent":{"id":"object-consent"},"unknown":"value"}`)}, &openrtb2.Device{Ext: json.RawMessage(`{"vpw":1920}`)}},
 	} {
