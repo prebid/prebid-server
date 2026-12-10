@@ -39,6 +39,7 @@ services:
     volumes:
       - ../sample/002_ad_server_deals/app.yaml:/usr/local/bin/pbs.yaml
       - ../sample/002_ad_server_deals/pbjs.html:/usr/local/bin/static/pbjs.html
+      - ../sample/002_ad_server_deals/deal-scenario-run.html:/usr/local/bin/static/deal-scenario-run.html
 
   echoserver:
     image: golang:1.25

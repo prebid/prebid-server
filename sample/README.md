@@ -112,3 +112,5 @@ $ curl -s -X POST localhost:8002/openrtb2/auction -H 'Content-Type: application/
 ```
 
 `002_ad_server_deals/deal-scenario-matrix.html` is a standalone page; open it in a browser. It lists who wins an impression, the deal or the open market bid, for each combination of deal priority, `short_circuit`, auction mode and floor, as the draft specification describes them.
+
+To run the matrix against the sample stack, open `http://localhost:8002/static/deal-scenario-run.html`. The page sends one request per matrix cell to `/openrtb2/auction` and shows the expected and the actual result side by side; a red cell is a difference. The mode switch at the top runs sections 1 and 2 in `parallel` or `pre-auction` mode.
