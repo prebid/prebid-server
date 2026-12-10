@@ -1,5 +1,7 @@
 package ctv_vast_enrichment
 
+import "github.com/prebid/prebid-server/v4/modules/prebid/ctv_vast_enrichment/types"
+
 // CTVVastConfig represents the configuration for CTV VAST processing.
 // It supports PBS-style layered configuration where profile overrides account,
 // and account overrides host-level settings.
@@ -77,13 +79,10 @@ const (
 	DefaultReceiver          = "GAM_SSU"
 	DefaultSelectionStrategy = "TOP_N"
 
-	// Placement constants for pricing
-	PlacementVastPricing = "VAST_PRICING"
-	PlacementExtension   = "EXTENSION"
-
-	// Placement constants for advertiser
-	PlacementAdvertiserTag = "ADVERTISER_TAG"
-	// PlacementExtension is also used for advertiser
+	// Where pricing and advertiser data are written (see the types subpackage).
+	PlacementVastPricing   = types.PlacementVastPricing
+	PlacementExtension     = types.PlacementExtension
+	PlacementAdvertiserTag = types.PlacementAdvertiserTag
 )
 
 // MergeCTVVastConfig merges configuration from host, account, and profile layers.
@@ -162,6 +161,12 @@ func mergePlacementRules(dst, src *PlacementRulesConfig) *PlacementRulesConfig {
 
 	if src.Debug != nil {
 		dst.Debug = src.Debug
+	}
+	if src.PricingPlacement != "" {
+		dst.PricingPlacement = src.PricingPlacement
+	}
+	if src.AdvertiserPlacement != "" {
+		dst.AdvertiserPlacement = src.AdvertiserPlacement
 	}
 
 	// Merge pricing rules

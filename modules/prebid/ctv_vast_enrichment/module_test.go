@@ -336,9 +336,10 @@ func TestHandleRawBidderResponseHook_MergesHostAndAccountConfig(t *testing.T) {
 		payload = newPayload
 	}
 
-	// Verify EUR currency was used (account overrides host)
+	// The bidder sent no currency: PBS core prices the bid in USD, so the VAST says USD
+	// whatever default_currency is (the host/account merge itself is covered in config_test.go).
 	enrichedAdM := payload.BidderResponse.Bids[0].Bid.AdM
-	assert.Contains(t, enrichedAdM, "EUR")
+	assert.Contains(t, enrichedAdM, `currency="USD"`)
 }
 
 func TestHandleRawBidderResponseHook_MultipleBids(t *testing.T) {
@@ -518,93 +519,6 @@ func TestConfigToReceiverConfig(t *testing.T) {
 			assert.Equal(t, tc.expected.CollisionPolicy, result.CollisionPolicy)
 		})
 	}
-}
-
-func TestEnrichVastDocument(t *testing.T) {
-	// enrichVastDocument was replaced by hookEnricher.Enrich() (BUG 3 + BUG 8 fix).
-	// These tests now exercise hookEnricher directly.
-	testCases := []struct {
-		name          string
-		inputVast     string
-		meta          CanonicalMeta
-		cfg           ReceiverConfig
-		expectPricing bool
-		expectAdomain bool
-	}{
-		{
-			name:      "adds pricing when missing",
-			inputVast: `<VAST version="3.0"><Ad id="ad1"><InLine><AdSystem>Test</AdSystem><AdTitle>Test</AdTitle><Creatives></Creatives></InLine></Ad></VAST>`,
-			meta: CanonicalMeta{
-				Price:    1.50,
-				Currency: "USD",
-			},
-			cfg: ReceiverConfig{
-				DefaultCurrency: "USD",
-			},
-			expectPricing: true,
-			expectAdomain: false,
-		},
-		{
-			name:      "adds advertiser when missing",
-			inputVast: `<VAST version="3.0"><Ad id="ad1"><InLine><AdSystem>Test</AdSystem><AdTitle>Test</AdTitle><Creatives></Creatives></InLine></Ad></VAST>`,
-			meta: CanonicalMeta{
-				Price:   1.50,
-				Adomain: "advertiser.com",
-			},
-			cfg: ReceiverConfig{
-				DefaultCurrency: "USD",
-			},
-			expectPricing: true,
-			expectAdomain: true,
-		},
-		{
-			name:      "does not add pricing when price is zero",
-			inputVast: `<VAST version="3.0"><Ad id="ad1"><InLine><AdSystem>Test</AdSystem><AdTitle>Test</AdTitle><Creatives></Creatives></InLine></Ad></VAST>`,
-			meta: CanonicalMeta{
-				Price: 0,
-			},
-			cfg: ReceiverConfig{
-				DefaultCurrency: "USD",
-			},
-			expectPricing: false,
-			expectAdomain: false,
-		},
-	}
-
-	e := &hookEnricher{}
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			vastDoc, err := parseTestVast(tc.inputVast)
-			require.NoError(t, err)
-
-			ad := model.ExtractFirstAd(vastDoc)
-			require.NotNil(t, ad)
-
-			_, enrichErr := e.Enrich(ad, tc.meta, tc.cfg)
-			require.NoError(t, enrichErr)
-
-			xmlBytes, err := vastDoc.Marshal()
-			require.NoError(t, err)
-
-			xmlStr := string(xmlBytes)
-
-			if tc.expectPricing {
-				assert.Contains(t, xmlStr, "Pricing")
-			} else {
-				assert.NotContains(t, xmlStr, "Pricing")
-			}
-
-			if tc.expectAdomain {
-				assert.Contains(t, xmlStr, tc.meta.Adomain)
-			}
-		})
-	}
-}
-
-func TestEnrichVastDocument_NilInput(t *testing.T) {
-	e := &hookEnricher{}
-	_, err := e.Enrich(nil, CanonicalMeta{}, ReceiverConfig{})
-	assert.NoError(t, err)
 }
 
 // parseTestVast is a helper to parse VAST XML for tests

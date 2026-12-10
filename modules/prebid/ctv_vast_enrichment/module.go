@@ -3,19 +3,17 @@ package ctv_vast_enrichment
 import (
 	"context"
 	"encoding/json"
-	"strings"
 
-	"github.com/prebid/openrtb/v20/openrtb2"
 	"github.com/prebid/prebid-server/v4/adapters"
 	"github.com/prebid/prebid-server/v4/hooks/hookstage"
 	"github.com/prebid/prebid-server/v4/modules/moduledeps"
+	"github.com/prebid/prebid-server/v4/modules/prebid/ctv_vast_enrichment/enrich"
 	"github.com/prebid/prebid-server/v4/modules/prebid/ctv_vast_enrichment/model"
 	"github.com/prebid/prebid-server/v4/openrtb_ext"
 )
 
 // Builder creates a new CTV VAST enrichment module instance.
-// It parses the host-level configuration and initializes the module
-// with default selector, enricher, and formatter implementations.
+// It parses the host-level configuration and initializes the module with the VAST enricher.
 func Builder(cfg json.RawMessage, deps moduledeps.ModuleDeps) (interface{}, error) {
 	var hostCfg CTVVastConfig
 	if len(cfg) > 0 {
@@ -26,7 +24,7 @@ func Builder(cfg json.RawMessage, deps moduledeps.ModuleDeps) (interface{}, erro
 
 	return Module{
 		hostConfig: hostCfg,
-		enricher:   EnricherFactory(),
+		enricher:   enrich.NewEnricher(),
 	}, nil
 }
 
@@ -35,28 +33,17 @@ func Builder(cfg json.RawMessage, deps moduledeps.ModuleDeps) (interface{}, erro
 // such as pricing, categories, and advertiser information.
 type Module struct {
 	hostConfig CTVVastConfig
-	// enricher is the VAST enricher used by the hook. It is set in Builder via
-	// the EnricherFactory variable to avoid an import cycle with the enrich subpackage.
-	enricher Enricher
-}
-
-// EnricherFactory is a package-level variable that provides the default Enricher
-// implementation. It is overridden by the enrich subpackage via init() to avoid
-// an import cycle (parent → enrich → parent).
-// NOTE: Architectural TODO — move shared types (CanonicalMeta, ReceiverConfig) to a
-// types subpackage so parent and enrich can both import it without a cycle.
-var EnricherFactory func() Enricher = func() Enricher {
-	return &hookEnricher{}
+	enricher   Enricher
 }
 
 // HandleRawBidderResponseHook processes bidder responses to enrich VAST XML.
-// For each bid containing VAST (video bids), the hook:
-//   - Parses the VAST XML from the bid's AdM field
-//   - Enriches the VAST with pricing, category, and advertiser metadata
-//   - Updates the bid's AdM with the enriched VAST XML
+// For each video bid whose AdM is an InLine VAST, the hook:
+//   - Parses the VAST XML from the bid's AdM
+//   - Enriches the first Ad with pricing, category, and advertiser metadata
+//   - Writes only the changed elements back into the AdM, leaving the rest as it was
 //
-// The enrichment is controlled by the module configuration at host, account,
-// and request levels. If enrichment is disabled, the response passes through unchanged.
+// The enrichment is controlled by the module configuration at host and account levels.
+// If enrichment is disabled, or nothing changes, the response passes through unchanged.
 func (m Module) HandleRawBidderResponseHook(
 	ctx context.Context,
 	miCtx hookstage.ModuleInvocationContext,
@@ -87,120 +74,42 @@ func (m Module) HandleRawBidderResponseHook(
 		return result, nil
 	}
 
-	// Convert config to ReceiverConfig (canonical method in config.go)
 	receiverCfg := mergedCfg.ReceiverConfig()
 
-	// Use injected enricher (set via EnricherFactory in Builder).
-	// Fall back to hookEnricher for tests that construct Module{} directly.
+	// Tests may construct Module{} directly, without Builder.
 	enricher := m.enricher
 	if enricher == nil {
-		enricher = &hookEnricher{}
+		enricher = enrich.NewEnricher()
 	}
 
-	// modifiedBids is allocated lazily — only when the first enrichment actually happens.
-	// Until then we track the index so we can back-fill originals if needed.
+	// BidderResponse.Currency is the currency the bidder priced its bids in.
+	// When it is empty, PBS core treats the price as USD right after this hook
+	// (exchange/bidder.go), so the VAST must say USD too, whatever default_currency is.
+	bidCurrency := payload.BidderResponse.Currency
+	if bidCurrency == "" {
+		bidCurrency = "USD"
+	}
+
+	// modifiedBids is allocated only when the first bid actually changes.
 	var modifiedBids []*adapters.TypedBid
 
 	for i, typedBid := range payload.BidderResponse.Bids {
-		if typedBid == nil || typedBid.Bid == nil {
+		enrichedAdM, changed := enrichAdM(typedBid, payload.Bidder, bidCurrency, receiverCfg, enricher)
+		if !changed {
 			if modifiedBids != nil {
 				modifiedBids = append(modifiedBids, typedBid)
 			}
 			continue
 		}
 
-		bid := typedBid.Bid
-
-		// Skip non-video bids — explicit type check prevents banner/native from being parsed as VAST
-		if typedBid.BidType != openrtb_ext.BidTypeVideo || bid.AdM == "" {
-			if modifiedBids != nil {
-				modifiedBids = append(modifiedBids, typedBid)
-			}
-			continue
-		}
-
-		// Try to parse as VAST
-		vastDoc, err := model.ParseVastAdm(bid.AdM)
-		if err != nil {
-			// Not valid VAST, skip enrichment
-			if modifiedBids != nil {
-				modifiedBids = append(modifiedBids, typedBid)
-			}
-			continue
-		}
-
-		// Resolve the actual DSP currency — BidderResponse.Currency is the authoritative source
-		bidCurrency := payload.BidderResponse.Currency
-		if bidCurrency == "" {
-			bidCurrency = receiverCfg.DefaultCurrency
-		}
-		if bidCurrency == "" {
-			bidCurrency = "USD"
-		}
-
-		// Build bid context for enrichment
-		bidContext := CanonicalMeta{
-			BidID:    bid.ID,
-			Price:    bid.Price,
-			Currency: bidCurrency,
-			Adomain:  primaryDomain(bid.ADomain),
-			Cats:     bid.Cat,
-			Seat:     payload.Bidder,
-		}
-
-		// Extract the first Ad element and delegate enrichment to the injected Enricher.
-		// The enricher (set via EnricherFactory) handles Duration, Categories,
-		// AdvertiserPlacement, PricingPlacement, and debug extensions — BUG 3 fix.
-		ad := model.ExtractFirstAd(vastDoc)
-		if ad == nil {
-			if modifiedBids != nil {
-				modifiedBids = append(modifiedBids, typedBid)
-			}
-			continue
-		}
-
-		if _, enrichErr := enricher.Enrich(ad, bidContext, receiverCfg); enrichErr != nil {
-			// Enrichment failed — keep original bid
-			if modifiedBids != nil {
-				modifiedBids = append(modifiedBids, typedBid)
-			}
-			continue
-		}
-
-		// Format back to XML
-		xmlBytes, err := vastDoc.Marshal()
-		if err != nil {
-			// Keep original bid on format error
-			if modifiedBids != nil {
-				modifiedBids = append(modifiedBids, typedBid)
-			}
-			continue
-		}
-
-		// First enrichment: lazily allocate and back-fill all preceding original bids
+		// First change: copy the bids before this one as they were.
 		if modifiedBids == nil {
 			modifiedBids = make([]*adapters.TypedBid, i, len(payload.BidderResponse.Bids))
 			copy(modifiedBids, payload.BidderResponse.Bids[:i])
 		}
-
-		// Create new bid with enriched VAST
-		enrichedBid := &openrtb2.Bid{}
-		*enrichedBid = *bid
-		enrichedBid.AdM = string(xmlBytes)
-
-		// Create new TypedBid with enriched bid — preserve BidMeta for analytics/targeting
-		enrichedTypedBid := &adapters.TypedBid{
-			Bid:          enrichedBid,
-			BidType:      typedBid.BidType,
-			BidVideo:     typedBid.BidVideo,
-			BidMeta:      typedBid.BidMeta,
-			DealPriority: typedBid.DealPriority,
-			Seat:         typedBid.Seat,
-		}
-		modifiedBids = append(modifiedBids, enrichedTypedBid)
+		modifiedBids = append(modifiedBids, withAdM(typedBid, enrichedAdM))
 	}
 
-	// If we made changes, set mutation via ChangeSet
 	if modifiedBids != nil {
 		changeSet := hookstage.ChangeSet[hookstage.RawBidderResponsePayload]{}
 		changeSet.RawBidderResponse().Bids().UpdateBids(modifiedBids)
@@ -210,6 +119,64 @@ func (m Module) HandleRawBidderResponseHook(
 	return result, nil
 }
 
+// enrichAdM returns the bid's AdM with the enrichment applied, and whether it changed.
+// Only video bids whose first Ad is InLine are enriched; anything else is left untouched.
+func enrichAdM(typedBid *adapters.TypedBid, bidder string, currency string, cfg ReceiverConfig, enricher Enricher) (string, bool) {
+	if typedBid == nil || typedBid.Bid == nil {
+		return "", false
+	}
+	bid := typedBid.Bid
+
+	// Explicit type check prevents banner/native AdM from being parsed as VAST
+	if typedBid.BidType != openrtb_ext.BidTypeVideo || bid.AdM == "" {
+		return "", false
+	}
+
+	vastDoc, err := model.ParseVastAdm(bid.AdM)
+	if err != nil {
+		return "", false
+	}
+
+	ad := model.ExtractFirstAd(vastDoc)
+	if ad == nil || ad.InLine == nil {
+		// Wrapper ads are out of scope (no unwinding): keep them byte for byte.
+		return "", false
+	}
+	inlineBeforeEnrichment := ad.DeepCopy().InLine
+
+	meta := CanonicalMeta{
+		BidID:    bid.ID,
+		ImpID:    bid.ImpID,
+		DealID:   bid.DealID,
+		Seat:     bidder,
+		Price:    bid.Price,
+		Currency: currency,
+		Adomain:  primaryDomain(bid.ADomain),
+		Cats:     bid.Cat,
+		DurSec:   int(bid.Dur),
+	}
+
+	if _, err := enricher.Enrich(ad, meta, cfg); err != nil {
+		return "", false
+	}
+
+	enrichedAdM, changed, err := model.ApplyInLineChanges(bid.AdM, inlineBeforeEnrichment, ad.InLine)
+	if err != nil {
+		return "", false
+	}
+	return enrichedAdM, changed
+}
+
+// withAdM returns a copy of typedBid whose bid carries adm. The original bid is not modified.
+func withAdM(typedBid *adapters.TypedBid, adm string) *adapters.TypedBid {
+	bid := *typedBid.Bid
+	bid.AdM = adm
+
+	copied := *typedBid
+	copied.Bid = &bid
+	return &copied
+}
+
 // primaryDomain returns the first domain from a slice, or empty string if none.
 // VAST <Advertiser> is a single human-readable string — joining multiple domains is non-standard.
 func primaryDomain(domains []string) string {
@@ -217,39 +184,4 @@ func primaryDomain(domains []string) string {
 		return ""
 	}
 	return domains[0]
-}
-
-// hookEnricher is a minimal fallback enricher used when EnricherFactory is not overridden.
-// In production the enrich subpackage registers its VastEnricher via init().
-// This fallback handles only Pricing and Advertiser to remain backward-compatible.
-type hookEnricher struct{}
-
-func (h *hookEnricher) Enrich(ad *model.Ad, meta CanonicalMeta, cfg ReceiverConfig) ([]string, error) {
-	if ad == nil || ad.InLine == nil {
-		return nil, nil
-	}
-	inline := ad.InLine
-
-	// Pricing
-	if inline.Pricing == nil && meta.Price > 0 {
-		currency := meta.Currency
-		if currency == "" {
-			currency = cfg.DefaultCurrency
-		}
-		if currency == "" {
-			currency = "USD"
-		}
-		inline.Pricing = &model.Pricing{
-			Value:    model.FormatPrice(meta.Price),
-			Model:    "CPM",
-			Currency: currency,
-		}
-	}
-
-	// Advertiser
-	if strings.TrimSpace(inline.Advertiser) == "" && meta.Adomain != "" {
-		inline.Advertiser = meta.Adomain
-	}
-
-	return nil, nil
 }
