@@ -1,0 +1,360 @@
+
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<title>vdoai: Go Coverage Report</title>
+		<style>
+			body {
+				background: black;
+				color: rgb(80, 80, 80);
+			}
+			body, pre, #legend span {
+				font-family: Menlo, monospace;
+				font-weight: bold;
+			}
+			#topbar {
+				background: black;
+				position: fixed;
+				top: 0; left: 0; right: 0;
+				height: 42px;
+				border-bottom: 1px solid rgb(80, 80, 80);
+			}
+			#content {
+				margin-top: 50px;
+			}
+			#nav, #legend {
+				float: left;
+				margin-left: 10px;
+			}
+			#legend {
+				margin-top: 12px;
+			}
+			#nav {
+				margin-top: 10px;
+			}
+			#legend span {
+				margin: 0 5px;
+			}
+			.cov0 { color: rgb(192, 0, 0) }
+.cov1 { color: rgb(128, 128, 128) }
+.cov2 { color: rgb(116, 140, 131) }
+.cov3 { color: rgb(104, 152, 134) }
+.cov4 { color: rgb(92, 164, 137) }
+.cov5 { color: rgb(80, 176, 140) }
+.cov6 { color: rgb(68, 188, 143) }
+.cov7 { color: rgb(56, 200, 146) }
+.cov8 { color: rgb(44, 212, 149) }
+.cov9 { color: rgb(32, 224, 152) }
+.cov10 { color: rgb(20, 236, 155) }
+
+		</style>
+	</head>
+	<body>
+		<div id="topbar">
+			<div id="nav">
+				<select id="files">
+				
+				<option value="file0">github.com/prebid/prebid-server/v4/adapters/vdoai/vdoai.go (94.2%)</option>
+				
+				</select>
+			</div>
+			<div id="legend">
+				<span>not tracked</span>
+			
+				<span class="cov0">not covered</span>
+				<span class="cov8">covered</span>
+			
+			</div>
+		</div>
+		<div id="content">
+		
+		<pre class="file" id="file0" style="display: none">package vdoai
+
+import (
+        "fmt"
+        "net/http"
+        "net/url"
+        "strings"
+        "text/template"
+
+        "github.com/prebid/openrtb/v20/openrtb2"
+        "github.com/prebid/prebid-server/v4/adapters"
+        "github.com/prebid/prebid-server/v4/config"
+        "github.com/prebid/prebid-server/v4/errortypes"
+        "github.com/prebid/prebid-server/v4/macros"
+        "github.com/prebid/prebid-server/v4/openrtb_ext"
+        "github.com/prebid/prebid-server/v4/util/jsonutil"
+)
+
+const currencyUSD = "USD"
+
+type adapter struct {
+        endpointTemplate *template.Template
+}
+
+// Builder builds a new instance of the vdoai adapter for the given bidder with the given config.
+func Builder(bidderName openrtb_ext.BidderName, config config.Adapter, server config.Server) (adapters.Bidder, error) <span class="cov8" title="1">{
+        template, err := template.New("endpointTemplate").Parse(config.Endpoint)
+        if err != nil </span><span class="cov8" title="1">{
+                return nil, fmt.Errorf("unable to parse endpoint url template: %v", err)
+        }</span>
+
+        <span class="cov8" title="1">bidder := &amp;adapter{
+                endpointTemplate: template,
+        }
+        return bidder, nil</span>
+}
+
+func (a *adapter) MakeRequests(request *openrtb2.BidRequest, requestInfo *adapters.ExtraRequestInfo) ([]*adapters.RequestData, []error) <span class="cov8" title="1">{
+        var errors []error
+
+        // Imps are grouped by endpoint (one per publisher). endpoints keeps the
+        // first-seen order so the outgoing requests are deterministic.
+        var endpoints []string
+        impsByEndpoint := make(map[string][]openrtb2.Imp)
+
+        for i := range request.Imp </span><span class="cov8" title="1">{
+                imp := request.Imp[i]
+
+                impExt, err := parseImpExt(&amp;imp)
+                if err != nil </span><span class="cov8" title="1">{
+                        errors = append(errors, err)
+                        continue</span>
+                }
+
+                <span class="cov8" title="1">if err := convertBidFloorToUSD(&amp;imp, requestInfo); err != nil </span><span class="cov8" title="1">{
+                        errors = append(errors, err)
+                        continue</span>
+                }
+
+                <span class="cov8" title="1">endpointURL, err := a.buildEndpointURL(impExt)
+                if err != nil </span><span class="cov0" title="0">{
+                        errors = append(errors, err)
+                        continue</span>
+                }
+
+                <span class="cov8" title="1">if _, ok := impsByEndpoint[endpointURL]; !ok </span><span class="cov8" title="1">{
+                        endpoints = append(endpoints, endpointURL)
+                }</span>
+                <span class="cov8" title="1">impsByEndpoint[endpointURL] = append(impsByEndpoint[endpointURL], imp)</span>
+        }
+
+        <span class="cov8" title="1">requests := make([]*adapters.RequestData, 0, len(endpoints))
+        for _, endpoint := range endpoints </span><span class="cov8" title="1">{
+                imps := impsByEndpoint[endpoint]
+
+                requestCopy := *request
+                requestCopy.Imp = imps
+
+                requestJSON, err := jsonutil.Marshal(requestCopy)
+                if err != nil </span><span class="cov0" title="0">{
+                        errors = append(errors, err)
+                        continue</span>
+                }
+
+                <span class="cov8" title="1">headers := http.Header{}
+                headers.Add("Content-Type", "application/json;charset=utf-8")
+                headers.Add("Accept", "application/json")
+
+                requests = append(requests, &amp;adapters.RequestData{
+                        Method:  http.MethodPost,
+                        Uri:     endpoint,
+                        Body:    requestJSON,
+                        Headers: headers,
+                        ImpIDs:  openrtb_ext.GetImpIDs(imps),
+                })</span>
+        }
+
+        <span class="cov8" title="1">return requests, errors</span>
+}
+
+func parseImpExt(imp *openrtb2.Imp) (*openrtb_ext.ImpExtVdoai, error) <span class="cov8" title="1">{
+        var bidderExt adapters.ExtImpBidder
+        if err := jsonutil.Unmarshal(imp.Ext, &amp;bidderExt); err != nil </span><span class="cov8" title="1">{
+                return nil, &amp;errortypes.BadInput{
+                        Message: fmt.Sprintf("ignoring imp id=%s, error while decoding extImpBidder, err: %s", imp.ID, err),
+                }
+        }</span>
+
+        <span class="cov8" title="1">var impExt openrtb_ext.ImpExtVdoai
+        if err := jsonutil.Unmarshal(bidderExt.Bidder, &amp;impExt); err != nil </span><span class="cov8" title="1">{
+                return nil, &amp;errortypes.BadInput{
+                        Message: fmt.Sprintf("ignoring imp id=%s, error while decoding impExt, err: %s", imp.ID, err),
+                }
+        }</span>
+
+        <span class="cov8" title="1">return &amp;impExt, nil</span>
+}
+
+// convertBidFloorToUSD converts a floor set in a foreign currency to USD, the
+// only currency the VDO.AI bidding server accepts floors in.
+func convertBidFloorToUSD(imp *openrtb2.Imp, requestInfo *adapters.ExtraRequestInfo) error <span class="cov8" title="1">{
+        if imp.BidFloor &lt;= 0 || imp.BidFloorCur == "" || strings.EqualFold(imp.BidFloorCur, currencyUSD) </span><span class="cov8" title="1">{
+                return nil
+        }</span>
+
+        <span class="cov8" title="1">convertedValue, err := requestInfo.ConvertCurrency(imp.BidFloor, imp.BidFloorCur, currencyUSD)
+        if err != nil </span><span class="cov8" title="1">{
+                return err
+        }</span>
+
+        <span class="cov8" title="1">imp.BidFloor = convertedValue
+        imp.BidFloorCur = currencyUSD
+        return nil</span>
+}
+
+func (a *adapter) buildEndpointURL(impExt *openrtb_ext.ImpExtVdoai) (string, error) <span class="cov8" title="1">{
+        endpointParams := macros.EndpointTemplateParams{
+                PublisherID: url.PathEscape(impExt.PublisherId),
+        }
+        return macros.ResolveMacros(a.endpointTemplate, endpointParams)
+}</span>
+
+func (a *adapter) MakeBids(request *openrtb2.BidRequest, requestData *adapters.RequestData, responseData *adapters.ResponseData) (*adapters.BidderResponse, []error) <span class="cov8" title="1">{
+        if adapters.IsResponseStatusCodeNoContent(responseData) </span><span class="cov8" title="1">{
+                return nil, nil
+        }</span>
+
+        <span class="cov8" title="1">if err := adapters.CheckResponseStatusCodeForErrors(responseData); err != nil </span><span class="cov8" title="1">{
+                return nil, []error{err}
+        }</span>
+
+        <span class="cov8" title="1">var response openrtb2.BidResponse
+        if err := jsonutil.Unmarshal(responseData.Body, &amp;response); err != nil </span><span class="cov8" title="1">{
+                return nil, []error{&amp;errortypes.BadServerResponse{
+                        Message: fmt.Sprintf("error while decoding response, err: %s", err),
+                }}
+        }</span>
+
+        <span class="cov8" title="1">bidResponse := adapters.NewBidderResponseWithBidsCapacity(len(request.Imp))
+        if response.Cur != "" </span><span class="cov8" title="1">{
+                bidResponse.Currency = response.Cur
+        }</span>
+
+        <span class="cov8" title="1">var errors []error
+        for _, seatBid := range response.SeatBid </span><span class="cov8" title="1">{
+                for i, bid := range seatBid.Bid </span><span class="cov8" title="1">{
+                        bidType, err := getMediaTypeForBid(bid, request.Imp)
+                        if err != nil </span><span class="cov8" title="1">{
+                                errors = append(errors, err)
+                                continue</span>
+                        }
+
+                        <span class="cov8" title="1">bidResponse.Bids = append(bidResponse.Bids, &amp;adapters.TypedBid{
+                                Bid:     &amp;seatBid.Bid[i],
+                                BidType: bidType,
+                        })</span>
+                }
+        }
+        <span class="cov8" title="1">return bidResponse, errors</span>
+}
+
+// getMediaTypeForBid determines the media type for a bid.
+// It first tries explicit bid response fields, then falls back to the matching
+// impression only when the bid carries no mtype and the impression has a
+// single media type. Only banner and video are supported.
+func getMediaTypeForBid(bid openrtb2.Bid, imps []openrtb2.Imp) (openrtb_ext.BidType, error) <span class="cov8" title="1">{
+        // Try bid.ext.prebid.type first
+        if bid.Ext != nil </span><span class="cov8" title="1">{
+                var bidExt openrtb_ext.ExtBid
+                if err := jsonutil.Unmarshal(bid.Ext, &amp;bidExt); err == nil &amp;&amp; bidExt.Prebid != nil </span><span class="cov8" title="1">{
+                        bidType, err := openrtb_ext.ParseBidType(string(bidExt.Prebid.Type))
+                        if err == nil </span><span class="cov8" title="1">{
+                                if bidType != openrtb_ext.BidTypeBanner &amp;&amp; bidType != openrtb_ext.BidTypeVideo </span><span class="cov8" title="1">{
+                                        return "", &amp;errortypes.BadServerResponse{
+                                                Message: fmt.Sprintf("unsupported ext.prebid.type \"%s\" for bid with imp id \"%s\"", bidType, bid.ImpID),
+                                        }
+                                }</span>
+                                <span class="cov8" title="1">return bidType, nil</span>
+                        }
+                }
+        }
+
+        // Try bid.MType (OpenRTB 2.6)
+        <span class="cov8" title="1">switch bid.MType </span>{
+        case openrtb2.MarkupBanner:<span class="cov8" title="1">
+                return openrtb_ext.BidTypeBanner, nil</span>
+        case openrtb2.MarkupVideo:<span class="cov8" title="1">
+                return openrtb_ext.BidTypeVideo, nil</span>
+        case 0:<span class="cov8" title="1"></span>
+                // No mtype: fall back to the matching impression below.
+        default:<span class="cov8" title="1">
+                return "", &amp;errortypes.BadServerResponse{
+                        Message: fmt.Sprintf("unsupported mtype %d for bid with imp id \"%s\"", bid.MType, bid.ImpID),
+                }</span>
+        }
+
+        // Fallback: detect from the matching impression
+        <span class="cov8" title="1">for _, imp := range imps </span><span class="cov8" title="1">{
+                if imp.ID == bid.ImpID </span><span class="cov8" title="1">{
+                        return getSingleMediaTypeForImp(imp)
+                }</span>
+        }
+
+        <span class="cov8" title="1">return "", &amp;errortypes.BadServerResponse{
+                Message: fmt.Sprintf("failed to determine media type for bid with imp id \"%s\"", bid.ImpID),
+        }</span>
+}
+
+func getSingleMediaTypeForImp(imp openrtb2.Imp) (openrtb_ext.BidType, error) <span class="cov8" title="1">{
+        var mediaTypes []openrtb_ext.BidType
+        if imp.Banner != nil </span><span class="cov8" title="1">{
+                mediaTypes = append(mediaTypes, openrtb_ext.BidTypeBanner)
+        }</span>
+        <span class="cov8" title="1">if imp.Video != nil </span><span class="cov8" title="1">{
+                mediaTypes = append(mediaTypes, openrtb_ext.BidTypeVideo)
+        }</span>
+        <span class="cov8" title="1">if imp.Audio != nil </span><span class="cov0" title="0">{
+                mediaTypes = append(mediaTypes, openrtb_ext.BidTypeAudio)
+        }</span>
+        <span class="cov8" title="1">if imp.Native != nil </span><span class="cov0" title="0">{
+                mediaTypes = append(mediaTypes, openrtb_ext.BidTypeNative)
+        }</span>
+
+        <span class="cov8" title="1">if len(mediaTypes) == 1 </span><span class="cov8" title="1">{
+                return mediaTypes[0], nil
+        }</span>
+
+        <span class="cov8" title="1">if len(mediaTypes) &gt; 1 </span><span class="cov8" title="1">{
+                return "", &amp;errortypes.BadServerResponse{
+                        Message: fmt.Sprintf("bid response must include mtype or ext.prebid.type for multi-format impression with id \"%s\"", imp.ID),
+                }
+        }</span>
+
+        <span class="cov8" title="1">return "", &amp;errortypes.BadServerResponse{
+                Message: fmt.Sprintf("failed to determine media type for bid with imp id \"%s\"", imp.ID),
+        }</span>
+}
+</pre>
+		
+		</div>
+	</body>
+	<script>
+	(function() {
+		var files = document.getElementById('files');
+		var visible;
+		files.addEventListener('change', onChange, false);
+		function select(part) {
+			if (visible)
+				visible.style.display = 'none';
+			visible = document.getElementById(part);
+			if (!visible)
+				return;
+			files.value = part;
+			visible.style.display = 'block';
+			location.hash = part;
+		}
+		function onChange() {
+			select(files.value);
+			window.scrollTo(0, 0);
+		}
+		if (location.hash != "") {
+			select(location.hash.substr(1));
+		}
+		if (!visible) {
+			select("file0");
+		}
+	})();
+	</script>
+</html>
