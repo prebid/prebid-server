@@ -266,7 +266,6 @@ type Privacy struct {
 	CCPA CCPA
 	GDPR GDPR
 	LMT  LMT
-	Geo  GeoPrivacy
 }
 
 // GeoPrivacy holds geo-related privacy configuration.
