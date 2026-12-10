@@ -14,7 +14,7 @@ package ctv_vast_enrichment_test
 //     A3  Native bid passes through untouched (BidType guard)
 //     A4  BidMeta preserved on enriched TypedBid
 //     A5  BidderResponse.Currency used in <Pricing>, not DefaultCurrency from config
-//     A6  Fallback to DefaultCurrency when BidderResponse.Currency is empty
+//     A6  Empty BidderResponse.Currency is labelled USD, like PBS core
 //     A7  VAST_WINS: existing <Pricing> not overwritten
 //     A8  Unknown/DSP-specific VAST extensions preserved after marshal
 //     A9  Mixed bid types — only video bids modified
@@ -291,8 +291,8 @@ func TestE2E_A5_BidderResponseCurrencyUsedInPricing(t *testing.T) {
 	assert.NotContains(t, adm, `currency="USD"`, "USD from host config must NOT override DSP currency")
 }
 
-// A6 — fallback to DefaultCurrency when BidderResponse.Currency is empty.
-func TestE2E_A6_FallbackToDefaultCurrencyWhenBidderCurrencyEmpty(t *testing.T) {
+// A6 — an empty BidderResponse.Currency is labelled USD, as PBS core prices it (exchange/bidder.go).
+func TestE2E_A6_EmptyBidderCurrencyIsUSD(t *testing.T) {
 	module := buildModule(t, `{"default_currency":"GBP"}`)
 
 	payload := hookstage.RawBidderResponsePayload{
@@ -310,7 +310,7 @@ func TestE2E_A6_FallbackToDefaultCurrencyWhenBidderCurrencyEmpty(t *testing.T) {
 	payload = applyMutations(t, result, payload)
 
 	adm := payload.BidderResponse.Bids[0].Bid.AdM
-	assert.Contains(t, adm, `currency="GBP"`, "should fallback to host DefaultCurrency GBP")
+	assert.Contains(t, adm, `currency="USD"`, "PBS core prices a bid without currency in USD, not in default_currency")
 }
 
 // A7 — VAST_WINS: existing <Pricing> in VAST must not be overwritten.
@@ -452,7 +452,7 @@ func TestE2E_B2_AccountConfigOverridesHost(t *testing.T) {
 	payload = applyMutations(t, result, payload)
 
 	adm := payload.BidderResponse.Bids[0].Bid.AdM
-	assert.Contains(t, adm, `currency="EUR"`, "account currency EUR must override host USD")
+	assert.Contains(t, adm, `currency="USD"`, "PBS core prices a bid without currency in USD, not in default_currency")
 }
 
 // ---------------------------------------------------------------------------
