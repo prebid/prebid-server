@@ -1,0 +1,32 @@
+# Epom is white-label: every network answers at its own subdomain of Epom's header-bidding
+# domain, named by imp.ext.bidder.networkId ("n" and the network number).
+endpoint: "https://{{.AccountID}}.eashb.com/hb/bid"
+maintainer:
+  email: "support@epom.com"
+gvlVendorID: 849
+geoscope:
+  - global
+openrtb:
+  version: 2.6
+# Prebid Server may rewrite our VAST when it caches it, which is how its own
+# impression events get injected. That is a second counter beside the ad server's
+# own beacon, and the two will not agree exactly.
+modifyingVastXmlAllowed: true
+capabilities:
+  app:
+    mediaTypes:
+      - banner
+      - video
+      - native
+  site:
+    mediaTypes:
+      - banner
+      - video
+      - native
+userSync:
+  # The sync URL lives on each Epom network's own serving domain, where its identity cookie
+  # is, so a host configures it for the one network it serves:
+  # https://<serving domain>/hb/usersync?gdpr={{.GDPR}}&gdpr_consent={{.GDPRConsent}}&redirect={{.RedirectURL}}
+  # The network reads the synced id from user.buyeruid. Contact the maintainer for the domain.
+  supports:
+    - redirect
