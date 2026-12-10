@@ -29,8 +29,10 @@ func ApplyInLineChanges(adm string, before, after *InLine) (string, bool, error)
 	}
 
 	var edits []edit
-	// New children of <InLine>, written together just before </InLine>.
-	var newInLineChildren strings.Builder
+	// New <Pricing> and <Advertiser> come before <Creatives>, as in the VAST 3 and 4 schemas.
+	var newBeforeCreatives strings.Builder
+	// A new <Extensions> block goes at the end of <InLine>.
+	var newAtEnd strings.Builder
 
 	if after.Pricing != nil && (before.Pricing == nil || *before.Pricing != *after.Pricing) {
 		pricing, err := encodeElement("Pricing", after.Pricing)
@@ -40,7 +42,7 @@ func ApplyInLineChanges(adm string, before, after *InLine) (string, bool, error)
 		if layout.pricing.found {
 			edits = append(edits, replaceElement(layout.pricing, pricing))
 		} else {
-			newInLineChildren.WriteString(pricing)
+			newBeforeCreatives.WriteString(pricing)
 		}
 	}
 
@@ -52,7 +54,7 @@ func ApplyInLineChanges(adm string, before, after *InLine) (string, bool, error)
 		if layout.advertiser.found {
 			edits = append(edits, replaceElement(layout.advertiser, advertiser))
 		} else {
-			newInLineChildren.WriteString(advertiser)
+			newBeforeCreatives.WriteString(advertiser)
 		}
 	}
 
@@ -68,7 +70,7 @@ func ApplyInLineChanges(adm string, before, after *InLine) (string, bool, error)
 		if layout.extensions.found {
 			edits = append(edits, insertAtEnd(adm, layout.extensions, extensions.String()))
 		} else {
-			newInLineChildren.WriteString("<Extensions>" + extensions.String() + "</Extensions>")
+			newAtEnd.WriteString("<Extensions>" + extensions.String() + "</Extensions>")
 		}
 	}
 
@@ -88,8 +90,15 @@ func ApplyInLineChanges(adm string, before, after *InLine) (string, bool, error)
 		}
 	}
 
-	if newInLineChildren.Len() > 0 {
-		edits = append(edits, insertAtEnd(adm, layout.inline, newInLineChildren.String()))
+	if newBeforeCreatives.Len() > 0 {
+		if layout.creativesBlock.found {
+			edits = append(edits, edit{start: layout.creativesBlock.start, end: layout.creativesBlock.start, text: newBeforeCreatives.String()})
+		} else {
+			newAtEnd.WriteString(newBeforeCreatives.String())
+		}
+	}
+	if newAtEnd.Len() > 0 {
+		edits = append(edits, insertAtEnd(adm, layout.inline, newAtEnd.String()))
 	}
 
 	if len(edits) == 0 {
@@ -101,7 +110,8 @@ func ApplyInLineChanges(adm string, before, after *InLine) (string, bool, error)
 // element is the position of one element in the AdM, as byte offsets.
 // The element is adm[start:end]; its content is adm[contentStart:contentEnd].
 type element struct {
-	name         string
+	// tagName is the name as written in the AdM, with its namespace prefix if any (v:Linear).
+	tagName      string
 	start        int
 	contentStart int
 	contentEnd   int
@@ -122,6 +132,8 @@ type inLineLayout struct {
 	pricing    element
 	advertiser element
 	extensions element
+	// creativesBlock is the <Creatives> element itself.
+	creativesBlock element
 	// creatives has one entry per <Creative> of <Creatives>, in document order,
 	// matching InLine.Creatives.Creative after parsing.
 	creatives []creativeLayout
@@ -151,7 +163,7 @@ func locateFirstInLine(adm string) (inLineLayout, error) {
 			contentStart := int(decoder.InputOffset())
 			path = append(path, t.Name.Local)
 			open = append(open, element{
-				name:         t.Name.Local,
+				tagName:      writtenTagName(adm, tokenStart),
 				start:        tokenStart,
 				contentStart: contentStart,
 				selfClosing:  strings.HasSuffix(adm[tokenStart:contentStart], "/>"),
@@ -196,6 +208,8 @@ func (layout *inLineLayout) record(path []string, closed element) {
 		layout.advertiser = closed
 	case pathIs(path, "VAST", "Ad", "InLine", "Extensions") && !layout.extensions.found:
 		layout.extensions = closed
+	case pathIs(path, "VAST", "Ad", "InLine", "Creatives") && !layout.creativesBlock.found:
+		layout.creativesBlock = closed
 	case pathIs(path, "VAST", "Ad", "InLine", "Creatives", "Creative", "Linear"):
 		current := &layout.creatives[len(layout.creatives)-1]
 		if !current.linear.found {
@@ -258,7 +272,17 @@ func insertAtStart(adm string, target element, text string) edit {
 // openSelfClosing turns <Name attr="x"/> into <Name attr="x">text</Name>, keeping its attributes.
 func openSelfClosing(adm string, target element, text string) edit {
 	startTag := strings.TrimSpace(strings.TrimSuffix(adm[target.start:target.contentStart], "/>"))
-	return edit{start: target.start, end: target.end, text: startTag + ">" + text + "</" + target.name + ">"}
+	return edit{start: target.start, end: target.end, text: startTag + ">" + text + "</" + target.tagName + ">"}
+}
+
+// writtenTagName returns the element name of the start tag at adm[start], as written,
+// including its namespace prefix: "v:Linear" for <v:Linear skipoffset="5">.
+func writtenTagName(adm string, start int) string {
+	name := adm[start+1:]
+	if end := strings.IndexAny(name, " \t\r\n/>"); end >= 0 {
+		name = name[:end]
+	}
+	return name
 }
 
 // applyEdits applies non-overlapping edits, from the end of adm to its start,

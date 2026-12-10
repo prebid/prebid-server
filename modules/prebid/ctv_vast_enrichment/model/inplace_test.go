@@ -39,9 +39,10 @@ func TestApplyInLineChanges_InsertsAndKeepsEverythingElse(t *testing.T) {
 	})
 
 	assert.True(t, changed)
-	expected := strings.Replace(adm, `</Creatives></InLine>`,
-		`</Creatives><Pricing model="CPM" currency="USD">1.5</Pricing><Advertiser>brand.com</Advertiser>`+
-			`<Extensions><Extension type="iab_category"><Category>IAB1</Category></Extension></Extensions></InLine>`, 1)
+	expected := strings.Replace(adm, `<Creatives>`,
+		`<Pricing model="CPM" currency="USD">1.5</Pricing><Advertiser>brand.com</Advertiser><Creatives>`, 1)
+	expected = strings.Replace(expected, `</Creatives></InLine>`,
+		`</Creatives><Extensions><Extension type="iab_category"><Category>IAB1</Category></Extension></Extensions></InLine>`, 1)
 	assert.Equal(t, expected, result, "only the new elements are added; every other byte stays")
 }
 
@@ -89,6 +90,36 @@ func TestApplyInLineChanges_OpensSelfClosingElements(t *testing.T) {
 	assert.Equal(t, `<VAST version="3.0"><Ad><InLine><AdSystem>DSP</AdSystem>`+
 		`<Extensions><Extension type="openrtb"><BidID>b1</BidID></Extension></Extensions>`+
 		`<Creatives><Creative><Linear skipoffset="00:00:05"><Duration>00:00:15</Duration></Linear></Creative></Creatives></InLine></Ad></VAST>`, result)
+}
+
+func TestApplyInLineChanges_KeepsNamespacePrefixWhenOpening(t *testing.T) {
+	adm := `<VAST version="4.0" xmlns:v="urn:x"><Ad><v:InLine><AdSystem>DSP</AdSystem><v:Extensions/>` +
+		`<Creatives><Creative><v:Linear skipoffset="00:00:05"/></Creative></Creatives></v:InLine></Ad></VAST>`
+
+	result, changed := enrichWith(t, adm, func(inline *InLine) {
+		inline.Extensions.Extension = append(inline.Extensions.Extension, ExtensionXML{Type: "openrtb", InnerXML: "<BidID>b1</BidID>"})
+		inline.Creatives.Creative[0].Linear.Duration = "00:00:15"
+	})
+
+	assert.True(t, changed)
+	assert.Contains(t, result, `<v:Extensions><Extension type="openrtb"><BidID>b1</BidID></Extension></v:Extensions>`)
+	assert.Contains(t, result, `<v:Linear skipoffset="00:00:05"><Duration>00:00:15</Duration></v:Linear>`)
+	_, err := ParseVastAdm(result)
+	assert.NoError(t, err, "the output must stay well-formed XML")
+}
+
+func TestApplyInLineChanges_InsertsBeforeCreatives(t *testing.T) {
+	adm := `<VAST version="3.0"><Ad><InLine><AdSystem>DSP</AdSystem><AdTitle>T</AdTitle>` +
+		`<Creatives><Creative><Linear><Duration>00:00:15</Duration></Linear></Creative></Creatives></InLine></Ad></VAST>`
+
+	result, _ := enrichWith(t, adm, func(inline *InLine) {
+		inline.Pricing = &Pricing{Model: "CPM", Currency: "USD", Value: "1.5"}
+		inline.Advertiser = "brand.com"
+	})
+
+	assert.Equal(t, `<VAST version="3.0"><Ad><InLine><AdSystem>DSP</AdSystem><AdTitle>T</AdTitle>`+
+		`<Pricing model="CPM" currency="USD">1.5</Pricing><Advertiser>brand.com</Advertiser>`+
+		`<Creatives><Creative><Linear><Duration>00:00:15</Duration></Linear></Creative></Creatives></InLine></Ad></VAST>`, result)
 }
 
 func TestApplyInLineChanges_EscapesValues(t *testing.T) {

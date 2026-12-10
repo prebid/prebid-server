@@ -72,7 +72,7 @@ func TestHook_KeepsUnknownVastElements(t *testing.T) {
 	}
 	assert.Contains(t, adm, `<Pricing model="CPM" currency="EUR">1.5</Pricing>`)
 	assert.Contains(t, adm, `<Advertiser>brand.com</Advertiser>`)
-	assert.True(t, strings.HasPrefix(adm, vast42InLine[:strings.Index(vast42InLine, "</Creatives>")]),
+	assert.True(t, strings.HasPrefix(adm, vast42InLine[:strings.Index(vast42InLine, "<Creatives>")]),
 		"everything before the inserted elements is kept byte for byte")
 }
 
