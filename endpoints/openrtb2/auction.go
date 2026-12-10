@@ -1201,8 +1201,8 @@ func (deps *endpointDeps) validateSite(req *openrtb_ext.RequestWrapper) error {
 		return nil
 	}
 
-	if req.Site.ID == "" && req.Site.Page == "" {
-		return errors.New("request.site should include at least one of request.site.id or request.site.page.")
+	if req.Site.ID == "" && req.Site.Page == "" && req.Site.Domain == "" {
+		return errors.New("request.site should include at least one of request.site.id, request.site.page or request.site.domain.")
 	}
 	siteExt, err := req.GetSiteExt()
 	if err != nil {

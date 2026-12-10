@@ -41,7 +41,7 @@
   "outputRequestData": {},
   "validationErrors": [
     {
-      "Message": "incorrect First Party Data for bidder appnexus: Site object cannot set empty page if req.site.id is empty"
+      "Message": "incorrect First Party Data for bidder appnexus: Site object cannot set empty page if req.site.id and req.site.domain are empty"
     }
   ]
 }

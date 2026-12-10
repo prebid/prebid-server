@@ -571,9 +571,7 @@ func TestVideoEndpointValidationsSiteMissingRequiredField(t *testing.T) {
 			RequireExactDuration: true,
 			Pods:                 pods,
 		},
-		Site: &openrtb2.Site{
-			Domain: "pbs.com",
-		},
+		Site: &openrtb2.Site{},
 		IncludeBrandCategory: &openrtb_ext.IncludeBrandCategory{
 			PrimaryAdserver: 1,
 		},
@@ -584,7 +582,12 @@ func TestVideoEndpointValidationsSiteMissingRequiredField(t *testing.T) {
 	}
 
 	errors, podErrors := deps.validateVideoRequest(&req)
-	assert.Equal(t, "request.site missing required field: id or page", errors[0].Error(), "Site required fields error should be present")
+	assert.Equal(t, "request.site missing required field: id, page or domain", errors[0].Error(), "Site required fields error should be present")
+	assert.Len(t, podErrors, 0, "Pod errors should be empty")
+
+	req.Site = &openrtb2.Site{Domain: "pbs.com"}
+	errors, podErrors = deps.validateVideoRequest(&req)
+	assert.Empty(t, errors, "Site with only domain should pass site validation")
 	assert.Len(t, podErrors, 0, "Pod errors should be empty")
 }
 

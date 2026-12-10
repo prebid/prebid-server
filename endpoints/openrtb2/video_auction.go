@@ -837,8 +837,8 @@ func (deps *endpointDeps) validateVideoRequest(req *openrtb_ext.BidRequestVideo)
 	} else if req.App != nil && req.Site != nil {
 		err := errors.New("request.site or request.app must be defined, but not both")
 		errL = append(errL, err)
-	} else if req.Site != nil && req.Site.ID == "" && req.Site.Page == "" {
-		err := errors.New("request.site missing required field: id or page")
+	} else if req.Site != nil && req.Site.ID == "" && req.Site.Page == "" && req.Site.Domain == "" {
+		err := errors.New("request.site missing required field: id, page or domain")
 		errL = append(errL, err)
 	} else if req.App != nil {
 		if req.App.ID != "" {

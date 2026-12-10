@@ -324,9 +324,9 @@ func resolveSite(fpdConfig *openrtb_ext.ORTB2, bidRequestSite *openrtb2.Site, gl
 		}
 
 		// Re-Validate Site
-		if newSite.ID == "" && newSite.Page == "" {
+		if newSite.ID == "" && newSite.Page == "" && newSite.Domain == "" {
 			return nil, &errortypes.BadInput{
-				Message: fmt.Sprintf("incorrect First Party Data for bidder %s: Site object cannot set empty page if req.site.id is empty", bidderName),
+				Message: fmt.Sprintf("incorrect First Party Data for bidder %s: Site object cannot set empty page if req.site.id and req.site.domain are empty", bidderName),
 			}
 		}
 	}
