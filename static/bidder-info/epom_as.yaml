@@ -1,6 +1,6 @@
 # Epom is white-label: every network answers at its own subdomain of Epom's header-bidding
 # domain, named by imp.ext.bidder.networkId ("n" and the network number).
-endpoint: "https://{{.Host}}.eashb.com/hb/bid"
+endpoint: "https://{{.AccountID}}.eashb.com/hb/bid"
 maintainer:
   email: "support@epom.com"
 gvlVendorID: 849

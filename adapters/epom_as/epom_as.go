@@ -97,7 +97,7 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, reqInfo *adapters.E
 	for _, networkID := range networkOrder {
 		imps := impsByNetwork[networkID]
 
-		url, err := macros.ResolveMacros(a.endpointTemplate, macros.EndpointTemplateParams{Host: networkID})
+		url, err := macros.ResolveMacros(a.endpointTemplate, macros.EndpointTemplateParams{AccountID: networkID})
 		if err != nil {
 			errs = append(errs, err)
 			continue

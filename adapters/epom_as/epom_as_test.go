@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const testEndpoint = "https://{{.Host}}.eashb.com/hb/bid"
+const testEndpoint = "https://{{.AccountID}}.eashb.com/hb/bid"
 
 // End-to-end MakeRequests/MakeBids behaviour is exercised by the JSON fixtures
 // under epom_astest/exemplary and epom_astest/supplemental. The Go tests below
