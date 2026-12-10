@@ -102,7 +102,7 @@ func buildImpExt(impExt json.RawMessage, tagID string) (json.RawMessage, error) 
 		extMap = make(map[string]json.RawMessage)
 	}
 
-	bidderExt, err := json.Marshal(
+	bidderExt, err := jsonutil.Marshal(
 		map[string]interface{}{
 			"TagID":       tagID,
 			"placementId": tagID,
@@ -113,14 +113,14 @@ func buildImpExt(impExt json.RawMessage, tagID string) (json.RawMessage, error) 
 
 	extMap["bidder"] = bidderExt
 
-	return json.Marshal(extMap)
+	return jsonutil.Marshal(extMap)
 }
 
 func (a *AdprimeAdapter) makeRequest(request *openrtb2.BidRequest) (*adapters.RequestData, []error) {
 
 	var errs []error
 
-	reqJSON, err := json.Marshal(request)
+	reqJSON, err := jsonutil.Marshal(request)
 
 	if err != nil {
 		errs = append(errs, err)
