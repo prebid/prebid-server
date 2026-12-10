@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deal Scenario Matrix</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column; each section is a short rule plus one grid where rows are "what bids came" and columns are "what is switched on". */
+:root {
+  --bg: #f6f7fa; --panel: #ffffff; --fg: #1b2030; --muted: #5b6377; --line: #dfe3ec;
+  --accent: #3d4fd1; --accent-soft: #e8ebfb;
+  --deal: #0f7a55; --deal-soft: #dff3ea;
+  --open: #9a5b00; --open-soft: #fbedd3;
+  --stop: #6a35c9; --stop-soft: #ece3fb;
+  --unk: #a3324a; --unk-soft: #fbe3e8;
+  --code: #eef0f6;
+  --text: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12141b; --panel: #1a1d27; --fg: #e7e9f1; --muted: #9aa2b6; --line: #2c3142;
+  --accent: #8e9bff; --accent-soft: #252b52;
+  --deal: #5fd3a6; --deal-soft: #153a2d;
+  --open: #f0b95b; --open-soft: #3d2e10;
+  --stop: #b99bff; --stop-soft: #2e2350;
+  --unk: #ff8fa5; --unk-soft: #46202a;
+  --code: #242836; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12141b; --panel: #1a1d27; --fg: #e7e9f1; --muted: #9aa2b6; --line: #2c3142;
+  --accent: #8e9bff; --accent-soft: #252b52;
+  --deal: #5fd3a6; --deal-soft: #153a2d;
+  --open: #f0b95b; --open-soft: #3d2e10;
+  --stop: #b99bff; --stop-soft: #2e2350;
+  --unk: #ff8fa5; --unk-soft: #46202a;
+  --code: #242836; color-scheme: dark }
+
+body { background: var(--bg); color: var(--fg); font: 400 16px/1.55 var(--text);
+  padding-block: 28px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+main { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 36px; }
+h1 { font: 700 30px/1.2 var(--text); margin: 0; text-wrap: balance; }
+h2 { font: 700 21px/1.25 var(--text); margin: 0; text-wrap: balance; }
+h3 { font: 600 16px/1.3 var(--text); margin: 0; }
+p { margin: 0; max-width: 70ch; }
+section { display: flex; flex-direction: column; gap: 14px; }
+.lead { color: var(--muted); }
+code { font: 400 0.88em var(--mono); background: var(--code); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+.num { font-variant-numeric: tabular-nums; }
+
+.rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+.rule { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.rule b.n { font: 600 12px var(--mono); color: var(--accent); letter-spacing: .06em; }
+.rule p { font-size: 15px; }
+
+.note { background: var(--accent-soft); border-radius: 10px; padding: 12px 16px; font-size: 15px; }
+.note p { max-width: none; }
+.note.warn { background: var(--open-soft); }
+
+.words { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px 20px; font-size: 14.5px; }
+.words div { min-width: 0; }
+.words b { font-weight: 600; }
+
+.scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+tr:last-child > td { border-bottom: 0; }
+thead th { font: 600 12.5px var(--text); color: var(--muted); letter-spacing: .03em; background: var(--code); white-space: nowrap; }
+thead th small { display: block; font: 400 12px var(--mono); letter-spacing: 0; margin-top: 2px; }
+td.case { min-width: 230px; }
+td.res { min-width: 190px; }
+tr.group td { background: var(--bg); font: 600 12.5px var(--text); color: var(--muted); letter-spacing: .05em; text-transform: uppercase; padding-block: 7px; }
+.id { font: 600 12px var(--mono); color: var(--muted); margin-right: 6px; }
+.bids { display: flex; flex-direction: column; gap: 4px; margin-top: 5px; }
+.bid { font: 400 12.5px var(--mono); padding: 2px 7px; border-radius: 5px; width: fit-content; max-width: 100%; }
+.bid.d { background: var(--deal-soft); color: var(--deal); }
+.bid.o { background: var(--open-soft); color: var(--open); }
+.bid.x { background: var(--code); color: var(--muted); text-decoration: line-through; }
+
+.pill { display: inline-block; font: 600 12.5px var(--text); padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+.pill.d { background: var(--deal-soft); color: var(--deal); }
+.pill.o { background: var(--open-soft); color: var(--open); }
+.pill.s { background: var(--stop-soft); color: var(--stop); }
+.pill.f { background: var(--code); color: var(--muted); }
+.pill.u { background: var(--unk-soft); color: var(--unk); }
+.res .pills { display: flex; flex-wrap: wrap; gap: 5px; }
+.res .why { color: var(--muted); font-size: 13.5px; margin-top: 5px; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13.5px; color: var(--muted); align-items: center; }
+.legend span { display: inline-flex; gap: 6px; align-items: center; }
+
+ol.ladder { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; max-width: 70ch; }
+footer { color: var(--muted); font-size: 13.5px; border-top: 1px solid var(--line); padding-top: 14px; }
+footer p { max-width: none; }
+</style>
+<style>body{margin:0}</style>
+</head>
+<body>
+<main>
+<header style="display:flex;flex-direction:column;gap:10px">
+  <h1>Deal scenario matrix for Prebid Server ad server adapters</h1>
+  <p class="lead">Who wins the impression: the deal or the open market bid. The answer depends on the deal priority and on the request settings: <code>short_circuit</code>, auction mode, floor.</p>
+</header>
+
+<section>
+  <h2>Terms on this page</h2>
+  <div class="words">
+    <div><b>Deal</b>: a bid from a trusted ad server adapter. It carries deal metadata: type, priority, cpm.</div>
+    <div><b>Open bid</b>: an open market bid without a deal.</div>
+    <div><b>Priority</b>: an integer on the deal. Lower is higher priority. A bid without a deal counts as 12.</div>
+    <div><b>Guaranteed deal</b>: type 1 (sponsorship) or type 2 (reservation).</div>
+    <div><b>Non-guaranteed deal</b>: type 3 (non-reservation).</div>
+    <div><b>short_circuit</b>: a request setting. PBS ends the auction early and returns only the deal.</div>
+    <div><b>Deal value</b>: <code>priority_adjusted_cpm</code>; if absent, <code>cpm</code>; if absent, the bid price.</div>
+    <div><b>Floor</b>: the lowest price a bid must reach.</div>
+  </div>
+</section>
+
+<section>
+  <h2>Three rules behind the whole matrix</h2>
+  <div class="rules">
+    <div class="rule"><b class="n">RULE 1</b><h3>Priority first</h3><p>The lower number wins. The price does not matter here: a deal with priority 4 and price 4 beats an open bid with price 6.</p></div>
+    <div class="rule"><b class="n">RULE 2</b><h3>Equal priority: the higher value wins</h3><p>If the value is also equal, the ad server that is earlier in <code>apb</code> wins.</p></div>
+    <div class="rule"><b class="n">RULE 3</b><h3>short_circuit is decided per request</h3><p>PBS ends the auction early when every impression has a qualifying deal: a sponsorship, or a deal with priority at or below <code>max_priority</code>.</p></div>
+  </div>
+  <div class="note warn"><p><b>Note.</b> The deal type (guaranteed or not) does not decide the winner. Only the priority number does. A guaranteed deal wins because the ad server gives it a low priority number (a sponsorship normally has 4). One exception: a sponsorship always qualifies for <code>short_circuit</code>.</p></div>
+</section>
+
+<section>
+  <h2>1. Main matrix: deal against open bid</h2>
+  <p>Row: the bids for one impression. Column: the setting. The open bid has price 6 unless the row says otherwise.</p>
+  <div class="legend">
+    <span><i class="pill d">Deal wins</i></span>
+    <span><i class="pill o">Open bid wins</i></span>
+    <span><i class="pill s">Auction ended early</i> the response has only the deal</span>
+    <span><i class="pill f">Full auction</i> the response has all bids</span>
+  </div>
+  <div class="scroll"><table>
+    <thead><tr>
+      <th>Bids received</th>
+      <th>short_circuit off<small>short_circuit.enabled: false</small></th>
+      <th>short_circuit on, limit 4<small>enabled: true, max_priority: 4</small></th>
+      <th>short_circuit on, no limit<small>enabled: true, no max_priority</small></th>
+    </tr></thead>
+    <tbody>
+<tr class="group"><td colspan="4">Guaranteed deal</td></tr>
+<tr><td class="case"><span class="id">1</span>Sponsorship, cheaper than the open bid<div class="bids"><span class="bid d">deal: type 1, priority 4, price 4</span><span class="bid o">open bid: price 6</span></div></td><td class="res"><div class="pills"><i class="pill d">Deal wins</i><i class="pill f">Full auction</i></div><div class="why">4 is lower than 12</div></td><td class="res"><div class="pills"><i class="pill d">Deal wins</i><i class="pill s">Auction ended early</i></div><div class="why">A sponsorship always qualifies</div></td><td class="res"><div class="pills"><i class="pill d">Deal wins</i><i class="pill s">Auction ended early</i></div><div class="why">A sponsorship always qualifies</div></td></tr>
+<tr><td class="case"><span class="id">2</span>Sponsorship with a high priority number<div class="bids"><span class="bid d">deal: type 1, priority 10, price 4</span><span class="bid o">open bid: price 6</span></div></td><td class="res"><div class="pills"><i class="pill d">Deal wins</i><i class="pill f">Full auction</i></div><div class="why">10 is lower than 12</div></td><td class="res"><div class="pills"><i class="pill d">Deal wins</i><i class="pill s">Auction ended early</i></div><div class="why">10 is above the limit of 4, but a sponsorship always qualifies</div></td><td class="res"><div class="pills"><i class="pill d">Deal wins</i><i class="pill s">Auction ended early</i></div><div class="why">A sponsorship always qualifies</div></td></tr>
+<tr><td class="case"><span class="id">3</span>Reservation, priority within the limit<div class="bids"><span class="bid d">deal: type 2, priority 4, price 4</span><span class="bid o">open bid: price 6</span></div></td><td class="res"><div class="pills"><i class="pill d">Deal wins</i><i class="pill f">Full auction</i></div><div class="why">4 is lower than 12</div></td><td class="res"><div class="pills"><i class="pill d">Deal wins</i><i class="pill s">Auction ended early</i></div><div class="why">4 is not above the limit of 4</div></td><td class="res"><div class="pills"><i class="pill d">Deal wins</i><i class="pill f">Full auction</i></div><div class="why">Without a limit only a sponsorship qualifies. The deal wins on priority</div></td></tr>
+<tr><td class="case"><span class="id">4</span>Reservation, priority outside the limit<div class="bids"><span class="bid d">deal: type 2, priority 8, price 4</span><span class="bid o">open bid: price 6</span></div></td><td class="res"><div class="pills"><i class="pill d">Deal wins</i><i class="pill f">Full auction</i></div><div class="why">8 is lower than 12</div></td><td class="res"><div class="pills"><i class="pill d">Deal wins</i><i class="pill f">Full auction</i></div><div class="why">8 is above the limit of 4, so there is no short-circuit. The deal wins on priority</div></td><td class="res"><div class="pills"><i class="pill d">Deal wins</i><i class="pill f">Full auction</i></div><div class="why">Without a limit only a sponsorship qualifies</div></td></tr>
+<tr class="group"><td colspan="4">Non-guaranteed deal</td></tr>
+<tr><td class="case"><span class="id">5</span>No priority, cheaper than the open bid<div class="bids"><span class="bid d">deal: type 3, no priority, price 2</span><span class="bid o">open bid: price 6</span></div></td><td class="res"><div class="pills"><i class="pill o">Open bid wins</i><i class="pill f">Full auction</i></div><div class="why">Both are 12. Value 2 against 6</div></td><td class="res"><div class="pills"><i class="pill o">Open bid wins</i><i class="pill f">Full auction</i></div><div class="why">12 is above the limit of 4</div></td><td class="res"><div class="pills"><i class="pill o">Open bid wins</i><i class="pill f">Full auction</i></div><div class="why">Not a sponsorship</div></td></tr>
+<tr><td class="case"><span class="id">6</span>No priority, more expensive than the open bid<div class="bids"><span class="bid d">deal: type 3, no priority, price 8</span><span class="bid o">open bid: price 6</span></div></td><td class="res"><div class="pills"><i class="pill d">Deal wins</i><i class="pill f">Full auction</i></div><div class="why">Both are 12. Value 8 against 6</div></td><td class="res"><div class="pills"><i class="pill d">Deal wins</i><i class="pill f">Full auction</i></div><div class="why">12 is above the limit of 4. The deal wins on price</div></td><td class="res"><div class="pills"><i class="pill d">Deal wins</i><i class="pill f">Full auction</i></div><div class="why">The deal wins on price</div></td></tr>
+<tr><td class="case"><span class="id">7</span>No priority, lower price but higher value<div class="bids"><span class="bid d">deal: type 3, no priority, price 2, priority_adjusted_cpm 7</span><span class="bid o">open bid: price 6</span></div></td><td class="res"><div class="pills"><i class="pill d">Deal wins</i><i class="pill f">Full auction</i></div><div class="why">Both are 12. Value 7 against 6</div></td><td class="res"><div class="pills"><i class="pill d">Deal wins</i><i class="pill f">Full auction</i></div><div class="why">12 is above the limit of 4</div></td><td class="res"><div class="pills"><i class="pill d">Deal wins</i><i class="pill f">Full auction</i></div><div class="why">Not a sponsorship</div></td></tr>
+<tr><td class="case"><span class="id">8</span>Priority 8, cheaper than the open bid<div class="bids"><span class="bid d">deal: type 3, priority 8, price 2</span><span class="bid o">open bid: price 6</span></div></td><td class="res"><div class="pills"><i class="pill d">Deal wins</i><i class="pill f">Full auction</i></div><div class="why">8 is lower than 12. The price does not matter</div></td><td class="res"><div class="pills"><i class="pill d">Deal wins</i><i class="pill f">Full auction</i></div><div class="why">8 is above the limit of 4</div></td><td class="res"><div class="pills"><i class="pill d">Deal wins</i><i class="pill f">Full auction</i></div><div class="why">Not a sponsorship</div></td></tr>
+<tr><td class="case"><span class="id">9</span>Priority 3, cheaper than the open bid<div class="bids"><span class="bid d">deal: type 3, priority 3, price 2</span><span class="bid o">open bid: price 6</span></div></td><td class="res"><div class="pills"><i class="pill d">Deal wins</i><i class="pill f">Full auction</i></div><div class="why">3 is lower than 12</div></td><td class="res"><div class="pills"><i class="pill d">Deal wins</i><i class="pill s">Auction ended early</i></div><div class="why">3 is not above the limit of 4. The deal type does not matter here</div></td><td class="res"><div class="pills"><i class="pill d">Deal wins</i><i class="pill f">Full auction</i></div><div class="why">Not a sponsorship</div></td></tr>
+<tr class="group"><td colspan="4">Deal that PBS did not accept</td></tr>
+<tr><td class="case"><span class="id">10</span>The ad server is not in <code>apb</code><div class="bids"><span class="bid x">deal: type 1, priority 1</span><span class="bid o">its bid without the deal: price 4</span><span class="bid o">open bid: price 6</span></div></td><td class="res"><div class="pills"><i class="pill o">Open bid wins</i><i class="pill f">Full auction</i></div><div class="why">PBS removed the deal. Both are 12. Price 4 against 6</div></td><td class="res"><div class="pills"><i class="pill o">Open bid wins</i><i class="pill f">Full auction</i></div><div class="why">A removed deal does not qualify</div></td><td class="res"><div class="pills"><i class="pill o">Open bid wins</i><i class="pill f">Full auction</i></div><div class="why">A removed deal does not qualify</div></td></tr>
+<tr><td class="case"><span class="id">11</span>Invalid deal (sponsorship without <code>cpm</code>)<div class="bids"><span class="bid x">deal: type 1, no cpm</span><span class="bid o">its bid without the deal: price 4</span><span class="bid o">open bid: price 6</span></div></td><td class="res"><div class="pills"><i class="pill o">Open bid wins</i><i class="pill f">Full auction</i></div><div class="why">PBS removed the deal. Price 4 against 6</div></td><td class="res"><div class="pills"><i class="pill o">Open bid wins</i><i class="pill f">Full auction</i></div><div class="why">A removed deal does not qualify</div></td><td class="res"><div class="pills"><i class="pill o">Open bid wins</i><i class="pill f">Full auction</i></div><div class="why">A removed deal does not qualify</div></td></tr>
+<tr class="group"><td colspan="4">Other cases</td></tr>
+<tr><td class="case"><span class="id">12</span>The ad server returned no bid<div class="bids"><span class="bid o">open bid: price 6</span></div></td><td class="res"><div class="pills"><i class="pill o">Open bid wins</i><i class="pill f">Full auction</i></div></td><td class="res"><div class="pills"><i class="pill o">Open bid wins</i><i class="pill f">Full auction</i></div></td><td class="res"><div class="pills"><i class="pill o">Open bid wins</i><i class="pill f">Full auction</i></div></td></tr>
+<tr><td class="case"><span class="id">13</span>House ad with price 0<div class="bids"><span class="bid d">deal: type 4, priority 14, price 0</span><span class="bid o">open bid: price 1.5</span></div></td><td class="res"><div class="pills"><i class="pill o">Open bid wins</i><i class="pill f">Full auction</i></div><div class="why">14 is higher than 12. A house ad is the last choice</div></td><td class="res"><div class="pills"><i class="pill o">Open bid wins</i><i class="pill f">Full auction</i></div><div class="why">14 is above the limit of 4</div></td><td class="res"><div class="pills"><i class="pill o">Open bid wins</i><i class="pill f">Full auction</i></div><div class="why">Not a sponsorship</div></td></tr>
+<tr><td class="case"><span class="id">14</span>Master switch is off (<code>ap: false</code>)<div class="bids"><span class="bid x">deal: type 1, priority 1</span><span class="bid o">its bid without the deal: price 4</span><span class="bid o">open bid: price 6</span></div></td><td class="res"><div class="pills"><i class="pill o">Open bid wins</i><i class="pill f">Full auction</i></div><div class="why">PBS does not look at deals at all</div></td><td class="res"><div class="pills"><i class="pill o">Open bid wins</i><i class="pill f">Full auction</i></div><div class="why"><code>short_circuit</code> does nothing without <code>ap</code></div></td><td class="res"><div class="pills"><i class="pill o">Open bid wins</i><i class="pill f">Full auction</i></div><div class="why"><code>short_circuit</code> does nothing without <code>ap</code></div></td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><p><b>Who picks the winner after a full auction.</b> PBS returns all bids. On a page with Prebid.js, Prebid.js picks the winner. For AMP, the mobile SDKs and server-to-server callers, PBS picks the winner. Both must use the same rules.</p></div>
+</section>
+
+<section>
+  <h2>2. short_circuit with several impressions</h2>
+  <p>PBS decides once for the whole request. One impression without a qualifying deal means a full auction for all impressions. Settings: <code>short_circuit</code> on, limit 4.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Impression 1</th><th>Impression 2</th><th>What PBS does</th><th>Who wins</th></tr></thead>
+    <tbody>
+    <tr><td><span class="bid d">deal: type 1, priority 4</span></td><td><span class="bid d">deal: type 2, priority 3</span></td>
+      <td><i class="pill s">Auction ended early</i></td><td>The deals on both impressions</td></tr>
+    <tr><td><span class="bid d">deal: type 1, priority 4</span></td><td><span class="bid o">open bids only</span></td>
+      <td><i class="pill f">Full auction</i> for both impressions</td><td>Impression 1: the deal, on priority. Impression 2: the highest open bid</td></tr>
+    <tr><td><span class="bid d">deal: type 1, priority 4</span></td><td><span class="bid d">deal: type 2, priority 8</span></td>
+      <td><i class="pill f">Full auction</i> for both impressions</td><td>The deals on both impressions, on priority</td></tr>
+    </tbody>
+  </table></div>
+  <p>If several deals qualify for one impression, PBS keeps all of them and drops the other bids of that impression.</p>
+</section>
+
+<section>
+  <h2>3. What short_circuit does to the other bidders</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Auction mode</th><th>How PBS calls the bidders</th><th>When short_circuit applies</th></tr></thead>
+    <tbody>
+    <tr><td><code>parallel</code> (default)</td><td>All together, one timeout</td><td>PBS stops waiting for the other bidders and discards the bids they already returned</td></tr>
+    <tr><td><code>pre-auction</code></td><td>Ad servers first, then the rest</td><td>PBS does not call the other bidders at all</td></tr>
+    </tbody>
+  </table></div>
+  <p>In both modes the response has <code>ext.prebid.as.short_circuited: true</code>. With debug on, PBS lists the bidders it skipped.</p>
+</section>
+
+<section>
+  <h2>4. Two deals with equal priority</h2>
+  <p>Rule 2 applies. PBS compares in this order:</p>
+  <ol class="ladder">
+    <li>Priority. The lower number wins.</li>
+    <li>With <code>preferdeals</code> in the request: a bid with a deal id wins.</li>
+    <li>Value: <code>priority_adjusted_cpm</code>, else <code>cpm</code>, else the bid price. The higher value wins.</li>
+    <li>Position of the ad server in <code>apb</code>. The first one wins.</li>
+  </ol>
+  <div class="scroll"><table>
+    <thead><tr><th>First in apb</th><th>Second in apb</th><th>Winner</th><th>Why</th></tr></thead>
+    <tbody>
+    <tr><td><span class="bid d">type 1, priority 10</span></td><td><span class="bid d">type 2, priority 4</span></td><td>Second</td><td>4 is lower than 10. A sponsorship does not win by its type</td></tr>
+    <tr><td><span class="bid d">priority 4, value 9</span></td><td><span class="bid d">priority 4, value 12.5</span></td><td>Second</td><td>Equal priority. Value 12.5 against 9</td></tr>
+    <tr><td><span class="bid d">priority 4, value 9</span></td><td><span class="bid d">priority 4, value 9</span></td><td>First</td><td>All equal. It is earlier in the list</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Priority offsets (<code>priority_offsets</code>)</h3>
+  <p>PBS can add an integer to every priority that one ad server returns. A negative offset raises its deals. PBS uses the result for ranking and for <code>short_circuit</code>.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Deal</th><th>Offset</th><th>Effective priority in PBS</th><th>Result</th></tr></thead>
+    <tbody>
+    <tr><td><span class="bid d">type 2, priority 6</span></td><td class="num">−2</td><td class="num">4</td><td>With a limit of 4 the deal qualifies for <code>short_circuit</code></td></tr>
+    <tr><td><span class="bid d">type 2, priority 4</span></td><td class="num">+1</td><td class="num">5</td><td>With a limit of 4 the deal does not qualify</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note warn"><p><b>Caveat.</b> The response keeps the priority without the offset, and Prebid.js sees only that. Example: the first deal has priority 4 and no offset, the second has priority 2 and offset +3. PBS picks the first (4 against 5). Prebid.js picks the second (2 against 4). This follows from decision D18 of the draft spec.</p></div>
+</section>
+
+<section>
+  <h2>5. Auction mode and floor</h2>
+  <p>Example: a type 2 deal with priority 4, <code>cpm</code> 10 and <code>priority_adjusted_cpm</code> 12.5. The impression floor is 1. An open market bidder wants to bid 6.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Mode</th><th>Deal floor off<small>floor.enabled: false</small></th><th>Deal floor on<small>floor.enabled: true</small></th></tr></thead>
+    <tbody>
+    <tr><td><code>parallel</code></td>
+      <td class="res">Floor for the other bidders: <b class="num">1</b><div class="why">The bid of 6 arrives. The deal wins on priority</div></td>
+      <td class="res">Floor for the other bidders: <b class="num">1</b><div class="why">The setting has no effect: PBS calls all bidders at the same time, so the deal value is not known yet</div></td></tr>
+    <tr><td><code>pre-auction</code></td>
+      <td class="res">Floor for the other bidders: <b class="num">1</b><div class="why">The bid of 6 arrives. The deal wins on priority</div></td>
+      <td class="res">Floor for the other bidders: <b class="num">12.5</b><div class="why">The bid of 6 is below the floor and does not reach the response. The deal stays and competes in the ranking</div></td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>How PBS derives the floor (<code>pre-auction</code> only, deal floor on)</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Case</th><th>Floor for the other bidders</th><th>Why</th></tr></thead>
+    <tbody>
+    <tr><td><code>floor.source: priority_adjusted_cpm</code> (default)</td><td class="num">12.5</td><td>PBS takes <code>priority_adjusted_cpm</code></td></tr>
+    <tr><td><code>floor.source: cpm</code></td><td class="num">10</td><td>PBS takes <code>cpm</code></td></tr>
+    <tr><td>The deal has no <code>priority_adjusted_cpm</code></td><td class="num">10</td><td>PBS falls back to <code>cpm</code></td></tr>
+    <tr><td>The impression floor is already 15</td><td class="num">15</td><td>PBS keeps the higher of the two</td></tr>
+    <tr><td>Two ad servers: 9 and 12.5</td><td class="num">12.5</td><td>PBS takes the highest value across all deals</td></tr>
+    <tr><td>The deal was removed (ad server not in <code>apb</code>)</td><td class="num">1</td><td>A removed deal sets no floor</td></tr>
+    <tr><td>The deal has neither <code>cpm</code> nor <code>priority_adjusted_cpm</code></td><td><i class="pill u">Not defined</i></td><td>The draft spec does not cover this case</td></tr>
+    </tbody>
+  </table></div>
+  <p>When PBS raises the floor, the response reports it in <code>ext.prebid.as.derived_floors</code>: the floor, the currency and the ad server. The ad servers do not see the new floor: they have already responded.</p>
+
+  <h3>Timeouts in <code>pre-auction</code> mode</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Case (request tmax is 1000 ms)</th><th>Ad servers</th><th>Other bidders</th></tr></thead>
+    <tbody>
+    <tr><td><code>tmax_ms: 150</code></td><td>Up to 150 ms</td><td>The remaining time</td></tr>
+    <tr><td>No <code>tmax_ms</code></td><td>Take what they need from the shared 1000 ms</td><td>The remaining time</td></tr>
+    <tr><td>An ad server is late</td><td>PBS proceeds with whatever responded</td><td>The remaining time</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>6. When PBS removes a deal</h2>
+  <p>PBS removes only the deal metadata. The bid stays and competes as an open bid with priority 12.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Case</th><th>Deal</th><th>Reason in debug</th></tr></thead>
+    <tbody>
+    <tr><td>Ad server in <code>apb</code>, valid deal, <code>dealid</code> set</td><td><i class="pill d">Kept</i> with <code>source: adserver</code></td><td>none</td></tr>
+    <tr><td>Ad server not in <code>apb</code></td><td><i class="pill o">Removed</i></td><td><code>bidder ... is not in request.ext.prebid.as.apb</code></td></tr>
+    <tr><td>Sponsorship or reservation without <code>cpm</code></td><td><i class="pill o">Removed</i></td><td><code>deal cpm is required for sponsorship and reservation deals</code></td></tr>
+    <tr><td>Bid without <code>dealid</code></td><td><i class="pill o">Removed</i></td><td><code>deal metadata requires a non-empty bid.dealid</code></td></tr>
+    <tr><td>Type outside 0..4</td><td><i class="pill o">Removed</i></td><td><code>deal type must be an integer from 0 to 4</code></td></tr>
+    <tr><td>Bid under an alternate bidder code</td><td><i class="pill o">Removed</i></td><td><code>seat ... is an alternate bidder code of ...</code></td></tr>
+    <tr><td><code>ap: false</code> or no <code>ext.prebid.as</code></td><td><i class="pill o">Removed</i></td><td>no reason</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>Not covered by the draft spec</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Question</th><th>What is known</th></tr></thead>
+    <tbody>
+    <tr><td>Which floor does a deal without <code>cpm</code> and <code>priority_adjusted_cpm</code> give?</td><td>The spec names only these two fields</td></tr>
+    <tr><td>Does a priority offset apply to a bidder that is not in <code>apb</code>?</td><td>The example in the spec uses a listed bidder</td></tr>
+    <tr><td>How does the ranking in PBS work together with the existing <code>preferdeals</code> setting?</td><td>The spec says reviewers need to agree on it. PBS-Go checks it after the priority</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+</main>
+</body>
+</html>

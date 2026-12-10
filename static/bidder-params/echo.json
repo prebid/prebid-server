@@ -1,0 +1,6 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "Echo Params",
+  "description": "A schema which validates params accepted by the echo adapter. The params go unchanged to the simulated bidder, which decides what they mean",
+  "type": "object"
+}

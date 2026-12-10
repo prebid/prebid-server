@@ -31,6 +31,49 @@ type ExtResponseDebug struct {
 	HttpCalls map[BidderName][]*ExtHttpCall `json:"httpcalls,omitempty"`
 	// Request after resolution of stored requests and debug overrides
 	ResolvedRequest json.RawMessage `json:"resolvedrequest,omitempty"`
+	// Debug output for ad server adapters
+	AdServer *ExtResponseDebugAdServer `json:"as,omitempty"`
+}
+
+// ExtResponseDebugAdServer defines the contract for bidresponse.ext.debug.as
+type ExtResponseDebugAdServer struct {
+	StrippedDeals []ExtResponseDebugAdServerStrippedDeal `json:"stripped,omitempty"`
+	// Bidders left out by a short-circuit
+	SkippedBidders []string `json:"skipped,omitempty"`
+	// Phases is nil when all bidders were called in one phase
+	Phases *ExtResponseDebugAdServerPhases `json:"phases,omitempty"`
+	// Floors is keyed by imp id
+	Floors map[string]ExtResponseDebugAdServerFloor `json:"floors,omitempty"`
+}
+
+// ExtResponseDebugAdServerPhases defines the contract for bidresponse.ext.debug.as.phases
+type ExtResponseDebugAdServerPhases struct {
+	AdServerMS int64 `json:"adserver_ms"`
+	// BiddersMS is nil when the other bidders were not called
+	BiddersMS *int64 `json:"bidders_ms,omitempty"`
+}
+
+// ExtResponseDebugAdServerFloor defines the contract for bidresponse.ext.debug.as.floors.{impid}
+type ExtResponseDebugAdServerFloor struct {
+	// Floor of the request before the deals were applied
+	Floor float64                             `json:"floor"`
+	Cur   string                              `json:"cur"`
+	Deals []ExtResponseDebugAdServerFloorDeal `json:"deals"`
+}
+
+// ExtResponseDebugAdServerFloorDeal defines the contract for bidresponse.ext.debug.as.floors.{impid}.deals[i]
+type ExtResponseDebugAdServerFloorDeal struct {
+	Bidder string  `json:"bidder"`
+	DealID string  `json:"dealid"`
+	Value  float64 `json:"value"`
+}
+
+// ExtResponseDebugAdServerStrippedDeal defines the contract for bidresponse.ext.debug.as.stripped[i]
+type ExtResponseDebugAdServerStrippedDeal struct {
+	Seat   string `json:"seat"`
+	ImpID  string `json:"impid"`
+	BidID  string `json:"bidid"`
+	Reason string `json:"reason"`
 }
 
 // ExtResponseSyncData defines the contract for bidresponse.ext.usersync.{bidder}
@@ -48,7 +91,22 @@ type ExtResponsePrebid struct {
 	Fledge           *Fledge           `json:"fledge,omitempty"`
 	Targeting        map[string]string `json:"targeting,omitempty"`
 	// SeatNonBid holds the array of Bids which are either rejected, no bids inside bidresponse.ext.prebid.seatnonbid
-	SeatNonBid []SeatNonBid `json:"seatnonbid,omitempty"`
+	SeatNonBid []SeatNonBid               `json:"seatnonbid,omitempty"`
+	AdServer   *ExtResponsePrebidAdServer `json:"as,omitempty"`
+}
+
+// ExtResponsePrebidAdServer defines the contract for bidresponse.ext.prebid.as
+type ExtResponsePrebidAdServer struct {
+	Mode           string `json:"mode,omitempty"`
+	ShortCircuited bool   `json:"short_circuited"`
+	// DerivedFloors is keyed by imp id
+	DerivedFloors map[string]ExtResponsePrebidAdServerFloor `json:"derived_floors,omitempty"`
+}
+
+type ExtResponsePrebidAdServerFloor struct {
+	Floor  float64 `json:"floor"`
+	Cur    string  `json:"cur"`
+	Bidder string  `json:"bidder"`
 }
 
 // FledgeResponse defines the contract for bidresponse.ext.fledge

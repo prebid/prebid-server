@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>002_ad_server_deals</title>
+    <style>
+        :root {
+            --bg: #f5f6f8;
+            --card: #ffffff;
+            --text: #1d2330;
+            --muted: #667085;
+            --line: #e3e6eb;
+            --code: #f0f2f5;
+            --accent: #3b5bdb;
+            --ok: #1f7a4d;
+            --ok-bg: #e3f4ea;
+            --bad: #b42318;
+            --bad-bg: #fde8e6;
+            --neutral-bg: #eef0f3;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #14171c;
+                --card: #1d2128;
+                --text: #e6e8eb;
+                --muted: #9aa3b2;
+                --line: #2e333c;
+                --code: #262b33;
+                --accent: #8ea6ff;
+                --ok: #7fd6a4;
+                --ok-bg: #1d3328;
+                --bad: #ff9b91;
+                --bad-bg: #3a2220;
+                --neutral-bg: #2a2f37;
+            }
+        }
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            margin: 0;
+            padding: 32px 16px;
+            background: var(--bg);
+            color: var(--text);
+            font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+        main {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        h1 {
+            margin: 0 0 4px;
+            font-size: 26px;
+        }
+        .subtitle {
+            margin: 0 0 24px;
+            color: var(--muted);
+        }
+        code {
+            padding: 1px 5px;
+            border-radius: 4px;
+            background: var(--code);
+            font: 13px ui-monospace, SFMono-Regular, Menlo, monospace;
+        }
+        .flow {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+        .flow .step {
+            padding: 8px 14px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: var(--card);
+            font-weight: 600;
+        }
+        .flow .step small {
+            display: block;
+            color: var(--muted);
+            font-weight: 400;
+        }
+        .flow .arrow {
+            color: var(--muted);
+        }
+        .panel {
+            margin-bottom: 24px;
+            padding: 16px 20px;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            background: var(--card);
+        }
+        .panel p {
+            margin: 0 0 8px;
+        }
+        .panel p:last-child {
+            margin-bottom: 0;
+        }
+        .grid {
+            display: grid;
+            grid-auto-rows: 1fr;
+            grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+            gap: 16px;
+        }
+        .card {
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            padding: 16px;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            background: var(--card);
+        }
+        .card h2 {
+            margin: 0;
+            font-size: 16px;
+            overflow-wrap: anywhere;
+        }
+        .note {
+            margin: 0;
+            min-height: 63px;
+            color: var(--muted);
+            font-size: 14px;
+        }
+        .bids {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .bid {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            min-height: 162px;
+            padding: 10px 12px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+        }
+        .bid.winner {
+            border-color: var(--accent);
+            background: var(--code);
+        }
+        .role {
+            color: var(--muted);
+            font-size: 13px;
+        }
+        .bid-head {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+        .price {
+            margin-left: auto;
+        }
+        .badge.bidder {
+            max-width: 100%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            flex: none;
+            border: 1px solid var(--accent);
+            background: none;
+            font-size: 13px;
+        }
+        .price {
+            white-space: nowrap;
+        }
+        .ad {
+            margin-top: auto;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 250px;
+            border: 1px dashed var(--line);
+            border-radius: 6px;
+            color: var(--muted);
+            overflow: hidden;
+        }
+        .ad iframe {
+            border: 0;
+        }
+        .badge {
+            padding: 2px 10px;
+            border-radius: 999px;
+            background: var(--neutral-bg);
+            font-size: 12px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .badge.ok {
+            background: var(--ok-bg);
+            color: var(--ok);
+        }
+        .badge.bad {
+            background: var(--bad-bg);
+            color: var(--bad);
+        }
+        .badge.type {
+            color: var(--accent);
+        }
+        .badge.detail {
+            max-width: 100%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            background: none;
+            border: 1px solid var(--line);
+            color: var(--muted);
+            font-weight: 400;
+        }
+        .badge.win {
+            background: var(--accent);
+            color: var(--card);
+        }
+        .badges {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        h2.section {
+            margin: 32px 0 4px;
+            font-size: 20px;
+        }
+        .config {
+            margin: 0;
+            padding: 8px 10px;
+            border-radius: 6px;
+            background: var(--code);
+            font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+    </style>
+    <!-- needs a release that sends ext.prebid.as and reads bid.ext.prebid.deal (prebid/Prebid.js#15816) -->
+    <script src="//cdn.jsdelivr.net/npm/prebid.js@11.53.0/dist/not-for-prod/prebid.js" defer></script>
+    <script defer>
+        // every bidder is an alias of the echo adapter; the params tell echoserver what to answer
+        var scenarios = [{
+            code: 'guaranteed-deal',
+            title: 'Guaranteed deal, higher open bid',
+            note: 'The ad server returns a sponsorship with priority 1. An open market bid has a higher price.',
+            bids: {
+                echoadserver: { price: 4, dealid: 'sponsorship-1', deal: { type: 1, cpm: 20, priority: 1 } },
+                echossp: { price: 6 }
+            }
+        }, {
+            code: 'non-guaranteed-deal',
+            title: 'Non-guaranteed deal, higher open bid',
+            note: 'The ad server returns a non-reservation deal with priority 8. An open market bid has a higher price.',
+            bids: {
+                echoadserver: { price: 2, dealid: 'pmp-1', deal: { type: 3, priority: 8 } },
+                echossp: { price: 6 }
+            }
+        }, {
+            code: 'reservation-deal',
+            title: 'Reservation deal with pacing',
+            note: 'The deal has a priority adjusted cpm and an on schedule value.',
+            bids: {
+                echoadserver: { price: 3, dealid: 'reservation-1', deal: { type: 2, cpm: 10, priority_adjusted_cpm: 12.5, on_schedule: 0.8, priority: 4 } },
+                echossp: {}
+            }
+        }, {
+            code: 'untrusted-bidder',
+            title: 'Deal from a bidder that is not trusted',
+            note: 'echountrusted is not in allowPriorityBids, so Prebid Server removes its deal and keeps the bid. The bid wins on price.',
+            bids: {
+                echountrusted: { price: 4, dealid: 'sponsorship-2', deal: { type: 1, cpm: 20, priority: 1 } },
+                echossp: { price: 1.5 }
+            }
+        }, {
+            code: 'untrusted-bidder-lower-bid',
+            title: 'Deal from a bidder that is not trusted, higher open bid',
+            note: 'Without its deal the bid of echountrusted is an open market bid. The higher bid of echossp wins.',
+            bids: {
+                echountrusted: { price: 1.5, dealid: 'sponsorship-4', deal: { type: 1, cpm: 20, priority: 1 } },
+                echossp: { price: 4 }
+            }
+        }, {
+            code: 'invalid-deal',
+            title: 'Invalid deal',
+            note: 'A sponsorship needs a cpm, so Prebid Server removes the deal and keeps the bid.',
+            bids: {
+                echoadserver: { price: 4, dealid: 'sponsorship-3', deal: { type: 1, priority: 1 } },
+                echossp: {}
+            }
+        }, {
+            code: 'open-market-only',
+            title: 'Open market only',
+            note: 'No deals. Both bidders return a random price.',
+            bids: {
+                echossp: {},
+                echossp2: {}
+            }
+        }, {
+            code: 'no-bids',
+            title: 'No bids',
+            note: 'Nobody bids.',
+            bids: {
+                echoadserver: { nobid: true },
+                echossp: { nobid: true }
+            }
+        }];
+
+        // the role each alias plays on this page
+        var roles = {
+            echoadserver: 'ad server, trusted',
+            echossp: 'SSP, open market',
+            echossp2: 'second SSP, open market',
+            echountrusted: 'ad server, not trusted'
+        };
+
+        var aliases = Object.keys(roles);
+
+        var dealTypes = ['unknown', 'sponsorship', 'reservation', 'non-reservation', 'house'];
+
+        var adUnits = scenarios.map(function (scenario) {
+            return {
+                code: scenario.code,
+                mediaTypes: {
+                    banner: {
+                        sizes: [[300, 250]]
+                    }
+                },
+                bids: Object.keys(scenario.bids).map(function (bidder) {
+                    return { bidder: bidder, params: scenario.bids[bidder] };
+                })
+            };
+        });
+
+        function escapeHtml(value) {
+            return String(value).replace(/[&<>"]/g, function (c) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+            });
+        }
+
+        function dealBadges(bid) {
+            var deal = bid.meta.deal;
+            if (deal) {
+                return '<span class="badge type">' + escapeHtml(dealTypes[deal.type] || 'type ' + deal.type) + '</span>' +
+                    '<span class="badge ok">source: ' + escapeHtml(deal.source) + '</span>';
+            }
+            if (bid.dealId) {
+                return '<span class="badge bad">deal metadata removed, bid kept</span>';
+            }
+            return '<span class="badge">no deal</span>';
+        }
+
+        function dealDetails(bid) {
+            var parts = bid.dealId ? ['deal ID ' + bid.dealId] : [];
+            var deal = bid.meta.deal;
+            if (deal) {
+                if (deal.cpm !== undefined) parts.push('cpm ' + deal.cpm);
+                if (deal.priorityAdjustedCpm !== undefined) parts.push('priority cpm ' + deal.priorityAdjustedCpm);
+                if (deal.onSchedule !== undefined) parts.push('on schedule ' + deal.onSchedule);
+                if (deal.priority !== undefined) parts.push('priority ' + deal.priority);
+            }
+            return parts.map(function (part) {
+                return '<span class="badge detail">' + escapeHtml(part) + '</span>';
+            }).join('');
+        }
+
+        // every bidder gets the same lines: name and price, role, badges, details
+        function bidRows(scenario, bids, winner) {
+            return '<div class="bids">' + Object.keys(scenario.bids).map(function (bidder) {
+                var bid = bids.filter(function (b) { return b.bidderCode === bidder; })[0];
+                if (!bid) {
+                    return '<div class="bid"><div class="bid-head"><span class="badge bidder">' + bidder + '</span></div>' +
+                        '<div class="role">' + roles[bidder] + '</div>' +
+                        '<div class="badges"><span class="badge">no bid</span></div></div>';
+                }
+                return '<div class="bid' + (bid === winner ? ' winner' : '') + '"><div class="bid-head"><span class="badge bidder">' + bidder + '</span>' +
+                    (bid === winner ? '<span class="badge win">Prebid.js winner</span>' : '') +
+                    '<span class="price">' + bid.cpm.toFixed(2) + ' ' + escapeHtml(bid.currency) + '</span></div>' +
+                    '<div class="role">' + roles[bidder] + '</div>' +
+                    '<div class="badges">' + dealBadges(bid) + '</div>' +
+                    '<div class="badges">' + dealDetails(bid) + '</div></div>';
+            }).join('') + '</div>';
+        }
+
+        function showResults() {
+            var responses = pbjs.getBidResponses();
+            // getBestBids ranks by deal priority first; getHighestCpmBids looks at the price only
+            var best = pbjs.getBestBids();
+            var winners = {};
+            document.getElementById('cards').innerHTML = scenarios.map(function (scenario) {
+                var bids = (responses[scenario.code] || {}).bids || [];
+                var winner = winners[scenario.code] = best.filter(function (b) { return b.adUnitCode === scenario.code; })[0];
+                return '<section class="card" id="' + scenario.code + '">' +
+                    '<header><h2>' + scenario.title + '</h2></header>' +
+                    '<p class="note">' + scenario.note + '</p>' +
+                    bidRows(scenario, bids, winner) +
+                    '<div class="ad">' + (winner ? '' : 'no bid') + '</div>' +
+                    '</section>';
+            }).join('');
+            Object.keys(winners).forEach(function (code) {
+                if (winners[code]) {
+                    renderOne(winners[code]);
+                }
+            });
+        }
+
+        function renderOne(bid) {
+            var slot = document.querySelector('#' + bid.adUnitCode + ' .ad');
+            var iframe = document.createElement('iframe');
+            iframe.scrolling = 'no';
+            iframe.width = '300';
+            iframe.height = '250';
+            iframe.title = '3rd party ad content';
+            slot.appendChild(iframe);
+            pbjs.renderAd(iframe.contentWindow.document, bid.adId);
+        }
+    </script>
+    <script defer>
+        // one request to Prebid Server per scenario: mode, short_circuit and floor apply to the whole request
+        var serverScenarios = [{
+            code: 'server-priority',
+            title: 'Deal priority beats a higher price',
+            note: 'A sponsorship with priority 1 and price 4 against an open market bid of 6. Prebid Server ranks by deal priority first.',
+            as: {},
+            bids: {
+                echoadserver: { price: 4, dealid: 'sponsorship-1', deal: { type: 1, cpm: 20, priority: 1 } },
+                echossp: { price: 6 }
+            }
+        }, {
+            code: 'server-offset',
+            title: 'Priority offset',
+            note: 'The deal has priority 4. The offset of 10 for echoadserver makes it 14, which is behind an open market bid at 12.',
+            as: { priority_offsets: { echoadserver: 10 } },
+            bids: {
+                echoadserver: { price: 4, dealid: 'reservation-1', deal: { type: 2, cpm: 10, priority: 4 } },
+                echossp: { price: 6 }
+            }
+        }, {
+            code: 'server-short-circuit',
+            title: 'Short-circuit',
+            note: 'Pre-auction mode calls the ad server first. It returns a sponsorship, so Prebid Server does not call echossp.',
+            as: { mode: 'pre-auction', short_circuit: { enabled: true } },
+            bids: {
+                echoadserver: { price: 4, dealid: 'sponsorship-1', deal: { type: 1, cpm: 20, priority: 1 } },
+                echossp: { price: 6 }
+            }
+        }, {
+            code: 'server-short-circuit-limit',
+            title: 'Short-circuit, deal behind max_priority',
+            note: 'The deal has priority 8 and max_priority is 4, so the full auction runs. The deal still wins: 8 is ahead of 12.',
+            as: { mode: 'pre-auction', short_circuit: { enabled: true, max_priority: 4 } },
+            bids: {
+                echoadserver: { price: 4, dealid: 'reservation-1', deal: { type: 2, cpm: 10, priority: 8 } },
+                echossp: { price: 6 }
+            }
+        }, {
+            code: 'server-floor',
+            title: 'Floor from the deal',
+            note: 'The impression floor is 1. The deal has a priority adjusted cpm of 12.5, which becomes the floor for echossp. Its bid of 6 is rejected.',
+            as: { mode: 'pre-auction', floor: { enabled: true } },
+            floor: 1,
+            bids: {
+                echoadserver: { price: 4, dealid: 'reservation-1', deal: { type: 2, cpm: 10, priority_adjusted_cpm: 12.5, priority: 12 } },
+                echossp: { price: 6 }
+            }
+        }, {
+            code: 'server-floor-passed',
+            title: 'Floor from the deal, higher open bid',
+            note: 'The same deal with priority 12. echossp bids 15, which is above the floor of 12.5 and above the deal value, so it wins.',
+            as: { mode: 'pre-auction', floor: { enabled: true } },
+            floor: 1,
+            bids: {
+                echoadserver: { price: 4, dealid: 'reservation-1', deal: { type: 2, cpm: 10, priority_adjusted_cpm: 12.5, priority: 12 } },
+                echossp: { price: 15 }
+            }
+        }];
+
+        function serverRequest(scenario) {
+            var imp = {
+                id: scenario.code,
+                banner: { format: [{ w: 300, h: 250 }] },
+                ext: { prebid: { bidder: scenario.bids } }
+            };
+            if (scenario.floor) {
+                imp.bidfloor = scenario.floor;
+                imp.bidfloorcur = 'USD';
+            }
+            var adServer = { ap: true, apb: ['echoadserver'] };
+            Object.keys(scenario.as).forEach(function (key) {
+                adServer[key] = scenario.as[key];
+            });
+            return {
+                id: scenario.code,
+                site: { page: location.href },
+                imp: [imp],
+                // test turns on ext.debug, where ext.debug.as.skipped lists the bidders left out
+                test: 1,
+                ext: {
+                    prebid: {
+                        aliases: Object.keys(scenario.bids).reduce(function (all, alias) {
+                            all[alias] = 'echo';
+                            return all;
+                        }, {}),
+                        // Prebid Server marks its winner with hb_bidder in bid.ext.prebid.targeting
+                        targeting: { includewinners: true, includebidderkeys: false },
+                        as: adServer
+                    }
+                }
+            };
+        }
+
+        function serverBidRows(scenario, response) {
+            var ext = response.ext || {};
+            var skipped = ((ext.debug || {}).as || {}).skipped || [];
+            var warnings = ((ext.warnings || {}).prebid || []).map(function (w) { return w.message; });
+            var bids = {};
+            (response.seatbid || []).forEach(function (seatbid) {
+                bids[seatbid.seat] = seatbid.bid[0];
+            });
+            return '<div class="bids">' + Object.keys(scenario.bids).map(function (bidder) {
+                var bid = bids[bidder];
+                var head = '<span class="badge bidder">' + bidder + '</span>';
+                if (!bid) {
+                    var reason = '<span class="badge">no bid</span>';
+                    var rejected = warnings.filter(function (w) { return w.indexOf(bidder + ' bid id') === 0; })[0];
+                    if (skipped.indexOf(bidder) !== -1) {
+                        reason = '<span class="badge bad">not called: short-circuit</span>';
+                    } else if (rejected) {
+                        reason = '<span class="badge bad">rejected: below the floor</span>';
+                    }
+                    return '<div class="bid"><div class="bid-head">' + head + '</div>' +
+                        '<div class="role">' + roles[bidder] + '</div>' +
+                        '<div class="badges">' + reason + '</div></div>';
+                }
+                var prebid = (bid.ext || {}).prebid || {};
+                var winner = Boolean((prebid.targeting || {}).hb_bidder);
+                // the same shape dealBadges and dealDetails read from a Prebid.js bid
+                var view = { dealId: bid.dealid, meta: { deal: prebid.deal && {
+                    type: prebid.deal.type,
+                    source: prebid.deal.source,
+                    cpm: prebid.deal.cpm,
+                    priorityAdjustedCpm: prebid.deal.priority_adjusted_cpm,
+                    onSchedule: prebid.deal.on_schedule,
+                    priority: prebid.deal.priority
+                } } };
+                return '<div class="bid' + (winner ? ' winner' : '') + '"><div class="bid-head">' + head +
+                    (winner ? '<span class="badge win">Prebid Server winner</span>' : '') +
+                    '<span class="price">' + bid.price.toFixed(2) + ' ' + escapeHtml(response.cur || 'USD') + '</span></div>' +
+                    '<div class="role">' + roles[bidder] + '</div>' +
+                    '<div class="badges">' + dealBadges(view) + '</div>' +
+                    '<div class="badges">' + dealDetails(view) + '</div></div>';
+            }).join('') + '</div>';
+        }
+
+        // ext.prebid.as of the response: what Prebid Server did
+        function serverSummary(response, code) {
+            var summary = ((response.ext || {}).prebid || {}).as;
+            if (!summary) {
+                return '';
+            }
+            var parts = ['mode ' + summary.mode, summary.short_circuited ? 'short-circuited' : 'full auction'];
+            var floor = (summary.derived_floors || {})[code];
+            if (floor) {
+                parts.push('floor from the deal ' + floor.floor + ' ' + floor.cur);
+            }
+            return '<div class="badges">' + parts.map(function (part) {
+                return '<span class="badge type">' + escapeHtml(part) + '</span>';
+            }).join('') + '</div>';
+        }
+
+        function showServerScenario(scenario) {
+            var card = document.getElementById(scenario.code);
+            return fetch('/openrtb2/auction', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(serverRequest(scenario))
+            }).then(function (response) {
+                return response.json();
+            }).then(function (response) {
+                card.querySelector('.result').innerHTML = serverBidRows(scenario, response) + serverSummary(response, scenario.code);
+            }).catch(function (error) {
+                card.querySelector('.result').innerHTML = '<span class="badge bad">' + escapeHtml(error) + '</span>';
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            document.getElementById('server-cards').innerHTML = serverScenarios.map(function (scenario) {
+                return '<section class="card" id="' + scenario.code + '">' +
+                    '<header><h2>' + scenario.title + '</h2></header>' +
+                    '<p class="note">' + scenario.note + '</p>' +
+                    '<pre class="config">as: ' + escapeHtml(JSON.stringify(scenario.as)) + '</pre>' +
+                    '<div class="result"></div>' +
+                    '</section>';
+            }).join('');
+            serverScenarios.forEach(showServerScenario);
+        });
+    </script>
+    <script defer>
+        var pbjs = pbjs || {};
+        pbjs.que = pbjs.que || [];
+
+        pbjs.que.push(function () {
+            pbjs.setConfig({
+                // without the global debug flag Prebid Server does not return ext.debug.as.stripped
+                debug: true,
+                s2sConfig: [{
+                    accountId: '1',
+                    adapter: 'prebidServer',
+                    enabled: true,
+                    bidders: aliases,
+                    // one adapter, several bidders: Prebid Server calls the echo adapter for each alias
+                    extPrebid: {
+                        aliases: aliases.reduce(function (all, alias) {
+                            all[alias] = 'echo';
+                            return all;
+                        }, {})
+                    },
+                    // trust the deal metadata of echoadserver only: Prebid.js sends ext.prebid.as {ap: true, apb: ['echoadserver']}
+                    allowPriorityBids: ['echoadserver'],
+                    endpoint: {
+                        noP1Consent: 'http://localhost:8002/openrtb2/auction',
+                        p1Consent: 'http://localhost:8002/openrtb2/auction'
+                    },
+                    timeout: 1000
+                }]
+            });
+
+            pbjs.addAdUnits(adUnits);
+            pbjs.requestBids({
+                bidsBackHandler: showResults
+            });
+        });
+    </script>
+</head>
+
+<body>
+    <main>
+        <h1>Ad server deals</h1>
+        <p class="subtitle">Deal metadata from an ad server adapter: <code>seatbid[].bid[].ext.prebid.deal</code></p>
+
+        <div class="flow">
+            <div class="step">Prebid.js<small>sends ext.prebid.as</small></div>
+            <span class="arrow">&rarr;</span>
+            <div class="step">Prebid Server<small>checks and ranks the deals</small></div>
+            <span class="arrow">&rarr;</span>
+            <div class="step">echo<small>one adapter, four aliases</small></div>
+            <span class="arrow">&rarr;</span>
+            <div class="step">echoserver<small>fake bidder, own container</small></div>
+        </div>
+
+        <div class="panel">
+            <p>Each card is one ad unit with its own bidders. All bidders are aliases of the echo adapter, and the
+                bidder params tell echoserver what to answer. Prices are test values in CPM: the price of 1000 impressions.
+                The highlighted bid is the one Prebid.js picks: the lowest deal priority number first, then the price. A bid
+                without a trusted deal has priority 12.</p>
+            <p>Prebid.js sends <code>ext.prebid.as: {"ap": true, "apb": ["echoadserver"]}</code> because of
+                <code>allowPriorityBids: ['echoadserver']</code>. Prebid Server keeps valid deals from echoadserver, sets
+                <code>source: "adserver"</code> and removes all other deals. The winner in these cards is picked by
+                Prebid.js. Prebid Server ranks the bids by the same rules where it picks the winner itself; see the
+                second group of cards.</p>
+            <p>To see why a deal was removed, open the developer tools, select <strong>Network</strong>, click the
+                <code>auction</code> request and find <code>ext.debug.as.stripped</code> in the response.</p>
+        </div>
+
+        <div class="grid" id="cards"></div>
+
+        <h2 class="section">Auction logic in Prebid Server</h2>
+        <div class="panel">
+            <p>Each card below is one request sent straight to <code>/openrtb2/auction</code>, without Prebid.js. The
+                grey line is what the request adds to <code>ext.prebid.as</code>: <code>mode</code>,
+                <code>short_circuit</code>, <code>floor</code> or <code>priority_offsets</code>. The highlighted bid is
+                the winner Prebid Server picks. The last line comes from <code>ext.prebid.as</code> of the response.</p>
+        </div>
+
+        <div class="grid" id="server-cards"></div>
+    </main>
+</body>
+</html>
