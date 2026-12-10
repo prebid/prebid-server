@@ -46,7 +46,7 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, reqInfo *adapters.E
 	var conversionErrors []error
 
 	for i := range request.Imp {
-		impPropertyKey, err := propertyKeyFromImpExt(request.Imp[i].Ext, i)
+		impPropertyKey, impExt, err := panxoImpExt(request.Imp[i].Ext, i)
 		if err != nil {
 			return nil, []error{err}
 		}
@@ -68,9 +68,7 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, reqInfo *adapters.E
 			groupOrder = append(groupOrder, impPropertyKey)
 		}
 
-		// Extract placement routing before omitting all impression extensions.
-		// Extensions can contain arbitrary publisher-owned identity.
-		impCopy.Ext = nil
+		impCopy.Ext = impExt
 		group.imps = append(group.imps, impCopy)
 	}
 
@@ -89,11 +87,13 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, reqInfo *adapters.E
 		if len(request.Cur) != 0 {
 			requestCopy.Cur = []string{"USD"}
 		}
+		// User, Device, site.page and site.ref are forwarded as Prebid Server
+		// core leaves them after its privacy enforcement (TCF, COPPA, US privacy
+		// and GPP activity controls, IP masking). The adapter neither removes
+		// nor adds identity; Site and App are copied only for their extensions.
 		var err error
 		if request.Site != nil {
 			siteCopy := *request.Site
-			siteCopy.Page = ""
-			siteCopy.Ref = ""
 			siteCopy.Ext, err = inventoryExtWithPanxoSignal(request.Site.Ext)
 			if err != nil {
 				return nil, []error{err}
@@ -107,14 +107,6 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, reqInfo *adapters.E
 				return nil, []error{err}
 			}
 			requestCopy.App = &appCopy
-		}
-		requestCopy.User, err = consentOnlyUser(request.User)
-		if err != nil {
-			return nil, []error{err}
-		}
-		requestCopy.Device, err = withoutDeviceIdentity(request.Device)
-		if err != nil {
-			return nil, []error{err}
 		}
 
 		reqJSON, err := jsonutil.Marshal(&requestCopy)
@@ -214,72 +206,51 @@ func inventoryExtWithPanxoSignal(raw json.RawMessage) (json.RawMessage, error) {
 	return jsonutil.Marshal(ext)
 }
 
-// consentOnlyUser retains existing OpenRTB privacy fields, not user identity,
-// memberships or arbitrary user extensions. This is not a new decision DTO.
-func consentOnlyUser(user *openrtb2.User) (*openrtb2.User, error) {
-	if user == nil {
-		return nil, nil
-	}
-	result := &openrtb2.User{Consent: user.Consent}
-	if len(user.Ext) != 0 {
-		var ext map[string]json.RawMessage
-		if err := jsonutil.Unmarshal(user.Ext, &ext); err != nil {
-			return nil, &errortypes.BadInput{Message: "invalid user.ext"}
-		}
-		if raw, exists := ext["consent"]; exists {
-			var consent string
-			if err := jsonutil.Unmarshal(raw, &consent); err == nil && consent != "" {
-				result.Ext, _ = jsonutil.Marshal(map[string]string{"consent": consent})
-			}
-		}
-	}
-	return result, nil
-}
-
-// Remove named device identifiers and all device extensions.
-// Validate discarded extension shapes without including their contents in errors.
-func withoutDeviceIdentity(device *openrtb2.Device) (*openrtb2.Device, error) {
-	if device == nil {
-		return nil, nil
-	}
-	result := *device
-	result.IFA = ""
-	result.DIDSHA1 = ""
-	result.DIDMD5 = ""
-	result.DPIDSHA1 = ""
-	result.DPIDMD5 = ""
-	result.MACSHA1 = ""
-	result.MACMD5 = ""
-	result.IP = ""
-	result.IPv6 = ""
-	if len(device.Ext) != 0 {
-		var ext map[string]json.RawMessage
-		if err := jsonutil.Unmarshal(device.Ext, &ext); err != nil {
-			return nil, &errortypes.BadInput{Message: "invalid device.ext"}
-		}
-	}
-	result.Ext = nil
-	return &result, nil
-}
-
-func propertyKeyFromImpExt(impExt json.RawMessage, index int) (string, error) {
-	var extBidder adapters.ExtImpBidder
-	if err := jsonutil.Unmarshal(impExt, &extBidder); err != nil {
-		return "", &errortypes.BadInput{
+// panxoImpExt returns the impression's propertyKey and the impression extension
+// sent to Panxo. Every field Prebid Server core leaves in imp.ext (gpid, tid,
+// data and others) is kept, except the Prebid-internal "bidder" and "prebid"
+// wrappers. The raw bidder params replace the "bidder" wrapper at the top level
+// of imp.ext; a field already present in imp.ext wins over a param of the same
+// name.
+func panxoImpExt(impExt json.RawMessage, index int) (string, json.RawMessage, error) {
+	var ext map[string]json.RawMessage
+	if err := jsonutil.Unmarshal(impExt, &ext); err != nil {
+		return "", nil, &errortypes.BadInput{
 			Message: fmt.Sprintf("invalid imp.ext for impression index %d: malformed object", index),
 		}
 	}
-	var bidderExt openrtb_ext.ExtImpPanxo
-	if err := jsonutil.Unmarshal(extBidder.Bidder, &bidderExt); err != nil {
-		return "", &errortypes.BadInput{
+	var params map[string]json.RawMessage
+	var panxoParams openrtb_ext.ExtImpPanxo
+	if err := jsonutil.Unmarshal(ext[openrtb_ext.PrebidExtBidderKey], &params); err != nil {
+		return "", nil, &errortypes.BadInput{
 			Message: fmt.Sprintf("invalid imp.ext.bidder for impression index %d: malformed object", index),
 		}
 	}
-	propertyKey := strings.TrimSpace(bidderExt.PropertyKey)
-	if propertyKey == "" {
-		return "", &errortypes.BadInput{Message: "propertyKey is required"}
+	if err := jsonutil.Unmarshal(ext[openrtb_ext.PrebidExtBidderKey], &panxoParams); err != nil {
+		return "", nil, &errortypes.BadInput{
+			Message: fmt.Sprintf("invalid imp.ext.bidder for impression index %d: malformed object", index),
+		}
 	}
-	return propertyKey, nil
+	propertyKey := strings.TrimSpace(panxoParams.PropertyKey)
+	if propertyKey == "" {
+		return "", nil, &errortypes.BadInput{Message: "propertyKey is required"}
+	}
+
+	delete(ext, openrtb_ext.PrebidExtBidderKey)
+	delete(ext, openrtb_ext.PrebidExtKey)
+	for name, value := range params {
+		if name == openrtb_ext.PrebidExtBidderKey || name == openrtb_ext.PrebidExtKey {
+			continue
+		}
+		if _, exists := ext[name]; !exists {
+			ext[name] = value
+		}
+	}
+	outbound, err := jsonutil.Marshal(ext)
+	if err != nil {
+		return "", nil, err
+	}
+	return propertyKey, outbound, nil
 }
 
 func (*adapter) MakeBids(request *openrtb2.BidRequest, requestData *adapters.RequestData, response *adapters.ResponseData) (*adapters.BidderResponse, []error) {

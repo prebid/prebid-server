@@ -1,0 +1,91 @@
+{
+  "mockBidRequest": {
+    "id": "request-imp-ext",
+    "imp": [
+      {
+        "id": "imp-1",
+        "banner": {
+          "format": [
+            {
+              "w": 300,
+              "h": 600
+            }
+          ]
+        },
+        "ext": {
+          "bidder": {
+            "propertyKey": "property-1"
+          },
+          "prebid": {
+            "is_rewarded_inventory": 1,
+            "options": {
+              "echovideoattrs": true
+            }
+          },
+          "gpid": "/publisher/sidebar",
+          "tid": "imp-transaction-1",
+          "data": {
+            "pbadslot": "/publisher/sidebar",
+            "adserver": {
+              "name": "gam",
+              "adslot": "/1234/sidebar"
+            }
+          },
+          "ae": 1
+        }
+      }
+    ],
+    "site": {
+      "domain": "publisher.example",
+      "page": "https://publisher.example/"
+    }
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://panxo-sys.com/openrtb/2.6/bid?key=property-1&source=prebid-server",
+        "impIDs": [
+          "imp-1"
+        ],
+        "body": {
+          "id": "request-imp-ext",
+          "imp": [
+            {
+              "id": "imp-1",
+              "banner": {
+                "format": [
+                  {
+                    "w": 300,
+                    "h": 600
+                  }
+                ]
+              },
+              "ext": {
+                "propertyKey": "property-1",
+                "gpid": "/publisher/sidebar",
+                "tid": "imp-transaction-1",
+                "data": {
+                  "pbadslot": "/publisher/sidebar",
+                  "adserver": {
+                    "name": "gam",
+                    "adslot": "/1234/sidebar"
+                  }
+                },
+                "ae": 1
+              }
+            }
+          ],
+          "site": {
+            "domain": "publisher.example",
+            "page": "https://publisher.example/"
+          }
+        }
+      },
+      "mockResponse": {
+        "status": 204,
+        "body": {}
+      }
+    }
+  ],
+  "expectedBidResponses": []
+}

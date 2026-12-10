@@ -58,6 +58,9 @@
                     "h": 250
                   }
                 ]
+              },
+              "ext": {
+                "propertyKey": "abc123def456"
               }
             }
           ],
@@ -89,6 +92,9 @@
                     "h": 90
                   }
                 ]
+              },
+              "ext": {
+                "propertyKey": "different999key"
               }
             }
           ],

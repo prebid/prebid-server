@@ -107,6 +107,10 @@
                   2,
                   7
                 ]
+              },
+              "ext": {
+                "gpid": "/ctv/instream",
+                "propertyKey": "property-ctv"
               }
             },
             {
@@ -114,6 +118,10 @@
               "native": {
                 "request": "{\"ver\":\"1.2\",\"assets\":[{\"id\":1,\"required\":1,\"title\":{\"len\":80}}]}",
                 "ver": "1.2"
+              },
+              "ext": {
+                "gpid": "/app/native",
+                "propertyKey": "property-ctv"
               }
             }
           ],
@@ -127,9 +135,22 @@
           "device": {
             "devicetype": 3,
             "make": "Example TV",
-            "model": "CTV-1"
+            "model": "CTV-1",
+            "ifa": "ifa-value"
           },
-          "user": {},
+          "user": {
+            "buyeruid": "panxo-user",
+            "data": [
+              {
+                "name": "panxo.ai",
+                "segment": [
+                  {
+                    "id": "intent-7"
+                  }
+                ]
+              }
+            ]
+          },
           "cur": [
             "USD"
           ]

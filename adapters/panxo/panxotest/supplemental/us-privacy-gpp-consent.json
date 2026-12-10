@@ -1,0 +1,109 @@
+{
+  "mockBidRequest": {
+    "id": "request-us-privacy",
+    "imp": [
+      {
+        "id": "imp-1",
+        "video": {
+          "mimes": [
+            "video/mp4"
+          ],
+          "protocols": [
+            2,
+            3
+          ],
+          "w": 640,
+          "h": 360
+        },
+        "ext": {
+          "bidder": {
+            "propertyKey": "property-us"
+          },
+          "tid": "imp-transaction-1"
+        }
+      }
+    ],
+    "site": {
+      "domain": "publisher.example",
+      "page": "https://publisher.example/video/1"
+    },
+    "device": {
+      "ua": "Mozilla/5.0",
+      "ip": "192.0.2.15",
+      "geo": {
+        "country": "USA",
+        "region": "CA"
+      }
+    },
+    "user": {
+      "buyeruid": "panxo-synced-uid"
+    },
+    "regs": {
+      "us_privacy": "1YNN",
+      "gpp": "DBABLA~BVQqAAAAAgA.QA",
+      "gpp_sid": [
+        7
+      ]
+    }
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://panxo-sys.com/openrtb/2.6/bid?key=property-us&source=prebid-server",
+        "impIDs": [
+          "imp-1"
+        ],
+        "body": {
+          "id": "request-us-privacy",
+          "imp": [
+            {
+              "id": "imp-1",
+              "video": {
+                "mimes": [
+                  "video/mp4"
+                ],
+                "protocols": [
+                  2,
+                  3
+                ],
+                "w": 640,
+                "h": 360
+              },
+              "ext": {
+                "tid": "imp-transaction-1",
+                "propertyKey": "property-us"
+              }
+            }
+          ],
+          "site": {
+            "domain": "publisher.example",
+            "page": "https://publisher.example/video/1"
+          },
+          "device": {
+            "ua": "Mozilla/5.0",
+            "ip": "192.0.2.15",
+            "geo": {
+              "country": "USA",
+              "region": "CA"
+            }
+          },
+          "user": {
+            "buyeruid": "panxo-synced-uid"
+          },
+          "regs": {
+            "us_privacy": "1YNN",
+            "gpp": "DBABLA~BVQqAAAAAgA.QA",
+            "gpp_sid": [
+              7
+            ]
+          }
+        }
+      },
+      "mockResponse": {
+        "status": 204,
+        "body": {}
+      }
+    }
+  ],
+  "expectedBidResponses": []
+}

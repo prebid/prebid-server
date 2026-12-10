@@ -10,7 +10,9 @@ import (
 	"github.com/prebid/prebid-server/v4/adapters"
 	"github.com/prebid/prebid-server/v4/adapters/adapterstest"
 	"github.com/prebid/prebid-server/v4/config"
+	"github.com/prebid/prebid-server/v4/errortypes"
 	"github.com/prebid/prebid-server/v4/openrtb_ext"
+	"github.com/stretchr/testify/assert"
 )
 
 func TestJsonSamples(t *testing.T) {
@@ -68,20 +70,131 @@ func TestMakeRequestsGroupsPropertyKeysWithoutMutatingInput(t *testing.T) {
 		t.Errorf("unexpected second request imp IDs: %v", requests[1].ImpIDs)
 	}
 
-	var firstBody openrtb2.BidRequest
-	if err := json.Unmarshal(requests[0].Body, &firstBody); err != nil {
-		t.Fatalf("could not decode first request: %v", err)
+	expectedImpExts := [][]string{
+		{`{"gpid":"slot-1","propertyKey":"property one"}`, `{"gpid":"slot-3","propertyKey":"property one"}`},
+		{`{"propertyKey":"property-two","tid":"transaction-2"}`},
 	}
-	if len(firstBody.Imp) != 2 || strings.Contains(string(firstBody.Imp[0].Ext), "bidder") {
-		t.Errorf("first request was not grouped and sanitized: %s", requests[0].Body)
-	}
-	for _, imp := range firstBody.Imp {
-		if len(imp.Ext) != 0 {
-			t.Errorf("impression extension forwarded: %s", imp.Ext)
+	for group, outbound := range requests {
+		var body openrtb2.BidRequest
+		if err := json.Unmarshal(outbound.Body, &body); err != nil {
+			t.Fatalf("could not decode request %d: %v", group, err)
+		}
+		if len(body.Imp) != len(expectedImpExts[group]) {
+			t.Fatalf("request %d was not grouped: %s", group, outbound.Body)
+		}
+		for i, imp := range body.Imp {
+			assert.JSONEq(t, expectedImpExts[group][i], string(imp.Ext), "request %d imp %d extension", group, i)
 		}
 	}
 	if string(request.Imp[0].Ext) != string(originalExt) {
 		t.Errorf("MakeRequests mutated the input extension: %s", request.Imp[0].Ext)
+	}
+}
+
+func TestMakeRequestsImpressionExtension(t *testing.T) {
+	bidder, err := Builder(
+		openrtb_ext.BidderPanxo,
+		config.Adapter{Endpoint: "https://panxo-sys.com/openrtb/2.6/bid"},
+		config.Server{},
+	)
+	if err != nil {
+		t.Fatalf("Builder returned unexpected error: %v", err)
+	}
+
+	tests := []struct {
+		name           string
+		impExt         string
+		expectedURI    string
+		expectedImpExt string
+	}{
+		{
+			name:           "raw params replace the bidder wrapper",
+			impExt:         `{"bidder":{"propertyKey":"p"}}`,
+			expectedURI:    "https://panxo-sys.com/openrtb/2.6/bid?key=p&source=prebid-server",
+			expectedImpExt: `{"propertyKey":"p"}`,
+		},
+		{
+			name:           "gpid tid data and other fields are kept, prebid is removed",
+			impExt:         `{"bidder":{"propertyKey":"p"},"prebid":{"is_rewarded_inventory":1},"gpid":"/slot","tid":"t-1","data":{"pbadslot":"/slot"},"ae":1,"skadn":{"version":"4.0"}}`,
+			expectedURI:    "https://panxo-sys.com/openrtb/2.6/bid?key=p&source=prebid-server",
+			expectedImpExt: `{"propertyKey":"p","gpid":"/slot","tid":"t-1","data":{"pbadslot":"/slot"},"ae":1,"skadn":{"version":"4.0"}}`,
+		},
+		{
+			name:           "undeclared params are carried as given",
+			impExt:         `{"bidder":{"propertyKey":" p ","floor":0.5}}`,
+			expectedURI:    "https://panxo-sys.com/openrtb/2.6/bid?key=p&source=prebid-server",
+			expectedImpExt: `{"propertyKey":" p ","floor":0.5}`,
+		},
+		{
+			name:           "an impression field wins over a param of the same name",
+			impExt:         `{"bidder":{"propertyKey":"p","gpid":"from-params"},"gpid":"/slot"}`,
+			expectedURI:    "https://panxo-sys.com/openrtb/2.6/bid?key=p&source=prebid-server",
+			expectedImpExt: `{"propertyKey":"p","gpid":"/slot"}`,
+		},
+		{
+			name:           "params named bidder or prebid are not forwarded",
+			impExt:         `{"bidder":{"propertyKey":"p","bidder":{"x":1},"prebid":{"y":2}}}`,
+			expectedURI:    "https://panxo-sys.com/openrtb/2.6/bid?key=p&source=prebid-server",
+			expectedImpExt: `{"propertyKey":"p"}`,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			request := &openrtb2.BidRequest{
+				ID:  "request-1",
+				Imp: []openrtb2.Imp{{ID: "imp-1", Banner: &openrtb2.Banner{}, Ext: json.RawMessage(test.impExt)}},
+			}
+			requests, errs := bidder.MakeRequests(request, nil)
+			if len(errs) != 0 || len(requests) != 1 {
+				t.Fatalf("requests=%d errors=%v", len(requests), errs)
+			}
+			assert.Equal(t, test.expectedURI, requests[0].Uri)
+
+			var body openrtb2.BidRequest
+			if err := json.Unmarshal(requests[0].Body, &body); err != nil {
+				t.Fatalf("could not decode request: %v", err)
+			}
+			assert.JSONEq(t, test.expectedImpExt, string(body.Imp[0].Ext))
+			assert.Equal(t, test.impExt, string(request.Imp[0].Ext), "input extension changed")
+		})
+	}
+}
+
+func TestMakeRequestsRejectsImpressionWithoutPropertyKey(t *testing.T) {
+	bidder, err := Builder(
+		openrtb_ext.BidderPanxo,
+		config.Adapter{Endpoint: "https://panxo-sys.com/openrtb/2.6/bid"},
+		config.Server{},
+	)
+	if err != nil {
+		t.Fatalf("Builder returned unexpected error: %v", err)
+	}
+
+	tests := []struct {
+		name          string
+		impExt        json.RawMessage
+		expectedError string
+	}{
+		{name: "missing ext", impExt: nil, expectedError: "invalid imp.ext for impression index 0: malformed object"},
+		{name: "null ext", impExt: json.RawMessage(`null`), expectedError: "invalid imp.ext.bidder for impression index 0: malformed object"},
+		{name: "null bidder", impExt: json.RawMessage(`{"bidder":null,"gpid":"/slot"}`), expectedError: "invalid imp.ext.bidder for impression index 0: malformed object"},
+		{name: "bidder without propertyKey", impExt: json.RawMessage(`{"bidder":{},"gpid":"/slot"}`), expectedError: "propertyKey is required"},
+		{name: "blank propertyKey", impExt: json.RawMessage(`{"bidder":{"propertyKey":"  "}}`), expectedError: "propertyKey is required"},
+		{name: "non-string propertyKey", impExt: json.RawMessage(`{"bidder":{"propertyKey":7}}`), expectedError: "invalid imp.ext.bidder for impression index 0: malformed object"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			request := &openrtb2.BidRequest{ID: "request-1", Imp: []openrtb2.Imp{{ID: "imp-1", Banner: &openrtb2.Banner{}, Ext: test.impExt}}}
+			requests, errs := bidder.MakeRequests(request, nil)
+			assert.Empty(t, requests)
+			if assert.Len(t, errs, 1) {
+				var badInput *errortypes.BadInput
+				assert.ErrorAs(t, errs[0], &badInput)
+				assert.EqualError(t, errs[0], test.expectedError)
+			}
+		})
 	}
 }
 

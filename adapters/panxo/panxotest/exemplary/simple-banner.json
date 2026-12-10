@@ -56,16 +56,29 @@
                     "h": 250
                   }
                 ]
+              },
+              "ext": {
+                "propertyKey": "abc123def456"
               }
             }
           ],
           "site": {
-            "domain": "example.com"
+            "domain": "example.com",
+            "page": "https://example.com/article"
           },
           "device": {
-            "ua": "Mozilla/5.0"
+            "ua": "Mozilla/5.0",
+            "ip": "1.2.3.4",
+            "ext": {
+              "panxo": {
+                "v1": "session-token-abc",
+                "uid": "550e8400-e29b-41d4-a716-446655440000"
+              }
+            }
           },
-          "user": {}
+          "user": {
+            "buyeruid": "550e8400-e29b-41d4-a716-446655440000"
+          }
         }
       },
       "mockResponse": {

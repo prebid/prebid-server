@@ -1,0 +1,93 @@
+{
+  "mockBidRequest": {
+    "id": "request-gdpr-masked",
+    "imp": [
+      {
+        "id": "imp-1",
+        "banner": {
+          "format": [
+            {
+              "w": 728,
+              "h": 90
+            }
+          ]
+        },
+        "ext": {
+          "bidder": {
+            "propertyKey": "property-eu"
+          }
+        }
+      }
+    ],
+    "site": {
+      "domain": "publisher.example",
+      "page": "https://publisher.example/"
+    },
+    "device": {
+      "ua": "Mozilla/5.0",
+      "ip": "203.0.113.0",
+      "ipv6": "2001:db8:85a3::",
+      "geo": {
+        "country": "FRA"
+      }
+    },
+    "user": {
+      "consent": "CQAAAAAQAAAAAAKAAAENBAFgAAAAAAAAAAAAAAAAAAAA"
+    },
+    "regs": {
+      "gdpr": 1
+    }
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://panxo-sys.com/openrtb/2.6/bid?key=property-eu&source=prebid-server",
+        "impIDs": [
+          "imp-1"
+        ],
+        "body": {
+          "id": "request-gdpr-masked",
+          "imp": [
+            {
+              "id": "imp-1",
+              "banner": {
+                "format": [
+                  {
+                    "w": 728,
+                    "h": 90
+                  }
+                ]
+              },
+              "ext": {
+                "propertyKey": "property-eu"
+              }
+            }
+          ],
+          "site": {
+            "domain": "publisher.example",
+            "page": "https://publisher.example/"
+          },
+          "device": {
+            "ua": "Mozilla/5.0",
+            "ip": "203.0.113.0",
+            "ipv6": "2001:db8:85a3::",
+            "geo": {
+              "country": "FRA"
+            }
+          },
+          "user": {
+            "consent": "CQAAAAAQAAAAAAKAAAENBAFgAAAAAAAAAAAAAAAAAAAA"
+          },
+          "regs": {
+            "gdpr": 1
+          }
+        }
+      },
+      "mockResponse": {
+        "status": 204,
+        "body": {}
+      }
+    }
+  ],
+  "expectedBidResponses": []
+}
