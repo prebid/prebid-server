@@ -20,5 +20,5 @@
     ]
   },
   "expectedReturnCode": 400,
-  "expectedErrorMessage": "Invalid request: request.site should include at least one of request.site.id or request.site.page.\n"
+  "expectedErrorMessage": "Invalid request: request.site should include at least one of request.site.id, request.site.page or request.site.domain.\n"
 }

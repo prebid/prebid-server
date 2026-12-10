@@ -1029,16 +1029,28 @@ func TestResolveSite(t *testing.T) {
 			expectedSite:   &openrtb2.Site{Page: "2"},
 		},
 		{
+			description:    "valid-domain",
+			bidRequestSite: &openrtb2.Site{Page: "1", Domain: "example.com"},
+			fpdConfig:      &openrtb_ext.ORTB2{Site: json.RawMessage(`{"page":null}`)},
+			expectedSite:   &openrtb2.Site{Domain: "example.com"},
+		},
+		{
+			description:    "invalid-domain",
+			bidRequestSite: &openrtb2.Site{Domain: "example.com"},
+			fpdConfig:      &openrtb_ext.ORTB2{Site: json.RawMessage(`{"domain":null}`)},
+			expectError:    "incorrect First Party Data for bidder bidderA: Site object cannot set empty page if req.site.id and req.site.domain are empty",
+		},
+		{
 			description:    "invalid-id",
 			bidRequestSite: &openrtb2.Site{ID: "1"},
 			fpdConfig:      &openrtb_ext.ORTB2{Site: json.RawMessage(`{"id":null}`)},
-			expectError:    "incorrect First Party Data for bidder bidderA: Site object cannot set empty page if req.site.id is empty",
+			expectError:    "incorrect First Party Data for bidder bidderA: Site object cannot set empty page if req.site.id and req.site.domain are empty",
 		},
 		{
 			description:    "invalid-page",
 			bidRequestSite: &openrtb2.Site{Page: "1"},
 			fpdConfig:      &openrtb_ext.ORTB2{Site: json.RawMessage(`{"page":null}`)},
-			expectError:    "incorrect First Party Data for bidder bidderA: Site object cannot set empty page if req.site.id is empty",
+			expectError:    "incorrect First Party Data for bidder bidderA: Site object cannot set empty page if req.site.id and req.site.domain are empty",
 		},
 		{
 			description:    "existing-err",

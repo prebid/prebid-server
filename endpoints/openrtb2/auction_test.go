@@ -1812,6 +1812,33 @@ func TestValidateRequest(t *testing.T) {
 			expectedChannelObject: &openrtb_ext.ExtRequestPrebidChannel{Name: appChannel, Version: ""},
 		},
 		{
+			description: "Site with only domain set satisfies minimum required site attributes",
+			givenRequestWrapper: &openrtb_ext.RequestWrapper{
+				BidRequest: &openrtb2.BidRequest{
+					ID:   "Some-ID",
+					Site: &openrtb2.Site{Domain: "example.com"},
+					Imp: []openrtb2.Imp{
+						{
+							ID: "Some-Imp-ID",
+							Banner: &openrtb2.Banner{
+								Format: []openrtb2.Format{
+									{
+										W: 300,
+										H: 600,
+									},
+								},
+							},
+							Ext: []byte(`{"appnexus":{"placementId": 12345678}}`),
+						},
+					},
+					Ext: []byte(`{"prebid":{"channel":{"name":"web"}}}`),
+				},
+			},
+			givenIsAmp:            false,
+			expectedErrorList:     []error{},
+			expectedChannelObject: &openrtb_ext.ExtRequestPrebidChannel{Name: "web", Version: ""},
+		},
+		{
 			description: "Minimum required site attributes missing",
 			givenRequestWrapper: &openrtb_ext.RequestWrapper{
 				BidRequest: &openrtb2.BidRequest{
@@ -1838,7 +1865,7 @@ func TestValidateRequest(t *testing.T) {
 				},
 			},
 			expectedErrorList: []error{
-				errors.New("request.site should include at least one of request.site.id or request.site.page."),
+				errors.New("request.site should include at least one of request.site.id, request.site.page or request.site.domain."),
 			},
 		},
 		{
