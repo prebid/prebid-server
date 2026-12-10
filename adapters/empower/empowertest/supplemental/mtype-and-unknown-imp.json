@@ -21,7 +21,10 @@
             {
               "bid": [
                 {"id": "bid-1", "impid": "test-imp-id", "price": 1, "mtype": 1},
-                {"id": "bid-2", "impid": "other-imp", "price": 1}
+                {"id": "bid-2", "impid": "test-imp-id", "price": 1, "mtype": 2},
+                {"id": "bid-3", "impid": "test-imp-id", "price": 1},
+                {"id": "bid-4", "impid": "test-imp-id", "price": 1, "mtype": 4},
+                {"id": "bid-5", "impid": "other-imp", "price": 1}
               ]
             }
           ]
@@ -33,11 +36,14 @@
     {
       "currency": "USD",
       "bids": [
-        {"bid": {"id": "bid-1", "impid": "test-imp-id", "price": 1, "mtype": 1}, "type": "banner"}
+        {"bid": {"id": "bid-1", "impid": "test-imp-id", "price": 1, "mtype": 1}, "type": "banner"},
+        {"bid": {"id": "bid-2", "impid": "test-imp-id", "price": 1, "mtype": 2}, "type": "video"}
       ]
     }
   ],
   "expectedMakeBidsErrors": [
-    {"value": "bid bid-2: unknown impid other-imp", "comparison": "literal"}
+    {"value": "bid bid-3: mtype is required for multi-format imp test-imp-id", "comparison": "literal"},
+    {"value": "bid bid-4: unsupported mtype 4", "comparison": "literal"},
+    {"value": "bid bid-5: unknown impid other-imp", "comparison": "literal"}
   ]
 }

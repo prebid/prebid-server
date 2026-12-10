@@ -80,9 +80,9 @@ func (a *adapter) MakeBids(request *openrtb2.BidRequest, _ *adapters.RequestData
 		return nil, []error{err}
 	}
 
-	videoImps := make(map[string]bool, len(request.Imp))
-	for _, imp := range request.Imp {
-		videoImps[imp.ID] = imp.Video != nil
+	imps := make(map[string]*openrtb2.Imp, len(request.Imp))
+	for i := range request.Imp {
+		imps[request.Imp[i].ID] = &request.Imp[i]
 	}
 
 	bidResponse := adapters.NewBidderResponseWithBidsCapacity(len(request.Imp))
@@ -93,17 +93,38 @@ func (a *adapter) MakeBids(request *openrtb2.BidRequest, _ *adapters.RequestData
 	for _, seatBid := range response.SeatBid {
 		for i := range seatBid.Bid {
 			bid := &seatBid.Bid[i]
-			isVideo, ok := videoImps[bid.ImpID]
+			imp, ok := imps[bid.ImpID]
 			if !ok {
 				errs = append(errs, &errortypes.BadServerResponse{Message: fmt.Sprintf("bid %s: unknown impid %s", bid.ID, bid.ImpID)})
 				continue
 			}
-			bidType := openrtb_ext.BidTypeBanner
-			if bid.MType == openrtb2.MarkupVideo || (bid.MType == 0 && isVideo) {
-				bidType = openrtb_ext.BidTypeVideo
+			bidType, err := getBidType(bid, imp)
+			if err != nil {
+				errs = append(errs, err)
+				continue
 			}
 			bidResponse.Bids = append(bidResponse.Bids, &adapters.TypedBid{Bid: bid, BidType: bidType})
 		}
 	}
 	return bidResponse, errs
+}
+
+// getBidType uses bid.mtype when set. Without it, the type is inferred only
+// for single-format imps; a multi-format imp is ambiguous and the bid is skipped.
+func getBidType(bid *openrtb2.Bid, imp *openrtb2.Imp) (openrtb_ext.BidType, error) {
+	switch bid.MType {
+	case openrtb2.MarkupBanner:
+		return openrtb_ext.BidTypeBanner, nil
+	case openrtb2.MarkupVideo:
+		return openrtb_ext.BidTypeVideo, nil
+	case 0:
+		if imp.Banner != nil && imp.Video == nil {
+			return openrtb_ext.BidTypeBanner, nil
+		}
+		if imp.Video != nil && imp.Banner == nil {
+			return openrtb_ext.BidTypeVideo, nil
+		}
+		return "", &errortypes.BadServerResponse{Message: fmt.Sprintf("bid %s: mtype is required for multi-format imp %s", bid.ID, imp.ID)}
+	}
+	return "", &errortypes.BadServerResponse{Message: fmt.Sprintf("bid %s: unsupported mtype %d", bid.ID, bid.MType)}
 }
