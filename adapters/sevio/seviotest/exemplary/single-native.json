@@ -52,7 +52,7 @@
                         "impid": "testImpressionId",
                         "price": 1.75,
                         "adid": "advertiserUniqueId",
-                        "adm": "{\"native\":{\"assets\":[{\"id\":1,\"title\":{\"text\":\"Hello\"}}]}}",
+                        "adm": "{\"ver\":\"1.2\",\"assets\":[{\"id\":1,\"title\":{\"text\":\"Hello\"}}]}",
                         "cid": "campaignUniqueId",
                         "crid": "creativeUniqueId",
                         "mtype": 4
@@ -70,7 +70,7 @@
                 "id": "nativeUniqueId",
                 "impid": "testImpressionId",
                 "price": 1.75,
-                "adm": "{\"native\":{\"assets\":[{\"id\":1,\"title\":{\"text\":\"Hello\"}}]}}",
+                "adm": "{\"ver\":\"1.2\",\"assets\":[{\"id\":1,\"title\":{\"text\":\"Hello\"}}]}",
                 "adid": "advertiserUniqueId",
                 "cid": "campaignUniqueId",
                 "crid": "creativeUniqueId",
