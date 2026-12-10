@@ -145,16 +145,16 @@ func NewExchange(adapters map[openrtb_ext.BidderName]AdaptedBidder, cache prebid
 		CCPA: cfg.CCPA,
 		GDPR: cfg.GDPR,
 		LMT:  cfg.LMT,
-		Geo:  cfg.GeoPrivacy,
 	}
 	requestSplitter := requestSplitter{
-		bidderToSyncerKey: bidderToSyncerKey,
-		me:                metricsEngine,
-		privacyConfig:     privacyConfig,
-		gdprPermsBuilder:  gdprPermsBuilder,
-		hostSChainNode:    cfg.HostSChainNode,
-		bidderInfo:        infos,
-		requestValidator:  requestValidator,
+		bidderToSyncerKey:   bidderToSyncerKey,
+		me:                  metricsEngine,
+		privacyConfig:       privacyConfig,
+		geoProhibitedStates: privacy.NewUSStates(cfg.GeoPrivacy.USStatesWithSaleProhibition),
+		gdprPermsBuilder:    gdprPermsBuilder,
+		hostSChainNode:      cfg.HostSChainNode,
+		bidderInfo:          infos,
+		requestValidator:    requestValidator,
 	}
 
 	return &exchange{

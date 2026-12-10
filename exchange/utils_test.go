@@ -6006,9 +6006,20 @@ func intPtr(i int) *int {
 }
 
 func TestApplyPrivacyProhibitedGeoState(t *testing.T) {
+	const (
+		originalLat = 38.9072
+		originalLon = -77.0369
+		originalIP  = "132.173.230.74"
+		roundedLat  = 38.91
+		roundedLon  = -77.03
+		maskedIP    = "132.173.230.0"
+	)
+	prohibitedStates := []string{"MD", "NJ", "CT", "VA", "OR"}
+
 	tests := []struct {
 		description      string
 		userRegion       string
+		userCountry      string
 		deviceRegion     string
 		prohibitedStates []string
 		expectScrubbed   bool
@@ -6016,19 +6027,26 @@ func TestApplyPrivacyProhibitedGeoState(t *testing.T) {
 		{
 			description:      "user in prohibited state MD — geo scrubbed",
 			userRegion:       "MD",
-			prohibitedStates: []string{"MD", "NJ", "CT", "VA", "OR"},
+			prohibitedStates: prohibitedStates,
 			expectScrubbed:   true,
 		},
 		{
 			description:      "device in prohibited state OR — geo scrubbed",
 			deviceRegion:     "OR",
-			prohibitedStates: []string{"MD", "NJ", "CT", "VA", "OR"},
+			prohibitedStates: prohibitedStates,
 			expectScrubbed:   true,
 		},
 		{
 			description:      "user in non-prohibited state CA — geo not scrubbed",
 			userRegion:       "CA",
-			prohibitedStates: []string{"MD", "NJ", "CT", "VA", "OR"},
+			prohibitedStates: prohibitedStates,
+			expectScrubbed:   false,
+		},
+		{
+			description:      "user in Madrid, Spain (region MD) — geo not scrubbed",
+			userRegion:       "MD",
+			userCountry:      "ESP",
+			prohibitedStates: prohibitedStates,
 			expectScrubbed:   false,
 		},
 		{
@@ -6043,36 +6061,32 @@ func TestApplyPrivacyProhibitedGeoState(t *testing.T) {
 		t.Run(tc.description, func(t *testing.T) {
 			req := newBidRequest()
 			req.User.Geo = &openrtb2.Geo{
-				Lat:    ptrutil.ToPtr(38.9072),
-				Lon:    ptrutil.ToPtr(-77.0369),
-				Region: tc.userRegion,
+				Lat:     ptrutil.ToPtr(originalLat),
+				Lon:     ptrutil.ToPtr(originalLon),
+				Region:  tc.userRegion,
+				Country: tc.userCountry,
 			}
-			if tc.deviceRegion != "" {
-				req.Device.Geo = &openrtb2.Geo{
-					Lat:    ptrutil.ToPtr(38.9072),
-					Lon:    ptrutil.ToPtr(-77.0369),
-					Region: tc.deviceRegion,
-				}
+			req.Device.Geo = &openrtb2.Geo{
+				Lat:    ptrutil.ToPtr(originalLat),
+				Lon:    ptrutil.ToPtr(originalLon),
+				Region: tc.deviceRegion,
 			}
-
-			privacyConfig := config.Privacy{
-				Geo: config.GeoPrivacy{
-					USStatesWithSaleProhibition: tc.prohibitedStates,
-				},
-			}
+			req.Device.IP = originalIP
 
 			auctionReq := AuctionRequest{
 				BidRequestWrapper: &openrtb_ext.RequestWrapper{BidRequest: req},
 				UserSyncs:         &emptyUsersync{},
-				Account:           config.Account{},
-				TCF2Config:        gdpr.NewTCF2Config(config.TCF2{}, config.AccountGDPR{}),
-				Activities:        privacy.ActivityControl{},
+				Account: config.Account{
+					Privacy: config.AccountPrivacy{IPv4Config: config.IPv4{AnonKeepBits: 24}},
+				},
+				TCF2Config: gdpr.NewTCF2Config(config.TCF2{}, config.AccountGDPR{}),
+				Activities: privacy.ActivityControl{},
 			}
 
 			reqSplitter := &requestSplitter{
-				bidderToSyncerKey: map[string]string{},
-				me:                &metrics.MetricsEngineMock{},
-				privacyConfig:     privacyConfig,
+				bidderToSyncerKey:   map[string]string{},
+				me:                  &metrics.MetricsEngineMock{},
+				geoProhibitedStates: privacy.NewUSStates(tc.prohibitedStates),
 				gdprPermsBuilder: fakePermissionsBuilder{
 					permissions: &permissionsMock{allowAllBidders: true},
 				}.Builder,
@@ -6082,19 +6096,19 @@ func TestApplyPrivacyProhibitedGeoState(t *testing.T) {
 
 			results, _, errs := reqSplitter.cleanOpenRTBRequests(context.Background(), auctionReq, nil, map[string]float64{})
 			assert.Empty(t, errs)
-			assert.Len(t, results, 1)
+			require.Len(t, results, 1)
+
+			expectedLat, expectedLon, expectedIP := originalLat, originalLon, originalIP
+			if tc.expectScrubbed {
+				expectedLat, expectedLon, expectedIP = roundedLat, roundedLon, maskedIP
+			}
 
 			result := results[0].BidRequest
-			originalLat := 38.9072
-			originalLon := -77.0369
-			if tc.expectScrubbed {
-				// scrubGeoPrecision rounds to 2 decimal places — value changes but is not nil
-				assert.NotEqual(t, originalLat, *result.User.Geo.Lat, tc.description+": user Lat should be rounded")
-				assert.NotEqual(t, originalLon, *result.User.Geo.Lon, tc.description+": user Lon should be rounded")
-			} else {
-				assert.Equal(t, originalLat, *result.User.Geo.Lat, tc.description+": user Lat should be unchanged")
-				assert.Equal(t, originalLon, *result.User.Geo.Lon, tc.description+": user Lon should be unchanged")
-			}
+			assert.Equal(t, expectedLat, *result.User.Geo.Lat, "user.geo.lat")
+			assert.Equal(t, expectedLon, *result.User.Geo.Lon, "user.geo.lon")
+			assert.Equal(t, expectedLat, *result.Device.Geo.Lat, "device.geo.lat")
+			assert.Equal(t, expectedLon, *result.Device.Geo.Lon, "device.geo.lon")
+			assert.Equal(t, expectedIP, result.Device.IP, "device.ip")
 		})
 	}
 }

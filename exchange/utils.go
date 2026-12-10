@@ -42,13 +42,14 @@ var ChannelTypeMap = map[metrics.RequestType]config.ChannelType{
 const unknownBidder string = ""
 
 type requestSplitter struct {
-	bidderToSyncerKey map[string]string
-	me                metrics.MetricsEngine
-	privacyConfig     config.Privacy
-	gdprPermsBuilder  gdpr.PermissionsBuilder
-	hostSChainNode    *openrtb2.SupplyChainNode
-	bidderInfo        config.BidderInfos
-	requestValidator  ortb.RequestValidator
+	bidderToSyncerKey   map[string]string
+	me                  metrics.MetricsEngine
+	privacyConfig       config.Privacy
+	geoProhibitedStates privacy.USStates
+	gdprPermsBuilder    gdpr.PermissionsBuilder
+	hostSChainNode      *openrtb2.SupplyChainNode
+	bidderInfo          config.BidderInfos
+	requestValidator    ortb.RequestValidator
 }
 
 // cleanOpenRTBRequests splits the input request into requests which are sanitized for each bidder. Intended behavior is:
@@ -402,7 +403,7 @@ func (rs *requestSplitter) applyPrivacy(reqWrapper *openrtb_ext.RequestWrapper, 
 		if ccpaEnforcer.ShouldEnforce(bidderName) {
 			privacy.ScrubDeviceIDsIPsUserDemoExt(reqWrapper, ipConf, "eids", false)
 		}
-		if privacy.UserInProhibitedGeoState(reqWrapper, rs.privacyConfig.Geo.USStatesWithSaleProhibition) {
+		if privacy.UserInProhibitedGeoState(reqWrapper, rs.geoProhibitedStates) {
 			privacy.ScrubGeoAndDeviceIP(reqWrapper, ipConf)
 		}
 	}
