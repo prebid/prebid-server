@@ -1,0 +1,30 @@
+{
+  "mockBidRequest": {
+    "id": "test-request-id",
+    "imp": [
+      {"id": "bad-imp", "banner": {"w": 300, "h": 250}, "ext": {"bidder": {"zone": true}}},
+      {"id": "good-imp", "banner": {"w": 300, "h": 250}, "ext": {"bidder": {"zone": 1}}}
+    ],
+    "site": {"page": "https://example.com"}
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://bid.virgul.com/prebid",
+        "body": {
+          "id": "test-request-id",
+          "imp": [
+            {"id": "good-imp", "tagid": "1", "banner": {"w": 300, "h": 250}, "ext": {"zone": 1}}
+          ],
+          "site": {"page": "https://example.com"}
+        },
+        "impIDs": ["good-imp"]
+      },
+      "mockResponse": {"status": 204, "body": {}}
+    }
+  ],
+  "expectedBidResponses": [],
+  "expectedMakeRequestsErrors": [
+    {"value": "imp bad-imp: invalid ext.bidder:", "comparison": "startswith"}
+  ]
+}

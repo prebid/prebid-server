@@ -122,6 +122,7 @@ var coreBidderNames []BidderName = []BidderName{
 	BidderDmx,
 	BidderDriftPixel,
 	BidderElementalTV,
+	BidderEmpower,
 	BidderEmtv,
 	BidderEmxDigital,
 	BidderEPlanning,
@@ -524,6 +525,7 @@ const (
 	BidderDmx               BidderName = "dmx"
 	BidderDriftPixel        BidderName = "driftpixel"
 	BidderElementalTV       BidderName = "elementaltv"
+	BidderEmpower           BidderName = "empower"
 	BidderEmtv              BidderName = "emtv"
 	BidderEmxDigital        BidderName = "emx_digital"
 	BidderEPlanning         BidderName = "eplanning"
