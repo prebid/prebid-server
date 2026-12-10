@@ -303,6 +303,162 @@ func TestMakeRequestsRejectsMalformedDeviceExt(t *testing.T) {
 	}
 }
 
+func TestMakeRequestsRemovesUserEIDsUnderCOPPA(t *testing.T) {
+	bidder, err := Builder(
+		openrtb_ext.BidderPanxo,
+		config.Adapter{Endpoint: "https://panxo-sys.com/openrtb/2.6/bid"},
+		config.Server{},
+	)
+	if err != nil {
+		t.Fatalf("Builder returned unexpected error: %v", err)
+	}
+
+	tests := []struct {
+		name         string
+		user         string
+		expectedUser string
+	}{
+		{
+			name:         "user.eids is removed",
+			user:         `{"consent":"consent-string","geo":{},"eids":[{"source":"uidapi.com","uids":[{"id":"uid2-value","atype":3}]}],"ext":{"data":{"section":"games"}}}`,
+			expectedUser: `{"consent":"consent-string","geo":{},"ext":{"data":{"section":"games"}}}`,
+		},
+		{
+			name:         "user.ext.eids is removed and the other extension fields are kept",
+			user:         `{"geo":{},"ext":{"eids":[{"source":"id5-sync.com","uids":[{"id":"id5-value","atype":1}]}],"data":{"section":"games"},"future":{"nested":[1,"two"]}}}`,
+			expectedUser: `{"geo":{},"ext":{"data":{"section":"games"},"future":{"nested":[1,"two"]}}}`,
+		},
+		{
+			name:         "both locations are removed and an extension holding only eids is omitted",
+			user:         `{"geo":{},"eids":[{"source":"uidapi.com","uids":[{"id":"uid2-value"}]}],"ext":{"eids":[{"source":"id5-sync.com","uids":[{"id":"id5-value"}]}]}}`,
+			expectedUser: `{"geo":{}}`,
+		},
+		{
+			name:         "a null user.ext.eids is removed",
+			user:         `{"ext":{"eids":null,"data":{"section":"games"}}}`,
+			expectedUser: `{"ext":{"data":{"section":"games"}}}`,
+		},
+		{
+			name:         "a user without EIDs is forwarded unchanged",
+			user:         `{"consent":"consent-string","geo":{},"data":[{"id":"provider","segment":[{"id":"segment"}]}],"ext":{"data":{"section":"games"}}}`,
+			expectedUser: `{"consent":"consent-string","geo":{},"data":[{"id":"provider","segment":[{"id":"segment"}]}],"ext":{"data":{"section":"games"}}}`,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var user openrtb2.User
+			if err := json.Unmarshal([]byte(test.user), &user); err != nil {
+				t.Fatal(err)
+			}
+			request := &openrtb2.BidRequest{
+				ID: "request-1",
+				Imp: []openrtb2.Imp{
+					{ID: "imp-1", Banner: &openrtb2.Banner{}, Ext: json.RawMessage(`{"bidder":{"propertyKey":"one"}}`)},
+					{ID: "imp-2", Banner: &openrtb2.Banner{}, Ext: json.RawMessage(`{"bidder":{"propertyKey":"two"}}`)},
+				},
+				Regs: &openrtb2.Regs{COPPA: 1},
+				User: &user,
+			}
+			before, err := json.Marshal(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			requests, errs := bidder.MakeRequests(request, nil)
+			if len(errs) != 0 || len(requests) != 2 {
+				t.Fatalf("requests=%d errors=%v", len(requests), errs)
+			}
+			for _, outbound := range requests {
+				var body struct {
+					User json.RawMessage `json:"user"`
+				}
+				if err := json.Unmarshal(outbound.Body, &body); err != nil {
+					t.Fatalf("could not decode request: %v", err)
+				}
+				assert.JSONEq(t, test.expectedUser, string(body.User))
+			}
+			after, err := json.Marshal(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			assert.Equal(t, string(before), string(after), "input request changed")
+		})
+	}
+}
+
+func TestMakeRequestsForwardsUserEIDsOutsideCOPPA(t *testing.T) {
+	bidder, err := Builder(
+		openrtb_ext.BidderPanxo,
+		config.Adapter{Endpoint: "https://panxo-sys.com/openrtb/2.6/bid"},
+		config.Server{},
+	)
+	if err != nil {
+		t.Fatalf("Builder returned unexpected error: %v", err)
+	}
+
+	const user = `{"buyeruid":"panxo-uid","eids":[{"source":"uidapi.com","uids":[{"id":"uid2-value","atype":3}]}],"ext":{"eids":[{"source":"id5-sync.com","uids":[{"id":"id5-value"}]}],"data":{"section":"games"}}}`
+	gdprApplies := int8(1)
+	for name, regs := range map[string]*openrtb2.Regs{
+		"no regs": nil,
+		"coppa 0": {COPPA: 0},
+		"gdpr 1":  {GDPR: &gdprApplies},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var inputUser openrtb2.User
+			if err := json.Unmarshal([]byte(user), &inputUser); err != nil {
+				t.Fatal(err)
+			}
+			request := &openrtb2.BidRequest{
+				ID:   "request-1",
+				Imp:  []openrtb2.Imp{{ID: "imp-1", Banner: &openrtb2.Banner{}, Ext: json.RawMessage(`{"bidder":{"propertyKey":"p"}}`)}},
+				Regs: regs,
+				User: &inputUser,
+			}
+			requests, errs := bidder.MakeRequests(request, nil)
+			if len(errs) != 0 || len(requests) != 1 {
+				t.Fatalf("requests=%d errors=%v", len(requests), errs)
+			}
+			var body struct {
+				User json.RawMessage `json:"user"`
+			}
+			if err := json.Unmarshal(requests[0].Body, &body); err != nil {
+				t.Fatalf("could not decode request: %v", err)
+			}
+			assert.JSONEq(t, user, string(body.User))
+		})
+	}
+}
+
+func TestMakeRequestsRejectsMalformedUserExtUnderCOPPA(t *testing.T) {
+	bidder, err := Builder(
+		openrtb_ext.BidderPanxo,
+		config.Adapter{Endpoint: "https://panxo-sys.com/openrtb/2.6/bid"},
+		config.Server{},
+	)
+	if err != nil {
+		t.Fatalf("Builder returned unexpected error: %v", err)
+	}
+
+	for _, userExt := range []string{`["private-user-value"]`, `"eids"`, `{"eids":`} {
+		t.Run(userExt, func(t *testing.T) {
+			request := &openrtb2.BidRequest{
+				ID:   "request-1",
+				Imp:  []openrtb2.Imp{{ID: "imp-1", Banner: &openrtb2.Banner{}, Ext: json.RawMessage(`{"bidder":{"propertyKey":"p"}}`)}},
+				Regs: &openrtb2.Regs{COPPA: 1},
+				User: &openrtb2.User{Ext: json.RawMessage(userExt)},
+			}
+			requests, errs := bidder.MakeRequests(request, nil)
+			assert.Empty(t, requests)
+			if assert.Len(t, errs, 1) {
+				var badInput *errortypes.BadInput
+				assert.ErrorAs(t, errs[0], &badInput)
+				// The message must not echo the extension's contents.
+				assert.EqualError(t, errs[0], "invalid user.ext")
+			}
+		})
+	}
+}
+
 func TestMakeBidsTypesBannerVideoAndNative(t *testing.T) {
 	bidder, err := Builder(
 		openrtb_ext.BidderPanxo,

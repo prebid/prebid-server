@@ -49,6 +49,10 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, reqInfo *adapters.E
 	if err != nil {
 		return nil, []error{err}
 	}
+	user, err := userWithoutCOPPAEIDs(request.User, request.Regs)
+	if err != nil {
+		return nil, []error{err}
+	}
 
 	for i := range request.Imp {
 		impPropertyKey, impExt, err := panxoImpExt(request.Imp[i].Ext, i)
@@ -94,9 +98,10 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, reqInfo *adapters.E
 		}
 		// User, Device, site.page and site.ref are forwarded as Prebid Server
 		// core leaves them after its privacy enforcement (TCF, COPPA, US privacy
-		// and GPP activity controls, IP masking). The adapter adds no identity
-		// and removes only device.ext.panxo; Site and App are copied only for
-		// their extensions.
+		// and GPP activity controls, IP masking). The adapter adds no identity.
+		// It removes device.ext.panxo and, under COPPA, the user EIDs; Site and
+		// App are copied only for their extensions.
+		requestCopy.User = user
 		requestCopy.Device = device
 		if request.Site != nil {
 			siteCopy := *request.Site
@@ -203,6 +208,44 @@ func deviceWithoutPanxoExt(device *openrtb2.Device) (*openrtb2.Device, error) {
 		deviceCopy.Ext = outbound
 	}
 	return &deviceCopy, nil
+}
+
+// userWithoutCOPPAEIDs returns the user sent to Panxo. When regs.coppa is 1 it
+// removes user.eids and user.ext.eids. Prebid Server core's COPPA scrub removes
+// user.ext.eids only, but the auction endpoint has already moved the EIDs to
+// user.eids when it normalized the request to OpenRTB 2.6, so they survive the
+// scrub (and core moves them back to user.ext.eids for a bidder without the 2.6
+// declaration). Every other user field, including the other user.ext fields, is
+// forwarded as core leaves it. Outside COPPA, or when there are no EIDs, the
+// user is returned unchanged. The input user is never modified.
+func userWithoutCOPPAEIDs(user *openrtb2.User, regs *openrtb2.Regs) (*openrtb2.User, error) {
+	if user == nil || regs == nil || regs.COPPA != 1 {
+		return user, nil
+	}
+	var ext map[string]json.RawMessage
+	if len(user.Ext) != 0 {
+		if err := jsonutil.Unmarshal(user.Ext, &ext); err != nil {
+			return nil, &errortypes.BadInput{Message: "invalid user.ext"}
+		}
+	}
+	_, hasExtEIDs := ext["eids"]
+	if len(user.EIDs) == 0 && !hasExtEIDs {
+		return user, nil
+	}
+	userCopy := *user
+	userCopy.EIDs = nil
+	if hasExtEIDs {
+		delete(ext, "eids")
+		userCopy.Ext = nil
+		if len(ext) != 0 {
+			outbound, err := jsonutil.Marshal(ext)
+			if err != nil {
+				return nil, err
+			}
+			userCopy.Ext = outbound
+		}
+	}
+	return &userCopy, nil
 }
 
 // Copy inventory extensions while limiting the Panxo namespace to the

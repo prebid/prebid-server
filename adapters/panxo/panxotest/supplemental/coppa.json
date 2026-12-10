@@ -27,9 +27,7 @@
       "ua": "Mozilla/5.0",
       "ip": "198.51.100.0",
       "ipv6": "2001:db8:1234:5600::",
-      "geo": {
-        "country": "USA"
-      },
+      "geo": {},
       "ext": {
         "panxo": {
           "uid": "coppa-device-uid"
@@ -37,7 +35,25 @@
         "vpw": 1280
       }
     },
-    "user": {},
+    "user": {
+      "geo": {},
+      "eids": [
+        {
+          "source": "uidapi.com",
+          "uids": [
+            {
+              "id": "uid2-value",
+              "atype": 3
+            }
+          ]
+        }
+      ],
+      "ext": {
+        "data": {
+          "section": "games"
+        }
+      }
+    },
     "regs": {
       "coppa": 1
     }
@@ -75,14 +91,19 @@
             "ua": "Mozilla/5.0",
             "ip": "198.51.100.0",
             "ipv6": "2001:db8:1234:5600::",
-            "geo": {
-              "country": "USA"
-            },
+            "geo": {},
             "ext": {
               "vpw": 1280
             }
           },
-          "user": {},
+          "user": {
+            "geo": {},
+            "ext": {
+              "data": {
+                "section": "games"
+              }
+            }
+          },
           "regs": {
             "coppa": 1
           }

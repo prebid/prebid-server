@@ -393,8 +393,8 @@ func assertSameJSON(t *testing.T, want, got any, msgAndArgs ...any) {
 
 func TestQAPrivacyEnforcedIdentityForwardedToEveryProperty(t *testing.T) {
 	// MakeRequests runs after Prebid Server core has applied its privacy
-	// enforcement. Whatever identity core leaves must reach every property
-	// group unchanged.
+	// enforcement. Outside COPPA, whatever identity core leaves must reach
+	// every property group unchanged.
 	var request openrtb2.BidRequest
 	if err := json.Unmarshal([]byte(`{
 		"id":"auction","cur":["EUR"],
