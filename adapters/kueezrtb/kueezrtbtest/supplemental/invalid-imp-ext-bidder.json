@@ -1,0 +1,27 @@
+{
+  "mockBidRequest": {
+    "id": "some-request-id",
+    "site": {
+      "page": "prebid.org"
+    },
+    "imp": [
+      {
+        "id": "some-impression-id",
+        "banner": {
+          "w": 240,
+          "h": 400
+        },
+        "ext": {
+          "bidder": "badExt"
+        }
+      }
+    ],
+    "tmax": 5000
+  },
+  "expectedMakeRequestsErrors": [
+    {
+      "value": "extract cId: unmarshal ImpExt.*",
+      "comparison": "regex"
+    }
+  ]
+}
