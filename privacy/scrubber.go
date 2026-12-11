@@ -38,6 +38,7 @@ func scrubUserIDs(reqWrapper *openrtb_ext.RequestWrapper) {
 		reqWrapper.User.Gender = ""
 		reqWrapper.User.Keywords = ""
 		reqWrapper.User.KwArray = nil
+		reqWrapper.User.CustomData = ""
 	}
 }
 

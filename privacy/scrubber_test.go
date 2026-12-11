@@ -45,8 +45,8 @@ func TestScrubUserIDs(t *testing.T) {
 	}{
 		{
 			name:         "all",
-			userIn:       &openrtb2.User{Data: []openrtb2.Data{}, ID: "ID", BuyerUID: "bID", Yob: 2000, Gender: "M", Keywords: "keywords", KwArray: nil},
-			expectedUser: &openrtb2.User{Data: nil, ID: "", BuyerUID: "", Yob: 0, Gender: "", Keywords: "", KwArray: nil},
+			userIn:       &openrtb2.User{Data: []openrtb2.Data{}, ID: "ID", BuyerUID: "bID", Yob: 2000, Gender: "M", Keywords: "keywords", KwArray: []string{"kw"}, CustomData: "exchange-cookie-data"},
+			expectedUser: &openrtb2.User{Data: nil, ID: "", BuyerUID: "", Yob: 0, Gender: "", Keywords: "", KwArray: nil, CustomData: ""},
 		},
 		{
 			name:         "nil",
@@ -62,6 +62,28 @@ func TestScrubUserIDs(t *testing.T) {
 			assert.Equal(t, test.expectedUser, brw.User)
 		})
 	}
+}
+
+func TestScrubUserFPD(t *testing.T) {
+	brw := &openrtb_ext.RequestWrapper{BidRequest: &openrtb2.BidRequest{
+		Device: &openrtb2.Device{IFA: "IFA", Model: "model"},
+		User: &openrtb2.User{
+			ID:         "ID",
+			BuyerUID:   "bID",
+			Yob:        2000,
+			Gender:     "M",
+			Keywords:   "keywords",
+			KwArray:    []string{"kw"},
+			CustomData: "exchange-cookie-data",
+			Data:       []openrtb2.Data{{ID: "provider"}},
+			EIDs:       []openrtb2.EID{{Source: "example.com"}},
+			Ext:        json.RawMessage(`{"data":{"section":"news"},"consent":"consent-string"}`),
+		},
+	}}
+	ScrubUserFPD(brw)
+	brw.RebuildRequest()
+	assert.Equal(t, &openrtb2.Device{Model: "model"}, brw.Device)
+	assert.Equal(t, &openrtb2.User{Ext: json.RawMessage(`{"consent":"consent-string"}`)}, brw.User)
 }
 
 func TestScrubUserDemographics(t *testing.T) {
