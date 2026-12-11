@@ -45,8 +45,18 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, reqInfo *adapters.E
 	groupOrder := make([]string, 0)
 	var conversionErrors []error
 
+	coppa := request.Regs != nil && request.Regs.COPPA == 1
+	device, err := deviceForPanxo(request.Device, coppa)
+	if err != nil {
+		return nil, []error{err}
+	}
+	user, err := userForPanxo(request.User, coppa)
+	if err != nil {
+		return nil, []error{err}
+	}
+
 	for i := range request.Imp {
-		impPropertyKey, err := propertyKeyFromImpExt(request.Imp[i].Ext, i)
+		impPropertyKey, impExt, err := panxoImpExt(request.Imp[i].Ext, i)
 		if err != nil {
 			return nil, []error{err}
 		}
@@ -68,9 +78,7 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, reqInfo *adapters.E
 			groupOrder = append(groupOrder, impPropertyKey)
 		}
 
-		// Extract placement routing before omitting all impression extensions.
-		// Extensions can contain arbitrary publisher-owned identity.
-		impCopy.Ext = nil
+		impCopy.Ext = impExt
 		group.imps = append(group.imps, impCopy)
 	}
 
@@ -89,11 +97,16 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, reqInfo *adapters.E
 		if len(request.Cur) != 0 {
 			requestCopy.Cur = []string{"USD"}
 		}
-		var err error
+		// User, Device, site.page and site.ref are forwarded as Prebid Server
+		// core leaves them after its privacy enforcement (TCF, COPPA, US privacy
+		// and GPP activity controls, IP masking). The adapter adds no identity.
+		// It removes device.ext.panxo and, under COPPA, the user data and the
+		// vendor ID that core's COPPA scrub leaves (see userForPanxo and
+		// deviceForPanxo); Site and App are copied only for their extensions.
+		requestCopy.User = user
+		requestCopy.Device = device
 		if request.Site != nil {
 			siteCopy := *request.Site
-			siteCopy.Page = ""
-			siteCopy.Ref = ""
 			siteCopy.Ext, err = inventoryExtWithPanxoSignal(request.Site.Ext)
 			if err != nil {
 				return nil, []error{err}
@@ -107,14 +120,6 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, reqInfo *adapters.E
 				return nil, []error{err}
 			}
 			requestCopy.App = &appCopy
-		}
-		requestCopy.User, err = consentOnlyUser(request.User)
-		if err != nil {
-			return nil, []error{err}
-		}
-		requestCopy.Device, err = withoutDeviceIdentity(request.Device)
-		if err != nil {
-			return nil, []error{err}
 		}
 
 		reqJSON, err := jsonutil.Marshal(&requestCopy)
@@ -178,6 +183,95 @@ func floorInUSD(amount float64, from string, reqInfo *adapters.ExtraRequestInfo)
 	return converted, nil
 }
 
+// deviceForPanxo returns the device sent to Panxo. Prebid Server core does not
+// scrub device.ext. The Panxo RTD module no longer writes device.ext.panxo, so
+// that key is never forwarded. Under COPPA, device.ext.ifv (the vendor ID) is
+// removed as well. The rest of the device, including every other device.ext
+// field, is forwarded unchanged. The input device is never modified.
+func deviceForPanxo(device *openrtb2.Device, coppa bool) (*openrtb2.Device, error) {
+	if device == nil {
+		return nil, nil
+	}
+	keys := []string{"panxo"}
+	if coppa {
+		keys = append(keys, "ifv")
+	}
+	ext, removed, err := withoutExtKeys(device.Ext, "invalid device.ext", keys...)
+	if err != nil {
+		return nil, err
+	}
+	if !removed {
+		return device, nil
+	}
+	deviceCopy := *device
+	deviceCopy.Ext = ext
+	return &deviceCopy, nil
+}
+
+// userForPanxo returns the user sent to Panxo. Outside COPPA the user is
+// forwarded as Prebid Server core leaves it. Under COPPA, core removes the user
+// IDs, yob and gender and empties the geo, but leaves the EIDs, the data
+// segments, the keywords and customdata. Its scrub removes user.ext.eids only,
+// and the auction endpoint has already moved the EIDs to user.eids when it
+// normalized the request to OpenRTB 2.6 (core moves them back to user.ext.eids
+// after scrubbing for a bidder without the 2.6 declaration). The adapter
+// therefore removes user.eids, user.ext.eids, user.data, user.ext.data,
+// keywords, kwarray and customdata itself. The other fields, including the
+// other user.ext fields, are forwarded as core leaves them. The input user is
+// never modified.
+func userForPanxo(user *openrtb2.User, coppa bool) (*openrtb2.User, error) {
+	if user == nil || !coppa {
+		return user, nil
+	}
+	ext, extChanged, err := withoutExtKeys(user.Ext, "invalid user.ext", "eids", "data")
+	if err != nil {
+		return nil, err
+	}
+	if !extChanged && len(user.EIDs) == 0 && len(user.Data) == 0 && user.Keywords == "" && len(user.KwArray) == 0 && user.CustomData == "" {
+		return user, nil
+	}
+	userCopy := *user
+	userCopy.EIDs = nil
+	userCopy.Data = nil
+	userCopy.Keywords = ""
+	userCopy.KwArray = nil
+	userCopy.CustomData = ""
+	userCopy.Ext = ext
+	return &userCopy, nil
+}
+
+// withoutExtKeys returns the extension without the given top-level keys and
+// reports whether any of them was present. An extension left empty is
+// returned as nil. A malformed extension is rejected as bad input with the
+// given message, without echoing its contents.
+func withoutExtKeys(raw json.RawMessage, invalidMessage string, keys ...string) (json.RawMessage, bool, error) {
+	if len(raw) == 0 {
+		return raw, false, nil
+	}
+	var ext map[string]json.RawMessage
+	if err := jsonutil.Unmarshal(raw, &ext); err != nil {
+		return nil, false, &errortypes.BadInput{Message: invalidMessage}
+	}
+	removed := false
+	for _, key := range keys {
+		if _, exists := ext[key]; exists {
+			delete(ext, key)
+			removed = true
+		}
+	}
+	if !removed {
+		return raw, false, nil
+	}
+	if len(ext) == 0 {
+		return nil, true, nil
+	}
+	outbound, err := jsonutil.Marshal(ext)
+	if err != nil {
+		return nil, false, err
+	}
+	return outbound, true, nil
+}
+
 // Copy inventory extensions while limiting the Panxo namespace to the
 // ephemeral AI marker. Other extension namespaces remain forward-compatible.
 func inventoryExtWithPanxoSignal(raw json.RawMessage) (json.RawMessage, error) {
@@ -214,72 +308,51 @@ func inventoryExtWithPanxoSignal(raw json.RawMessage) (json.RawMessage, error) {
 	return jsonutil.Marshal(ext)
 }
 
-// consentOnlyUser retains existing OpenRTB privacy fields, not user identity,
-// memberships or arbitrary user extensions. This is not a new decision DTO.
-func consentOnlyUser(user *openrtb2.User) (*openrtb2.User, error) {
-	if user == nil {
-		return nil, nil
-	}
-	result := &openrtb2.User{Consent: user.Consent}
-	if len(user.Ext) != 0 {
-		var ext map[string]json.RawMessage
-		if err := jsonutil.Unmarshal(user.Ext, &ext); err != nil {
-			return nil, &errortypes.BadInput{Message: "invalid user.ext"}
-		}
-		if raw, exists := ext["consent"]; exists {
-			var consent string
-			if err := jsonutil.Unmarshal(raw, &consent); err == nil && consent != "" {
-				result.Ext, _ = jsonutil.Marshal(map[string]string{"consent": consent})
-			}
-		}
-	}
-	return result, nil
-}
-
-// Remove named device identifiers and all device extensions.
-// Validate discarded extension shapes without including their contents in errors.
-func withoutDeviceIdentity(device *openrtb2.Device) (*openrtb2.Device, error) {
-	if device == nil {
-		return nil, nil
-	}
-	result := *device
-	result.IFA = ""
-	result.DIDSHA1 = ""
-	result.DIDMD5 = ""
-	result.DPIDSHA1 = ""
-	result.DPIDMD5 = ""
-	result.MACSHA1 = ""
-	result.MACMD5 = ""
-	result.IP = ""
-	result.IPv6 = ""
-	if len(device.Ext) != 0 {
-		var ext map[string]json.RawMessage
-		if err := jsonutil.Unmarshal(device.Ext, &ext); err != nil {
-			return nil, &errortypes.BadInput{Message: "invalid device.ext"}
-		}
-	}
-	result.Ext = nil
-	return &result, nil
-}
-
-func propertyKeyFromImpExt(impExt json.RawMessage, index int) (string, error) {
-	var extBidder adapters.ExtImpBidder
-	if err := jsonutil.Unmarshal(impExt, &extBidder); err != nil {
-		return "", &errortypes.BadInput{
+// panxoImpExt returns the impression's propertyKey and the impression extension
+// sent to Panxo. Every field Prebid Server core leaves in imp.ext (gpid, tid,
+// data and others) is kept, except the Prebid-internal "bidder" and "prebid"
+// wrappers. The raw bidder params replace the "bidder" wrapper at the top level
+// of imp.ext; a field already present in imp.ext wins over a param of the same
+// name.
+func panxoImpExt(impExt json.RawMessage, index int) (string, json.RawMessage, error) {
+	var ext map[string]json.RawMessage
+	if err := jsonutil.Unmarshal(impExt, &ext); err != nil {
+		return "", nil, &errortypes.BadInput{
 			Message: fmt.Sprintf("invalid imp.ext for impression index %d: malformed object", index),
 		}
 	}
-	var bidderExt openrtb_ext.ExtImpPanxo
-	if err := jsonutil.Unmarshal(extBidder.Bidder, &bidderExt); err != nil {
-		return "", &errortypes.BadInput{
+	var params map[string]json.RawMessage
+	var panxoParams openrtb_ext.ExtImpPanxo
+	if err := jsonutil.Unmarshal(ext[openrtb_ext.PrebidExtBidderKey], &params); err != nil {
+		return "", nil, &errortypes.BadInput{
 			Message: fmt.Sprintf("invalid imp.ext.bidder for impression index %d: malformed object", index),
 		}
 	}
-	propertyKey := strings.TrimSpace(bidderExt.PropertyKey)
-	if propertyKey == "" {
-		return "", &errortypes.BadInput{Message: "propertyKey is required"}
+	if err := jsonutil.Unmarshal(ext[openrtb_ext.PrebidExtBidderKey], &panxoParams); err != nil {
+		return "", nil, &errortypes.BadInput{
+			Message: fmt.Sprintf("invalid imp.ext.bidder for impression index %d: malformed object", index),
+		}
 	}
-	return propertyKey, nil
+	propertyKey := strings.TrimSpace(panxoParams.PropertyKey)
+	if propertyKey == "" {
+		return "", nil, &errortypes.BadInput{Message: "propertyKey is required"}
+	}
+
+	delete(ext, openrtb_ext.PrebidExtBidderKey)
+	delete(ext, openrtb_ext.PrebidExtKey)
+	for name, value := range params {
+		if name == openrtb_ext.PrebidExtBidderKey || name == openrtb_ext.PrebidExtKey {
+			continue
+		}
+		if _, exists := ext[name]; !exists {
+			ext[name] = value
+		}
+	}
+	outbound, err := jsonutil.Marshal(ext)
+	if err != nil {
+		return "", nil, err
+	}
+	return propertyKey, outbound, nil
 }
 
 func (*adapter) MakeBids(request *openrtb2.BidRequest, requestData *adapters.RequestData, response *adapters.ResponseData) (*adapters.BidderResponse, []error) {

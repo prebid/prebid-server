@@ -20,7 +20,8 @@
           "imp": [
             {
               "id": "imp-banner",
-              "banner": {"format": [{"w": 300, "h": 250}]}
+              "banner": {"format": [{"w": 300, "h": 250}]},
+              "ext": {"propertyKey": "property-1"}
             }
           ],
           "site": {"domain": "publisher.example"}

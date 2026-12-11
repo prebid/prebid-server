@@ -228,6 +228,17 @@
                     "at": 1
                   }
                 ]
+              },
+              "ext": {
+                "gpid": "/publisher/atf-mpu",
+                "tid": "imp-transaction-1",
+                "data": {
+                  "adserver": {
+                    "name": "gam",
+                    "adslot": "/publisher/atf-mpu"
+                  }
+                },
+                "propertyKey": "property-eu-1"
               }
             },
             {
@@ -242,11 +253,17 @@
                 "pos": 3
               },
               "bidfloor": 2.2,
-              "bidfloorcur": "USD"
+              "bidfloorcur": "USD",
+              "ext": {
+                "gpid": "/publisher/btf-leaderboard",
+                "tid": "imp-transaction-2",
+                "propertyKey": "property-eu-1"
+              }
             }
           ],
           "site": {
             "domain": "publisher.example",
+            "page": "https://publisher.example/article",
             "publisher": {
               "id": "publisher-1",
               "domain": "publisher.example"
@@ -274,12 +291,42 @@
                 "brand": "macOS"
               },
               "mobile": 0
+            },
+            "ext": {
+              "vpw": 1466,
+              "vph": 862
             }
           },
           "user": {
+            "buyeruid": "panxo-psid",
             "consent": "tc-string",
+            "data": [
+              {
+                "name": "panxo.ai",
+                "segment": [
+                  {
+                    "id": "42",
+                    "name": "high-intent"
+                  }
+                ],
+                "ext": {
+                  "segtax": 1001
+                }
+              }
+            ],
             "ext": {
-              "consent": "tc-string"
+              "consent": "tc-string",
+              "eids": [
+                {
+                  "source": "id5-sync.com",
+                  "uids": [
+                    {
+                      "id": "id5-value",
+                      "atype": 1
+                    }
+                  ]
+                }
+              ]
             }
           },
           "regs": {

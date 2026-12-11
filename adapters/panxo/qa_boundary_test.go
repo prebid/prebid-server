@@ -15,6 +15,7 @@ import (
 	"github.com/prebid/prebid-server/v4/config"
 	"github.com/prebid/prebid-server/v4/errortypes"
 	"github.com/prebid/prebid-server/v4/openrtb_ext"
+	"github.com/stretchr/testify/assert"
 )
 
 func qaBidder(t *testing.T) adapters.Bidder {
@@ -375,7 +376,25 @@ func TestQAStoredResponseExceptionDoesNotWeakenLiveValidation(t *testing.T) {
 	}
 }
 
-func TestQANamedIdentityRemovedFromEveryProperty(t *testing.T) {
+// assertSameJSON compares two values by their JSON encoding, so that a
+// forwarded object is checked field by field, extensions included.
+func assertSameJSON(t *testing.T, want, got any, msgAndArgs ...any) {
+	t.Helper()
+	wantJSON, err := json.Marshal(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotJSON, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assert.JSONEq(t, string(wantJSON), string(gotJSON), msgAndArgs...)
+}
+
+func TestQAPrivacyEnforcedIdentityForwardedToEveryProperty(t *testing.T) {
+	// MakeRequests runs after Prebid Server core has applied its privacy
+	// enforcement. Outside COPPA, whatever identity core leaves must reach
+	// every property group unchanged.
 	var request openrtb2.BidRequest
 	if err := json.Unmarshal([]byte(`{
 		"id":"auction","cur":["EUR"],
@@ -384,8 +403,8 @@ func TestQANamedIdentityRemovedFromEveryProperty(t *testing.T) {
 			{"id":"video","video":{"mimes":["video/mp4"],"protocols":[2,3],"w":1920,"h":1080},"ext":{"bidder":{"propertyKey":"q"}}},
 			{"id":"native","native":{"request":"{\"assets\":[{\"id\":1,\"title\":{\"len\":80}}]}"},"ext":{"bidder":{"propertyKey":"p"}}}
 		],
-		"user":{"id":"IDENTITY-id","buyeruid":"IDENTITY-buyer","yob":1987,"gender":"IDENTITY-gender","keywords":"IDENTITY-keywords","kwarray":["IDENTITY-kwarray"],"customdata":"IDENTITY-custom","geo":{"lat":45.12345,"lon":1.54321},"data":[{"id":"IDENTITY-data","segment":[{"id":"IDENTITY-membership"}]}],"eids":[{"source":"IDENTITY-top-eid","uids":[{"id":"IDENTITY-top-uid"}]}],"consent":"privacy-main","ext":{"consent":"privacy-legacy","eids":[{"source":"IDENTITY-ext-eid","uids":[{"id":"IDENTITY-ext-uid"}]}],"data":{"panxo_uid":"IDENTITY-panxo"},"future":"IDENTITY-future"}},
-		"device":{"ifa":"IDENTITY-ifa","ip":"192.0.2.9","ipv6":"2001:db8::9","didsha1":"IDENTITY-didsha1","didmd5":"IDENTITY-didmd5","dpidsha1":"IDENTITY-dpidsha1","dpidmd5":"IDENTITY-dpidmd5","macsha1":"IDENTITY-macsha1","macmd5":"IDENTITY-macmd5","ua":"test-agent","devicetype":3,"language":"es","dnt":1,"lmt":1,"ext":{"panxo":{"uid":"IDENTITY-device-panxo","v1":"IDENTITY-session"},"vpw":1920,"vph":1080}},
+		"user":{"id":"user-id","buyeruid":"panxo-buyer-uid","yob":1987,"gender":"F","keywords":"news","kwarray":["news"],"customdata":"custom","geo":{"lat":45.12345,"lon":1.54321},"data":[{"id":"provider","segment":[{"id":"segment"}]}],"eids":[{"source":"id5-sync.com","uids":[{"id":"id5-uid"}]}],"consent":"privacy-main","ext":{"consent":"privacy-legacy","eids":[{"source":"ext-source","uids":[{"id":"ext-uid"}]}],"data":{"panxo_uid":"panxo-uid"},"future":"future-value"}},
+		"device":{"ifa":"device-ifa","ip":"192.0.2.9","ipv6":"2001:db8::9","didsha1":"didsha1","didmd5":"didmd5","dpidsha1":"dpidsha1","dpidmd5":"dpidmd5","macsha1":"macsha1","macmd5":"macmd5","ua":"test-agent","devicetype":3,"language":"es","dnt":1,"lmt":1,"ext":{"panxo":{"uid":"device-panxo-uid","v1":"session"},"vpw":1920,"vph":1080}},
 		"regs":{"gdpr":1,"gpp":"privacy-gpp","gpp_sid":[7],"ext":{"gdpr":1,"us_privacy":"1YNN"}},
 		"source":{"tid":"auction-transaction","ext":{"schain":{"ver":"1.0","complete":1,"nodes":[{"asi":"publisher.example","sid":"seller","hp":1}]}}}
 	}`), &request); err != nil {
@@ -397,36 +416,35 @@ func TestQANamedIdentityRemovedFromEveryProperty(t *testing.T) {
 	}
 	// Core may share User and Device pointers with another bidder's request.
 	otherBidderRequest := request
+	// device.ext.panxo is the only field removed from the device.
+	expectedDevice := *request.Device
+	expectedDevice.Ext = json.RawMessage(`{"vpw":1920,"vph":1080}`)
 	expectedPMP := *request.Imp[0].PMP
 	expectedPMP.Deals = append([]openrtb2.Deal(nil), request.Imp[0].PMP.Deals...)
 	expectedPMP.Deals[0].BidFloor = 5
 	expectedPMP.Deals[0].BidFloorCur = "USD"
+	expectedImpExts := map[string]string{
+		"banner": `{"gpid":"slot-banner","propertyKey":"p"}`,
+		"video":  `{"propertyKey":"q"}`,
+		"native": `{"propertyKey":"p"}`,
+	}
 	for iteration := 0; iteration < 2; iteration++ {
 		requests, errs := qaBidder(t).MakeRequests(&request, qaCurrencyRates(2))
 		if len(errs) != 0 || len(requests) != 2 {
 			t.Fatalf("requests=%d errors=%v", len(requests), errs)
 		}
 		for group, outbound := range requests {
-			for _, forbidden := range []string{"IDENTITY-", "192.0.2.9", "2001:db8::9", "45.12345", "1.54321"} {
-				if strings.Contains(string(outbound.Body), forbidden) {
-					t.Errorf("property group %d retains named identity %q", group, forbidden)
-				}
-			}
 			var body openrtb2.BidRequest
 			if err := json.Unmarshal(outbound.Body, &body); err != nil {
 				t.Fatal(err)
 			}
-			if body.User == nil || body.User.Consent != "privacy-main" || string(body.User.Ext) != `{"consent":"privacy-legacy"}` {
-				t.Fatalf("privacy consent not preserved in group %d: %#v", group, body.User)
-			}
+			assertSameJSON(t, request.User, body.User, "user in property group %d", group)
+			assertSameJSON(t, &expectedDevice, body.Device, "device in property group %d", group)
 			if !reflect.DeepEqual(body.Regs, request.Regs) || !reflect.DeepEqual(body.Source, request.Source) || !reflect.DeepEqual(body.Cur, []string{"USD"}) {
 				t.Errorf("privacy, auction transaction, supply chain or currency changed in group %d", group)
 			}
-			if body.Device == nil || body.Device.UA != "test-agent" || body.Device.DeviceType != 3 || body.Device.Language != "es" || body.Device.DNT == nil || *body.Device.DNT != 1 || body.Device.Lmt == nil || *body.Device.Lmt != 1 {
-				t.Errorf("non-identity device context changed: %#v", body.Device)
-			}
-			if len(body.Device.Ext) != 0 {
-				t.Errorf("device extension forwarded: %s", body.Device.Ext)
+			for _, imp := range body.Imp {
+				assert.JSONEq(t, expectedImpExts[imp.ID], string(imp.Ext), "impression %s extension", imp.ID)
 			}
 			if group == 0 {
 				if len(body.Imp) != 2 || body.Imp[0].ID != "banner" || body.Imp[1].ID != "native" || !reflect.DeepEqual(body.Imp[0].Banner, request.Imp[0].Banner) || !reflect.DeepEqual(body.Imp[1].Native, request.Imp[2].Native) || !reflect.DeepEqual(body.Imp[0].PMP, &expectedPMP) || body.Imp[0].BidFloor != 2.5 || body.Imp[0].BidFloorCur != "USD" {
@@ -440,25 +458,25 @@ func TestQANamedIdentityRemovedFromEveryProperty(t *testing.T) {
 		for _, candidate := range []*openrtb2.BidRequest{&request, &otherBidderRequest} {
 			after, err := json.Marshal(candidate)
 			if err != nil || string(before) != string(after) {
-				t.Fatal("sanitization or output mutation affected the publisher/other bidder input")
+				t.Fatal("forwarding or output mutation affected the publisher/other bidder input")
 			}
 		}
 	}
 }
 
-func TestQAIdentityBoundaryHandlesNilAndEmpty(t *testing.T) {
+func TestQAUserAndDeviceForwardedUnchanged(t *testing.T) {
 	for _, tc := range []struct {
-		name       string
-		user       *openrtb2.User
-		device     *openrtb2.Device
-		wantUser   bool
-		wantDevice bool
+		name   string
+		user   *openrtb2.User
+		device *openrtb2.Device
 	}{
-		{"nil", nil, nil, false, false},
-		{"empty", &openrtb2.User{}, &openrtb2.Device{}, true, true},
-		{"null extensions", &openrtb2.User{Ext: json.RawMessage(`null`)}, &openrtb2.Device{Ext: json.RawMessage(`null`)}, true, true},
-		{"empty extensions", &openrtb2.User{Ext: json.RawMessage(`{}`)}, &openrtb2.Device{Ext: json.RawMessage(`{}`)}, true, true},
-		{"identity only", &openrtb2.User{ID: "IDENTITY-user", Ext: json.RawMessage(`{"eids":[],"data":{"uid":"IDENTITY-user"}}`)}, &openrtb2.Device{IFA: "IDENTITY-device", Ext: json.RawMessage(`{"panxo":{"uid":"IDENTITY-device"}}`)}, true, true},
+		{"nil", nil, nil},
+		{"empty", &openrtb2.User{}, &openrtb2.Device{}},
+		{"null extensions", &openrtb2.User{Ext: json.RawMessage(`null`)}, &openrtb2.Device{Ext: json.RawMessage(`null`)}},
+		{"empty extensions", &openrtb2.User{Ext: json.RawMessage(`{}`)}, &openrtb2.Device{Ext: json.RawMessage(`{}`)}},
+		{"identity", &openrtb2.User{ID: "user-id", BuyerUID: "panxo-uid", Ext: json.RawMessage(`{"eids":[],"data":{"uid":"user-data-uid"}}`)}, &openrtb2.Device{IFA: "device-ifa", IP: "203.0.113.7", Ext: json.RawMessage(`{"atts":3,"ifv":"vendor-id"}`)}},
+		{"masked IP addresses", &openrtb2.User{Consent: "privacy-main"}, &openrtb2.Device{IP: "203.0.113.0", IPv6: "2001:db8:85a3::"}},
+		{"consent of any shape", &openrtb2.User{Consent: "privacy-main", Ext: json.RawMessage(`{"consent":{"id":"object-consent"},"unknown":"value"}`)}, &openrtb2.Device{Ext: json.RawMessage(`{"vpw":1920}`)}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			request := &openrtb2.BidRequest{Imp: []openrtb2.Imp{{ID: "imp", Banner: &openrtb2.Banner{}, Ext: json.RawMessage(`{"bidder":{"propertyKey":"p"}}`)}}, User: tc.user, Device: tc.device}
@@ -471,12 +489,11 @@ func TestQAIdentityBoundaryHandlesNilAndEmpty(t *testing.T) {
 			if err := json.Unmarshal(requests[0].Body, &body); err != nil {
 				t.Fatal(err)
 			}
-			if (body.User != nil) != tc.wantUser || (body.Device != nil) != tc.wantDevice || strings.Contains(string(requests[0].Body), "IDENTITY-") {
-				t.Fatalf("unexpected nil/identity result: %s", requests[0].Body)
+			if (body.User != nil) != (tc.user != nil) || (body.Device != nil) != (tc.device != nil) {
+				t.Fatalf("user or device presence changed: %s", requests[0].Body)
 			}
-			if body.User != nil && len(body.User.Ext) != 0 || body.Device != nil && len(body.Device.Ext) != 0 {
-				t.Fatalf("empty identity extensions retained: %s", requests[0].Body)
-			}
+			assertSameJSON(t, tc.user, body.User, "user")
+			assertSameJSON(t, tc.device, body.Device, "device")
 			after, _ := json.Marshal(request)
 			if string(before) != string(after) {
 				t.Fatal("input changed")
@@ -485,64 +502,7 @@ func TestQAIdentityBoundaryHandlesNilAndEmpty(t *testing.T) {
 	}
 }
 
-func TestQAUserConsentAcceptsOnlyNonEmptyStrings(t *testing.T) {
-	for _, value := range []string{`""`, `null`, `false`, `7`, `[]`, `{ "id": "IDENTITY-consent-object" }`, `"privacy-legacy"`} {
-		t.Run(value, func(t *testing.T) {
-			request := &openrtb2.BidRequest{Imp: []openrtb2.Imp{{ID: "imp", Ext: json.RawMessage(`{"bidder":{"propertyKey":"p"}}`)}}, User: &openrtb2.User{Consent: "privacy-main", Ext: json.RawMessage(`{"consent":` + value + `,"unknown":"IDENTITY-unknown"}`)}}
-			before, _ := json.Marshal(request)
-			requests, errs := qaBidder(t).MakeRequests(request, nil)
-			if len(errs) != 0 || len(requests) != 1 {
-				t.Fatalf("requests=%d errors=%v", len(requests), errs)
-			}
-			var body openrtb2.BidRequest
-			if err := json.Unmarshal(requests[0].Body, &body); err != nil {
-				t.Fatal(err)
-			}
-			if body.User == nil || body.User.Consent != "privacy-main" || strings.Contains(string(requests[0].Body), "IDENTITY-") {
-				t.Fatalf("privacy consent damaged or identifier forwarded: %s", requests[0].Body)
-			}
-			if value == `"privacy-legacy"` {
-				if string(body.User.Ext) != `{"consent":"privacy-legacy"}` {
-					t.Fatalf("legacy consent missing: %s", body.User.Ext)
-				}
-			} else if len(body.User.Ext) != 0 {
-				t.Fatalf("non-string/empty consent forwarded: %s", body.User.Ext)
-			}
-			after, _ := json.Marshal(request)
-			if string(before) != string(after) {
-				t.Fatal("input changed")
-			}
-		})
-	}
-}
-
-func TestQAMalformedIdentityExtensionsFailWithoutEcho(t *testing.T) {
-	for _, field := range []string{"user", "device"} {
-		for _, raw := range []string{`"IDENTITY-secret"`, `["IDENTITY-secret"]`, `{"id":"IDENTITY-secret",`, `true`, `7`} {
-			t.Run(field+"-"+raw, func(t *testing.T) {
-				request := &openrtb2.BidRequest{Imp: []openrtb2.Imp{{ID: "a", Ext: json.RawMessage(`{"bidder":{"propertyKey":"p"}}`)}, {ID: "b", Ext: json.RawMessage(`{"bidder":{"propertyKey":"q"}}`)}}}
-				if field == "user" {
-					request.User = &openrtb2.User{Ext: json.RawMessage(raw)}
-				} else {
-					request.Device = &openrtb2.Device{Ext: json.RawMessage(raw)}
-				}
-				requests, errs := qaBidder(t).MakeRequests(request, nil)
-				if len(requests) != 0 || len(errs) != 1 {
-					t.Fatalf("invalid input generated requests=%d errors=%v", len(requests), errs)
-				}
-				var bad *errortypes.BadInput
-				if !errors.As(errs[0], &bad) || bad.Message != "invalid "+field+".ext" || strings.Contains(errs[0].Error(), "IDENTITY-secret") {
-					t.Fatalf("wrong or leaking diagnostic: %v", errs[0])
-				}
-				if field == "user" && string(request.User.Ext) != raw || field == "device" && string(request.Device.Ext) != raw {
-					t.Fatal("error path changed caller extension")
-				}
-			})
-		}
-	}
-}
-
-func TestQAOmitsUnboundedExtensionsAndSiteURLs(t *testing.T) {
+func TestQAForwardsSiteURLsAndImpressionExtensions(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		site *openrtb2.Site
@@ -557,9 +517,13 @@ func TestQAOmitsUnboundedExtensionsAndSiteURLs(t *testing.T) {
 				Ext:    json.RawMessage(`{"future":{"nested":[{"publisherOwned":"any-value"}]},"prebid":{"unknown":true}}`),
 				Device: &openrtb2.Device{UA: "browser", Language: "es", Ext: json.RawMessage(`{"viewport":1920,"unknown":{"nested":["arbitrary",3,true]}}`)},
 				Imp: []openrtb2.Imp{
-					{ID: "banner", Banner: &openrtb2.Banner{Format: []openrtb2.Format{{W: 300, H: 250}}}, BidFloor: 1.25, BidFloorCur: "EUR", Ext: json.RawMessage(`{"bidder":{"propertyKey":"one"},"gpid":"placement","tid":"arbitrary","data":{"future":[1,2,3]}}`)},
+					{ID: "banner", Banner: &openrtb2.Banner{Format: []openrtb2.Format{{W: 300, H: 250}}}, BidFloor: 1.25, BidFloorCur: "EUR", Ext: json.RawMessage(`{"bidder":{"propertyKey":"one"},"prebid":{"is_rewarded_inventory":1},"gpid":"placement","tid":"arbitrary","data":{"future":[1,2,3]}}`)},
 					{ID: "video", Video: &openrtb2.Video{MIMEs: []string{"video/mp4"}}, Ext: json.RawMessage(`{"bidder":{"propertyKey":"two"},"unknown":{"link":"any-member"}}`)},
 				},
+			}
+			expectedImpExts := []string{
+				`{"propertyKey":"one","gpid":"placement","tid":"arbitrary","data":{"future":[1,2,3]}}`,
+				`{"propertyKey":"two","unknown":{"link":"any-member"}}`,
 			}
 			before, err := json.Marshal(request)
 			if err != nil {
@@ -576,23 +540,14 @@ func TestQAOmitsUnboundedExtensionsAndSiteURLs(t *testing.T) {
 					if err := json.Unmarshal(outbound.Body, &body); err != nil {
 						t.Fatal(err)
 					}
-					if len(body.Ext) != 0 || body.Device == nil || len(body.Device.Ext) != 0 || len(body.Imp) != 1 || len(body.Imp[0].Ext) != 0 {
-						t.Fatalf("arbitrary extensions forwarded: %s", outbound.Body)
+					if len(body.Imp) != 1 {
+						t.Fatalf("unexpected grouping: %s", outbound.Body)
 					}
-					if request.Site == nil {
-						if body.Site != nil {
-							t.Fatal("site invented")
-						}
-					} else {
-						expected := *request.Site
-						expected.Page = ""
-						expected.Ref = ""
-						if !reflect.DeepEqual(body.Site, &expected) {
-							t.Fatalf("site context changed beyond URL omission: %#v", body.Site)
-						}
-					}
-					if body.Device.UA != request.Device.UA || body.Device.Language != request.Device.Language || !reflect.DeepEqual(body.Cur, []string{"USD"}) {
-						t.Fatal("remaining device context or currency changed")
+					assert.JSONEq(t, expectedImpExts[group], string(body.Imp[0].Ext), "impression extension in group %d", group)
+					assertSameJSON(t, request.Site, body.Site, "site in group %d", group)
+					assertSameJSON(t, request.Device, body.Device, "device in group %d", group)
+					if !reflect.DeepEqual(body.Cur, []string{"USD"}) {
+						t.Fatal("currency changed")
 					}
 					if group == 0 && (body.Imp[0].BidFloor != 2.5 || body.Imp[0].BidFloorCur != "USD" || !reflect.DeepEqual(body.Imp[0].Banner, request.Imp[0].Banner)) {
 						t.Fatal("banner or floor changed")
@@ -600,6 +555,8 @@ func TestQAOmitsUnboundedExtensionsAndSiteURLs(t *testing.T) {
 					if group == 1 && !reflect.DeepEqual(body.Imp[0].Video, request.Imp[1].Video) {
 						t.Fatal("video changed")
 					}
+					// The request extension carries Prebid Server configuration and
+					// is still omitted.
 					var wire map[string]json.RawMessage
 					if err := json.Unmarshal(outbound.Body, &wire); err != nil {
 						t.Fatal(err)

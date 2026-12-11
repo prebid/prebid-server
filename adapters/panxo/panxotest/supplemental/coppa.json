@@ -1,0 +1,130 @@
+{
+  "mockBidRequest": {
+    "id": "request-coppa",
+    "imp": [
+      {
+        "id": "imp-1",
+        "banner": {
+          "format": [
+            {
+              "w": 320,
+              "h": 50
+            }
+          ]
+        },
+        "ext": {
+          "bidder": {
+            "propertyKey": "property-kids"
+          }
+        }
+      }
+    ],
+    "site": {
+      "domain": "kids.example",
+      "page": "https://kids.example/games"
+    },
+    "device": {
+      "ua": "Mozilla/5.0",
+      "ip": "198.51.100.0",
+      "ipv6": "2001:db8:1234:5600::",
+      "geo": {},
+      "ext": {
+        "panxo": {
+          "uid": "coppa-device-uid"
+        },
+        "vpw": 1280,
+        "ifv": "coppa-vendor-id"
+      }
+    },
+    "user": {
+      "keywords": "games",
+      "kwarray": [
+        "games"
+      ],
+      "customdata": "exchange-cookie-data",
+      "geo": {},
+      "data": [
+        {
+          "name": "publisher.example",
+          "segment": [
+            {
+              "id": "games"
+            }
+          ]
+        }
+      ],
+      "eids": [
+        {
+          "source": "uidapi.com",
+          "uids": [
+            {
+              "id": "uid2-value",
+              "atype": 3
+            }
+          ]
+        }
+      ],
+      "ext": {
+        "data": {
+          "section": "games"
+        }
+      }
+    },
+    "regs": {
+      "coppa": 1
+    }
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://panxo-sys.com/openrtb/2.6/bid?key=property-kids&source=prebid-server",
+        "impIDs": [
+          "imp-1"
+        ],
+        "body": {
+          "id": "request-coppa",
+          "imp": [
+            {
+              "id": "imp-1",
+              "banner": {
+                "format": [
+                  {
+                    "w": 320,
+                    "h": 50
+                  }
+                ]
+              },
+              "ext": {
+                "propertyKey": "property-kids"
+              }
+            }
+          ],
+          "site": {
+            "domain": "kids.example",
+            "page": "https://kids.example/games"
+          },
+          "device": {
+            "ua": "Mozilla/5.0",
+            "ip": "198.51.100.0",
+            "ipv6": "2001:db8:1234:5600::",
+            "geo": {},
+            "ext": {
+              "vpw": 1280
+            }
+          },
+          "user": {
+            "geo": {}
+          },
+          "regs": {
+            "coppa": 1
+          }
+        }
+      },
+      "mockResponse": {
+        "status": 204,
+        "body": {}
+      }
+    }
+  ],
+  "expectedBidResponses": []
+}
