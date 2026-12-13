@@ -20,7 +20,8 @@
         },
         "ext": {
           "bidder": {
-            "placementId": "12345"
+            "placementId": "12345",
+            "publisherId": "987"
           }
         }
       }

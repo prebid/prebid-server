@@ -21,7 +21,8 @@
         },
         "ext": {
           "bidder": {
-            "placementId": "12345"
+            "placementId": "12345",
+            "publisherId": "987"
           }
         }
       }
@@ -48,7 +49,10 @@
           "cur": ["USD"],
           "site": {
             "domain": "example.com",
-            "page": "https://example.com/news"
+            "page": "https://example.com/news",
+            "publisher": {
+              "id": "987"
+            }
           },
           "imp": [
             {

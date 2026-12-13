@@ -151,7 +151,7 @@ func convertFloorToUSD(imp *openrtb2.Imp, reqInfo *adapters.ExtraRequestInfo) er
 // request.Site and site.Publisher are pointers into shared memory; both are
 // shallow copied before the write.
 func setPublisherID(request *openrtb2.BidRequest, publisherID string) {
-	if publisherID == "" || request.Site == nil {
+	if request.Site == nil {
 		return
 	}
 
@@ -260,10 +260,11 @@ func getMediaTypeForBid(bid openrtb2.Bid) (openrtb_ext.BidType, error) {
 }
 
 // resolveMacros substitutes the cleared price into the creative and the win
-// notice. Camino leaves ${AUCTION_PRICE} literal so that whoever renders the bid
-// reports the price it actually cleared at.
+// and billing notices. Camino leaves ${AUCTION_PRICE} literal so that whoever
+// renders the bid reports the price it actually cleared at.
 func resolveMacros(bid *openrtb2.Bid) {
 	price := strconv.FormatFloat(bid.Price, 'f', -1, 64)
 	bid.AdM = strings.ReplaceAll(bid.AdM, "${AUCTION_PRICE}", price)
 	bid.NURL = strings.ReplaceAll(bid.NURL, "${AUCTION_PRICE}", price)
+	bid.BURL = strings.ReplaceAll(bid.BURL, "${AUCTION_PRICE}", price)
 }
