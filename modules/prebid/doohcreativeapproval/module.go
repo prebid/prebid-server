@@ -4,20 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"sort"
 
-	"github.com/prebid/prebid-server/v4/exchange/entities"
 	"github.com/prebid/prebid-server/v4/hooks/hookexecution"
 	"github.com/prebid/prebid-server/v4/hooks/hookstage"
 	"github.com/prebid/prebid-server/v4/modules/moduledeps"
-	"github.com/prebid/prebid-server/v4/openrtb_ext"
 )
 
-const activeContextKey = "doohcreativeapproval.active"
+const configContextKey = "doohcreativeapproval.config"
 
 var _ hookstage.ProcessedAuctionRequest = (*Module)(nil)
 var _ hookstage.AllProcessedBidResponses = (*Module)(nil)
 
+// Builder creates the shared cache and lookup coordinator for this PBS process.
 func Builder(rawConfig json.RawMessage, deps moduledeps.ModuleDeps) (interface{}, error) {
 	cfg, err := parseModuleConfig(rawConfig)
 	if err != nil {
@@ -37,6 +35,7 @@ func Builder(rawConfig json.RawMessage, deps moduledeps.ModuleDeps) (interface{}
 	}, nil
 }
 
+// Module filters DOOH bids using publisher decisions from earlier lookups.
 type Module struct {
 	cfg       moduleConfig
 	provider  approvalProvider
@@ -44,16 +43,20 @@ type Module struct {
 	refreshes *approvalRefreshCoordinator
 }
 
+// HandleProcessedAuctionHook resolves account settings once for eligible auctions.
 func (m *Module) HandleProcessedAuctionHook(
 	_ context.Context,
 	miCtx hookstage.ModuleInvocationContext,
 	payload hookstage.ProcessedAuctionRequestPayload,
 ) (hookstage.HookResult[hookstage.ProcessedAuctionRequestPayload], error) {
 	result := hookstage.HookResult[hookstage.ProcessedAuctionRequestPayload]{}
+	if payload.Request == nil || payload.Request.BidRequest == nil || payload.Request.DOOH == nil {
+		return result, nil
+	}
 
 	cfg, err := applyAccountConfig(m.cfg, miCtx.AccountConfig)
 	if err != nil {
-		return result, hookexecution.NewFailure("%s", err)
+		return result, hookexecution.NewFailure("DOOH creative approval account %q: %s", miCtx.AccountID, err)
 	}
 	if !cfg.Enabled {
 		return result, nil
@@ -62,96 +65,30 @@ func (m *Module) HandleProcessedAuctionHook(
 		result.Warnings = append(result.Warnings, "DOOH creative approval endpoint is not configured")
 		return result, nil
 	}
-	if payload.Request == nil || payload.Request.BidRequest == nil || payload.Request.DOOH == nil {
-		return result, nil
-	}
 
-	moduleContext := hookstage.NewModuleContext()
-	moduleContext.Set(activeContextKey, true)
-	result.ModuleContext = moduleContext
+	result.ModuleContext = hookstage.NewModuleContext()
+	result.ModuleContext.Set(configContextKey, cfg)
 	return result, nil
 }
 
+// HandleAllProcessedBidResponsesHook schedules refreshes for future auctions.
+// Only a mutation may change the current auction's bids.
 func (m *Module) HandleAllProcessedBidResponsesHook(
 	_ context.Context,
 	miCtx hookstage.ModuleInvocationContext,
 	payload hookstage.AllProcessedBidResponsesPayload,
 ) (hookstage.HookResult[hookstage.AllProcessedBidResponsesPayload], error) {
 	result := hookstage.HookResult[hookstage.AllProcessedBidResponsesPayload]{}
-	if !isModuleContextActive(miCtx.ModuleContext) {
+	value, _ := miCtx.ModuleContext.Get(configContextKey)
+	cfg, active := value.(moduleConfig)
+	if !active || len(payload.Responses) == 0 {
 		return result, nil
 	}
 
-	cfg, err := applyAccountConfig(m.cfg, miCtx.AccountConfig)
-	if err != nil {
-		return result, hookexecution.NewFailure("%s", err)
+	filter, refreshes, warnings := m.planApprovalFilter(cfg, miCtx.AccountID, payload.Responses)
+	result.Warnings = append(warnings, m.scheduleApprovalRefresh(cfg, miCtx.AccountID, refreshes)...)
+	if len(filter) > 0 {
+		result.ChangeSet.AddMutation(filter.apply, hookstage.MutationUpdate, "responses", "bids")
 	}
-	if !cfg.Enabled || cfg.Endpoint == "" || len(payload.Responses) == 0 {
-		return result, nil
-	}
-
-	statuses, warnings := m.resolveApprovalStatuses(cfg, miCtx.AccountID, payload.Responses)
-	result.Warnings = append(result.Warnings, warnings...)
-	if !needsApprovalFilter(payload.Responses, cfg, miCtx.AccountID, statuses) {
-		return result, nil
-	}
-
-	changeSet := hookstage.ChangeSet[hookstage.AllProcessedBidResponsesPayload]{}
-	changeSet.AddMutation(func(payload hookstage.AllProcessedBidResponsesPayload) (hookstage.AllProcessedBidResponsesPayload, error) {
-		filterResponsesByApproval(payload.Responses, cfg, miCtx.AccountID, statuses)
-		return payload, nil
-	}, hookstage.MutationUpdate, "responses", "bids")
-	result.ChangeSet = changeSet
 	return result, nil
-}
-
-func isModuleContextActive(moduleContext *hookstage.ModuleContext) bool {
-	activeValue, ok := moduleContext.Get(activeContextKey)
-	if !ok {
-		return false
-	}
-	active, ok := activeValue.(bool)
-	return ok && active
-}
-
-func (m *Module) resolveApprovalStatuses(
-	cfg moduleConfig,
-	accountID string,
-	responses map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid,
-) (map[string]approvalStatus, []string) {
-	statuses := make(map[string]approvalStatus)
-	creativesByID, warnings := collectCreativeApprovals(responses, cfg, accountID)
-	if len(creativesByID) == 0 {
-		return statuses, warnings
-	}
-
-	ids := make([]string, 0, len(creativesByID))
-	for id := range creativesByID {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-
-	refreshes := make([]approvalRefresh, 0, len(ids))
-	for _, id := range ids {
-		if cached, ok := m.cache.get(id); ok {
-			statuses[id] = cached.Status
-			if !cached.RefreshDue {
-				continue
-			}
-			refreshes = append(refreshes, approvalRefresh{
-				Creative:       creativesByID[id],
-				FallbackStatus: cached.Status,
-			})
-			continue
-		}
-
-		statuses[id] = approvalStatusPending
-		refreshes = append(refreshes, approvalRefresh{
-			Creative:       creativesByID[id],
-			FallbackStatus: approvalStatusPending,
-		})
-	}
-	warnings = append(warnings, m.scheduleApprovalRefresh(cfg, accountID, refreshes)...)
-
-	return statuses, warnings
 }

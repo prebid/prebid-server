@@ -1,90 +1,84 @@
 package doohcreativeapproval
 
 import (
+	"fmt"
+	"slices"
+	"strings"
+
 	"github.com/prebid/prebid-server/v4/exchange/entities"
+	"github.com/prebid/prebid-server/v4/hooks/hookstage"
 	"github.com/prebid/prebid-server/v4/openrtb_ext"
 )
 
-type approvalCandidate struct {
-	CreativeApprovalID string
-	Exempt             bool
-}
+// Only seats with removals need a mutation. Within each seat, duplicate
+// creative IDs share the same decision, even if a refresh finishes mid-auction.
+type approvalFilter map[openrtb_ext.BidderName]map[string]bool
 
-func collectCreativeApprovals(responses map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, cfg moduleConfig, accountID string) (map[string]creativeApproval, []string) {
-	creatives := make(map[string]creativeApproval)
-	warnings := make([]string, 0)
+func (m *Module) planApprovalFilter(
+	cfg moduleConfig,
+	accountID string,
+	responses map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid,
+) (approvalFilter, []approvalRefresh, []string) {
+	filter := make(approvalFilter)
+	var refreshes []approvalRefresh
+	var missingIDs int
 
-	for bidder, seatBid := range responses {
-		if seatBid == nil || isBidderExempt(cfg, bidder.String()) {
+	for bidder, seat := range responses {
+		if seat == nil || len(seat.Bids) == 0 {
 			continue
 		}
-		for _, pbsBid := range seatBid.Bids {
-			creative, ok := newCreativeApproval(accountID, bidder, pbsBid)
-			if !ok {
-				warnings = append(warnings, "bid skipped from approval lookup because it is missing creative id")
+		if _, exempt := cfg.ExemptBidders[strings.ToLower(bidder.String())]; exempt {
+			continue
+		}
+
+		approved := make(map[string]bool, len(seat.Bids))
+		for _, bid := range seat.Bids {
+			if bid == nil || bid.Bid == nil || strings.TrimSpace(bid.Bid.CrID) == "" {
+				missingIDs++
+				filter[bidder] = approved
 				continue
 			}
-			if _, exists := creatives[creative.CreativeApprovalID]; exists {
+			crid := bid.Bid.CrID
+			if _, seen := approved[crid]; seen {
 				continue
 			}
-			creatives[creative.CreativeApprovalID] = creative
-		}
-	}
 
-	return creatives, warnings
-}
-
-func needsApprovalFilter(responses map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, cfg moduleConfig, accountID string, statuses map[string]approvalStatus) bool {
-	for bidder, seatBid := range responses {
-		if seatBid == nil {
-			continue
-		}
-		for _, pbsBid := range seatBid.Bids {
-			candidate := approvalCandidateForBid(accountID, bidder, pbsBid, cfg)
-			if !candidate.Exempt && statuses[candidate.CreativeApprovalID] != approvalStatusApproved {
-				return true
+			id := creativeApprovalID(accountID, bidder, crid)
+			key := cfg.cachePrefix + id
+			cached, found := m.cache.get(key)
+			approved[crid] = cached.Status == approvalStatusApproved
+			if !approved[crid] {
+				filter[bidder] = approved
+			}
+			if !found || cached.RefreshDue {
+				refreshes = append(refreshes, approvalRefresh{
+					Key:      key,
+					Creative: newCreativeApproval(id, bidder, bid),
+				})
 			}
 		}
 	}
-	return false
+
+	var warnings []string
+	if missingIDs > 0 {
+		warnings = append(warnings, fmt.Sprintf("DOOH creative approval removed %d bid(s) with missing bid.crid", missingIDs))
+	}
+	return filter, refreshes, warnings
 }
 
-func filterResponsesByApproval(responses map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, cfg moduleConfig, accountID string, statuses map[string]approvalStatus) int {
-	removed := 0
-	for bidder, seatBid := range responses {
-		if seatBid == nil {
-			delete(responses, bidder)
+func (filter approvalFilter) apply(payload hookstage.AllProcessedBidResponsesPayload) (hookstage.AllProcessedBidResponsesPayload, error) {
+	// Use the current bids so earlier hook mutations are preserved.
+	for bidder, approved := range filter {
+		seat := payload.Responses[bidder]
+		if seat == nil {
 			continue
 		}
-
-		keptBids := make([]*entities.PbsOrtbBid, 0, len(seatBid.Bids))
-		for _, pbsBid := range seatBid.Bids {
-			candidate := approvalCandidateForBid(accountID, bidder, pbsBid, cfg)
-			if candidate.Exempt || statuses[candidate.CreativeApprovalID] == approvalStatusApproved {
-				keptBids = append(keptBids, pbsBid)
-				continue
-			}
-			removed++
+		seat.Bids = slices.DeleteFunc(seat.Bids, func(bid *entities.PbsOrtbBid) bool {
+			return bid == nil || bid.Bid == nil || !approved[bid.Bid.CrID]
+		})
+		if len(seat.Bids) == 0 && len(seat.FledgeAuctionConfigs) == 0 {
+			delete(payload.Responses, bidder)
 		}
-
-		if len(keptBids) == 0 {
-			delete(responses, bidder)
-			continue
-		}
-		seatBid.Bids = keptBids
 	}
-
-	return removed
-}
-
-func approvalCandidateForBid(accountID string, bidder openrtb_ext.BidderName, pbsBid *entities.PbsOrtbBid, cfg moduleConfig) approvalCandidate {
-	if isBidderExempt(cfg, bidder.String()) {
-		return approvalCandidate{Exempt: true}
-	}
-	if pbsBid == nil || pbsBid.Bid == nil || pbsBid.Bid.CrID == "" {
-		return approvalCandidate{}
-	}
-	return approvalCandidate{
-		CreativeApprovalID: creativeApprovalID(accountID, bidder, pbsBid.Bid.CrID),
-	}
+	return payload, nil
 }

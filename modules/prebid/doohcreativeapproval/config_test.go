@@ -13,7 +13,6 @@ func TestParseModuleConfigDefaults(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.True(t, cfg.Enabled)
-	assert.Equal(t, []string{defaultPlatformDOOH}, cfg.Platforms)
 	assert.Equal(t, defaultTimeoutMS, cfg.TimeoutMS)
 	assert.Equal(t, defaultCacheSizeBytes, cfg.CacheSizeBytes)
 	assert.Equal(t, defaultMaxConcurrentLookups, cfg.MaxConcurrentLookups)
@@ -44,9 +43,9 @@ func TestParseModuleConfigErrors(t *testing.T) {
 			expectedErr: "endpoint scheme must be http or https",
 		},
 		{
-			name:        "invalid-platform",
-			config:      json.RawMessage(`{"platforms":["site"]}`),
-			expectedErr: `platforms must contain only "dooh"`,
+			name:        "missing-host",
+			config:      json.RawMessage(`{"endpoint":"https:///approval"}`),
+			expectedErr: "endpoint is invalid",
 		},
 		{
 			name:        "negative-timeout",
@@ -109,7 +108,7 @@ func TestApplyAccountConfig(t *testing.T) {
 	base.PendingTTLSeconds = 500
 	base.CacheSizeBytes = 2 * minimumCacheSizeBytes
 	base.MaxConcurrentLookups = 3
-	base.ExemptBidders = []string{"hostbidder"}
+	base.ExemptBidders = map[string]struct{}{"hostbidder": {}}
 
 	accountConfig := json.RawMessage(`{
 		"enabled": false,
@@ -135,14 +134,14 @@ func TestApplyAccountConfig(t *testing.T) {
 	assert.Equal(t, 13, cfg.PendingTTLSeconds)
 	assert.Equal(t, 2*minimumCacheSizeBytes, cfg.CacheSizeBytes)
 	assert.Equal(t, 3, cfg.MaxConcurrentLookups)
-	assert.Equal(t, []string{"appnexus", "rubicon"}, cfg.ExemptBidders)
+	assert.Equal(t, map[string]struct{}{"appnexus": {}, "rubicon": {}}, cfg.ExemptBidders)
 }
 
 func TestApplyAccountConfigInvalid(t *testing.T) {
-	_, err := applyAccountConfig(testModuleConfig(), json.RawMessage(`{"platforms":["app"]}`))
+	_, err := applyAccountConfig(testModuleConfig(), json.RawMessage(`{"headers":[]}`))
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), `platforms must contain only "dooh"`)
+	assert.Contains(t, err.Error(), "failed to parse account config")
 }
 
 func TestTTLForStatus(t *testing.T) {
@@ -155,4 +154,30 @@ func TestTTLForStatus(t *testing.T) {
 	assert.Equal(t, 2, ttlForStatus(cfg, approvalStatusRejected))
 	assert.Equal(t, 3, ttlForStatus(cfg, approvalStatusPending))
 	assert.Equal(t, 3, ttlForStatus(cfg, "unknown"))
+}
+
+func TestAccountEndpointOverrides(t *testing.T) {
+	host, err := parseModuleConfig(json.RawMessage(`{
+		"endpoint":"https://host.example.com/approval",
+		"headers":{"Authorization":"host-secret"},
+		"exempt_bidders":[" House "]
+	}`))
+	require.NoError(t, err)
+	inherited, err := applyAccountConfig(host, json.RawMessage(`{"timeout_ms":250}`))
+	require.NoError(t, err)
+	assert.Equal(t, host.cachePrefix, inherited.cachePrefix)
+	assert.Equal(t, "host-secret", inherited.Headers["Authorization"])
+	assert.Contains(t, inherited.ExemptBidders, "house")
+
+	other, err := applyAccountConfig(host, json.RawMessage(`{"endpoint":"https://other.example.org","exempt_bidders":[]}`))
+	require.NoError(t, err)
+	assert.Empty(t, other.Headers)
+	assert.Empty(t, other.ExemptBidders)
+	assert.NotEqual(t, host.cachePrefix, other.cachePrefix)
+
+	rotated, err := applyAccountConfig(host, json.RawMessage(`{"headers":{"Authorization":"account-secret"}}`))
+	require.NoError(t, err)
+	assert.NotEqual(t, host.cachePrefix, rotated.cachePrefix)
+	assert.Equal(t, "host-secret", host.Headers["Authorization"])
+	assert.Contains(t, host.ExemptBidders, "house")
 }

@@ -1,7 +1,7 @@
 package doohcreativeapproval
 
 import (
-	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -65,13 +65,7 @@ func TestApprovalCacheRefreshDueKeepsLastStatus(t *testing.T) {
 }
 
 func TestApprovalCacheSetReturnsWriteError(t *testing.T) {
-	cache := newApprovalCache(1024 * 1024)
-	cache.marshal = func(v any) ([]byte, error) {
-		return nil, errors.New("marshal failed")
-	}
-
-	err := cache.set("v1:write-error", approvalStatusApproved, 60)
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "marshal approval cache entry")
+	cache := newApprovalCache(minimumCacheSizeBytes)
+	err := cache.set(strings.Repeat("x", 1024), approvalStatusApproved, 60)
+	require.ErrorContains(t, err, "store approval cache entry")
 }

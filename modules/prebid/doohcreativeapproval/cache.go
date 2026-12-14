@@ -1,18 +1,12 @@
 package doohcreativeapproval
 
 import (
-	"encoding/json"
+	"encoding/binary"
 	"fmt"
 	"time"
 
 	"github.com/coocood/freecache"
 )
-
-type cachedApprovalStatus struct {
-	CreativeApprovalID   string         `json:"creative_approval_id"`
-	Status               approvalStatus `json:"status"`
-	RefreshAfterUnixNano int64          `json:"refresh_after_unix_nano"`
-}
 
 type cachedApprovalLookup struct {
 	Status     approvalStatus
@@ -20,69 +14,39 @@ type cachedApprovalLookup struct {
 }
 
 type approvalCache struct {
-	cache     *freecache.Cache
-	marshal   func(v any) ([]byte, error)
-	unmarshal func(data []byte, v any) error
-	now       func() time.Time
+	cache *freecache.Cache
+	now   func() time.Time
 }
 
 func newApprovalCache(sizeBytes int) *approvalCache {
-	return &approvalCache{
-		cache:     freecache.NewCache(sizeBytes),
-		marshal:   json.Marshal,
-		unmarshal: json.Unmarshal,
-		now:       time.Now,
-	}
+	return &approvalCache{cache: freecache.NewCache(sizeBytes), now: time.Now}
 }
 
-func (c *approvalCache) get(creativeApprovalID string) (cachedApprovalLookup, bool) {
-	if c == nil || c.cache == nil || creativeApprovalID == "" {
+// The in-process value is an eight-byte refresh deadline followed by the status.
+// FreeCache retains the last decision past the deadline until it is evicted.
+func (c *approvalCache) get(key string) (cachedApprovalLookup, bool) {
+	data, err := c.cache.Get([]byte(key))
+	if err != nil || len(data) <= 8 {
 		return cachedApprovalLookup{}, false
 	}
-
-	data, err := c.cache.Get([]byte(creativeApprovalID))
-	if err != nil {
+	status := approvalStatus(data[8:])
+	if !isValidApprovalStatus(status) {
 		return cachedApprovalLookup{}, false
 	}
-
-	var entry cachedApprovalStatus
-	if err := c.unmarshal(data, &entry); err != nil {
-		return cachedApprovalLookup{}, false
-	}
-	if entry.CreativeApprovalID != creativeApprovalID || !isValidApprovalStatus(entry.Status) || entry.RefreshAfterUnixNano <= 0 {
-		return cachedApprovalLookup{}, false
-	}
-
-	return cachedApprovalLookup{
-		Status:     entry.Status,
-		RefreshDue: !c.currentTime().Before(time.Unix(0, entry.RefreshAfterUnixNano)),
-	}, true
+	refreshAt := int64(binary.BigEndian.Uint64(data))
+	return cachedApprovalLookup{Status: status, RefreshDue: c.now().UnixNano() >= refreshAt}, true
 }
 
-func (c *approvalCache) set(creativeApprovalID string, status approvalStatus, refreshSeconds int) error {
-	if c == nil || c.cache == nil || creativeApprovalID == "" || refreshSeconds <= 0 || !isValidApprovalStatus(status) {
+func (c *approvalCache) set(key string, status approvalStatus, refreshSeconds int) error {
+	if key == "" || refreshSeconds <= 0 || !isValidApprovalStatus(status) {
 		return nil
 	}
-
-	entry := cachedApprovalStatus{
-		CreativeApprovalID:   creativeApprovalID,
-		Status:               status,
-		RefreshAfterUnixNano: c.currentTime().Add(time.Duration(refreshSeconds) * time.Second).UnixNano(),
-	}
-	data, err := c.marshal(entry)
-	if err != nil {
-		return fmt.Errorf("marshal approval cache entry: %s", err)
-	}
-
-	if err := c.cache.Set([]byte(creativeApprovalID), data, 0); err != nil {
-		return fmt.Errorf("store approval cache entry: %s", err)
+	refreshAt := c.now().Add(time.Duration(refreshSeconds) * time.Second).UnixNano()
+	data := make([]byte, 8+len(status))
+	binary.BigEndian.PutUint64(data, uint64(refreshAt))
+	copy(data[8:], status)
+	if err := c.cache.Set([]byte(key), data, 0); err != nil {
+		return fmt.Errorf("store approval cache entry: %w", err)
 	}
 	return nil
-}
-
-func (c *approvalCache) currentTime() time.Time {
-	if c.now == nil {
-		return time.Now()
-	}
-	return c.now()
 }

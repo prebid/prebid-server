@@ -1,6 +1,7 @@
 package doohcreativeapproval
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -10,7 +11,6 @@ import (
 )
 
 const (
-	defaultPlatformDOOH         = "dooh"
 	defaultTimeoutMS            = 100
 	defaultCacheSizeBytes       = 10 * 1024 * 1024
 	minimumCacheSizeBytes       = 512 * 1024
@@ -20,119 +20,51 @@ const (
 	defaultPendingTTLSeconds    = 60
 )
 
+// moduleConfig is immutable once passed to the auction and refresh hooks.
 type moduleConfig struct {
-	Enabled              bool              `json:"enabled,omitempty"`
-	Platforms            []string          `json:"platforms,omitempty"`
-	Endpoint             string            `json:"endpoint,omitempty"`
-	Headers              map[string]string `json:"headers,omitempty"`
-	TimeoutMS            int               `json:"timeout_ms,omitempty"`
-	CacheSizeBytes       int               `json:"cache_size_bytes,omitempty"`
-	MaxConcurrentLookups int               `json:"max_concurrent_lookups,omitempty"`
-	ApprovedTTLSeconds   int               `json:"approved_ttl_seconds,omitempty"`
-	RejectedTTLSeconds   int               `json:"rejected_ttl_seconds,omitempty"`
-	PendingTTLSeconds    int               `json:"pending_ttl_seconds,omitempty"`
-	ExemptBidders        []string          `json:"exempt_bidders,omitempty"`
+	Enabled              bool
+	Endpoint             string
+	Headers              map[string]string
+	TimeoutMS            int
+	CacheSizeBytes       int
+	MaxConcurrentLookups int
+	ApprovedTTLSeconds   int
+	RejectedTTLSeconds   int
+	PendingTTLSeconds    int
+	ExemptBidders        map[string]struct{}
+	cachePrefix          string
 }
 
-type moduleConfigOverlay struct {
-	Enabled            *bool             `json:"enabled,omitempty"`
-	Platforms          []string          `json:"platforms,omitempty"`
-	Endpoint           *string           `json:"endpoint,omitempty"`
-	Headers            map[string]string `json:"headers,omitempty"`
-	TimeoutMS          *int              `json:"timeout_ms,omitempty"`
-	ApprovedTTLSeconds *int              `json:"approved_ttl_seconds,omitempty"`
-	RejectedTTLSeconds *int              `json:"rejected_ttl_seconds,omitempty"`
-	PendingTTLSeconds  *int              `json:"pending_ttl_seconds,omitempty"`
-	ExemptBidders      []string          `json:"exempt_bidders,omitempty"`
+// Only these settings may be overridden by an account. Pointers distinguish
+// omitted values from explicit false, zero or empty values.
+type configOverrides struct {
+	Enabled            *bool             `json:"enabled"`
+	Endpoint           *string           `json:"endpoint"`
+	Headers            map[string]string `json:"headers"`
+	TimeoutMS          *int              `json:"timeout_ms"`
+	ApprovedTTLSeconds *int              `json:"approved_ttl_seconds"`
+	RejectedTTLSeconds *int              `json:"rejected_ttl_seconds"`
+	PendingTTLSeconds  *int              `json:"pending_ttl_seconds"`
+	ExemptBidders      []string          `json:"exempt_bidders"`
 }
 
 func parseModuleConfig(data json.RawMessage) (moduleConfig, error) {
-	cfg := defaultModuleConfig()
+	var host struct {
+		configOverrides
+		CacheSizeBytes       int `json:"cache_size_bytes"`
+		MaxConcurrentLookups int `json:"max_concurrent_lookups"`
+	}
 	if len(data) > 0 {
-		if err := jsonutil.UnmarshalValid(data, &cfg); err != nil {
-			return cfg, fmt.Errorf("failed to parse config: %s", err)
+		if err := jsonutil.UnmarshalValid(data, &host); err != nil {
+			return moduleConfig{}, fmt.Errorf("failed to parse config: %w", err)
 		}
 	}
 
-	return normalizeModuleConfig(cfg)
-}
-
-func defaultModuleConfig() moduleConfig {
-	return moduleConfig{
+	cfg := moduleConfig{
 		Enabled:              true,
-		Platforms:            []string{defaultPlatformDOOH},
-		TimeoutMS:            defaultTimeoutMS,
-		CacheSizeBytes:       defaultCacheSizeBytes,
-		MaxConcurrentLookups: defaultMaxConcurrentLookups,
-		ApprovedTTLSeconds:   defaultApprovedTTLSeconds,
-		RejectedTTLSeconds:   defaultRejectedTTLSeconds,
-		PendingTTLSeconds:    defaultPendingTTLSeconds,
+		CacheSizeBytes:       host.CacheSizeBytes,
+		MaxConcurrentLookups: host.MaxConcurrentLookups,
 	}
-}
-
-func applyAccountConfig(base moduleConfig, data json.RawMessage) (moduleConfig, error) {
-	if len(data) > 0 {
-		var overlay moduleConfigOverlay
-		if err := jsonutil.UnmarshalValid(data, &overlay); err != nil {
-			return base, fmt.Errorf("failed to parse account config: %s", err)
-		}
-
-		if overlay.Enabled != nil {
-			base.Enabled = *overlay.Enabled
-		}
-		if overlay.Platforms != nil {
-			base.Platforms = overlay.Platforms
-		}
-		if overlay.Endpoint != nil {
-			base.Endpoint = *overlay.Endpoint
-		}
-		if overlay.Headers != nil {
-			base.Headers = overlay.Headers
-		}
-		if overlay.TimeoutMS != nil {
-			base.TimeoutMS = *overlay.TimeoutMS
-		}
-		if overlay.ApprovedTTLSeconds != nil {
-			base.ApprovedTTLSeconds = *overlay.ApprovedTTLSeconds
-		}
-		if overlay.RejectedTTLSeconds != nil {
-			base.RejectedTTLSeconds = *overlay.RejectedTTLSeconds
-		}
-		if overlay.PendingTTLSeconds != nil {
-			base.PendingTTLSeconds = *overlay.PendingTTLSeconds
-		}
-		if overlay.ExemptBidders != nil {
-			base.ExemptBidders = overlay.ExemptBidders
-		}
-	}
-
-	return normalizeModuleConfig(base)
-}
-
-func normalizeModuleConfig(cfg moduleConfig) (moduleConfig, error) {
-	platforms, err := normalizePlatforms(cfg.Platforms)
-	if err != nil {
-		return cfg, err
-	}
-	cfg.Platforms = platforms
-
-	if cfg.Endpoint != "" {
-		endpointURL, err := url.ParseRequestURI(cfg.Endpoint)
-		if err != nil {
-			return cfg, fmt.Errorf("endpoint is invalid: %s", err)
-		}
-		if endpointURL.Scheme != "http" && endpointURL.Scheme != "https" {
-			return cfg, fmt.Errorf("endpoint scheme must be http or https")
-		}
-	}
-
-	if cfg.TimeoutMS < 0 {
-		return cfg, fmt.Errorf("timeout_ms cannot be negative")
-	}
-	if cfg.TimeoutMS == 0 {
-		cfg.TimeoutMS = defaultTimeoutMS
-	}
-
 	if cfg.CacheSizeBytes < 0 {
 		return cfg, fmt.Errorf("cache_size_bytes cannot be negative")
 	}
@@ -142,95 +74,101 @@ func normalizeModuleConfig(cfg moduleConfig) (moduleConfig, error) {
 	if cfg.CacheSizeBytes < minimumCacheSizeBytes {
 		return cfg, fmt.Errorf("cache_size_bytes must be at least %d", minimumCacheSizeBytes)
 	}
-
 	if cfg.MaxConcurrentLookups < 0 {
 		return cfg, fmt.Errorf("max_concurrent_lookups cannot be negative")
 	}
 	if cfg.MaxConcurrentLookups == 0 {
 		cfg.MaxConcurrentLookups = defaultMaxConcurrentLookups
 	}
+	return cfg.withOverrides(host.configOverrides)
+}
 
-	if cfg.ApprovedTTLSeconds < 0 {
-		return cfg, fmt.Errorf("approved_ttl_seconds cannot be negative")
-	}
-	if cfg.ApprovedTTLSeconds == 0 {
-		cfg.ApprovedTTLSeconds = defaultApprovedTTLSeconds
-	}
-
-	if cfg.RejectedTTLSeconds < 0 {
-		return cfg, fmt.Errorf("rejected_ttl_seconds cannot be negative")
-	}
-	if cfg.RejectedTTLSeconds == 0 {
-		cfg.RejectedTTLSeconds = defaultRejectedTTLSeconds
+func applyAccountConfig(base moduleConfig, data json.RawMessage) (moduleConfig, error) {
+	if len(data) == 0 {
+		return base, nil
 	}
 
-	if cfg.PendingTTLSeconds < 0 {
-		return cfg, fmt.Errorf("pending_ttl_seconds cannot be negative")
+	var overrides configOverrides
+	if err := jsonutil.UnmarshalValid(data, &overrides); err != nil {
+		return base, fmt.Errorf("failed to parse account config: %w", err)
 	}
-	if cfg.PendingTTLSeconds == 0 {
-		cfg.PendingTTLSeconds = defaultPendingTTLSeconds
+	if overrides.Endpoint != nil && strings.TrimSpace(*overrides.Endpoint) == "" {
+		if overrides.Enabled == nil || *overrides.Enabled {
+			return base, fmt.Errorf("account endpoint is empty, omit endpoint to inherit the host URL or set enabled to false")
+		}
+		overrides.Endpoint = nil
+	}
+	return base.withOverrides(overrides)
+}
+
+func (cfg moduleConfig) withOverrides(values configOverrides) (moduleConfig, error) {
+	if values.Enabled != nil {
+		cfg.Enabled = *values.Enabled
+	}
+	if values.Endpoint != nil && *values.Endpoint != cfg.Endpoint {
+		cfg.Endpoint = *values.Endpoint
+		// Host credentials belong to the original endpoint.
+		cfg.Headers = nil
+	}
+	if values.Headers != nil {
+		cfg.Headers = values.Headers
+	}
+	if values.ExemptBidders != nil {
+		cfg.ExemptBidders = make(map[string]struct{}, len(values.ExemptBidders))
+		for _, bidder := range values.ExemptBidders {
+			if name := strings.ToLower(strings.TrimSpace(bidder)); name != "" {
+				cfg.ExemptBidders[name] = struct{}{}
+			}
+		}
 	}
 
-	for name := range cfg.Headers {
+	if values.Endpoint != nil && cfg.Endpoint != "" {
+		endpoint, err := url.ParseRequestURI(cfg.Endpoint)
+		if err != nil || endpoint.Hostname() == "" {
+			return cfg, fmt.Errorf("endpoint is invalid, expected an absolute URL with a host")
+		}
+		if endpoint.Scheme != "http" && endpoint.Scheme != "https" {
+			return cfg, fmt.Errorf("endpoint scheme must be http or https")
+		}
+	}
+	for name := range values.Headers {
 		if strings.TrimSpace(name) == "" {
 			return cfg, fmt.Errorf("headers cannot contain an empty header name")
 		}
 	}
+	if values.Endpoint != nil || values.Headers != nil {
+		// A new approval service must not inherit decisions or in-flight work
+		// from the old one. The ID sent to the publisher stays stable.
+		headers, err := jsonutil.Marshal(cfg.Headers)
+		if err != nil {
+			return cfg, fmt.Errorf("failed to encode approval headers: %w", err)
+		}
+		scope := sha256.Sum256(append(headers, cfg.Endpoint...))
+		cfg.cachePrefix = string(scope[:])
+	}
 
-	cfg.ExemptBidders = normalizeExemptBidders(cfg.ExemptBidders)
-
+	for _, setting := range []struct {
+		name         string
+		value        *int
+		override     *int
+		defaultValue int
+	}{
+		{"timeout_ms", &cfg.TimeoutMS, values.TimeoutMS, defaultTimeoutMS},
+		{"approved_ttl_seconds", &cfg.ApprovedTTLSeconds, values.ApprovedTTLSeconds, defaultApprovedTTLSeconds},
+		{"rejected_ttl_seconds", &cfg.RejectedTTLSeconds, values.RejectedTTLSeconds, defaultRejectedTTLSeconds},
+		{"pending_ttl_seconds", &cfg.PendingTTLSeconds, values.PendingTTLSeconds, defaultPendingTTLSeconds},
+	} {
+		if setting.override != nil {
+			*setting.value = *setting.override
+		}
+		if *setting.value < 0 {
+			return cfg, fmt.Errorf("%s cannot be negative", setting.name)
+		}
+		if *setting.value == 0 {
+			*setting.value = setting.defaultValue
+		}
+	}
 	return cfg, nil
-}
-
-func normalizePlatforms(platforms []string) ([]string, error) {
-	if len(platforms) == 0 {
-		return []string{defaultPlatformDOOH}, nil
-	}
-
-	seen := make(map[string]struct{}, len(platforms))
-	normalized := make([]string, 0, len(platforms))
-	for _, platform := range platforms {
-		platform = strings.ToLower(strings.TrimSpace(platform))
-		if platform == "" {
-			return nil, fmt.Errorf("platforms cannot contain an empty platform")
-		}
-		if platform != defaultPlatformDOOH {
-			return nil, fmt.Errorf("platforms must contain only %q", defaultPlatformDOOH)
-		}
-		if _, ok := seen[platform]; ok {
-			continue
-		}
-		seen[platform] = struct{}{}
-		normalized = append(normalized, platform)
-	}
-
-	return normalized, nil
-}
-
-func normalizeExemptBidders(bidders []string) []string {
-	seen := make(map[string]struct{}, len(bidders))
-	normalized := make([]string, 0, len(bidders))
-	for _, bidder := range bidders {
-		bidder = strings.ToLower(strings.TrimSpace(bidder))
-		if bidder == "" {
-			continue
-		}
-		if _, ok := seen[bidder]; ok {
-			continue
-		}
-		seen[bidder] = struct{}{}
-		normalized = append(normalized, bidder)
-	}
-	return normalized
-}
-
-func isBidderExempt(cfg moduleConfig, bidder string) bool {
-	for _, exemptBidder := range cfg.ExemptBidders {
-		if strings.EqualFold(exemptBidder, bidder) {
-			return true
-		}
-	}
-	return false
 }
 
 func ttlForStatus(cfg moduleConfig, status approvalStatus) int {

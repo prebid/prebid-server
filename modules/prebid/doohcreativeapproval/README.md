@@ -1,24 +1,12 @@
 # DOOH Creative Approval
 
-`prebid.doohcreativeapproval` lets a publisher approve DOOH creatives before they can compete in an auction. The module runs only for DOOH requests. Once the module is active, a non-exempt bid is allowed through only when its last-known creative approval status is `approved`.
+`prebid.doohcreativeapproval` filters bids before winner selection on requests with an OpenRTB `dooh` object. Site and app requests bypass the module. When filtering is active, a bid needs a cached `approved` decision or an explicit bidder exemption to compete.
 
-PBS is not the durable approval system. Each PBS process caches statuses locally and refreshes them in the background. The publisher approval service remains the source of truth.
+The publisher's approval service owns the durable decisions. PBS caches them in each process and refreshes them outside the auction.
 
-## Terms And Scope
+## Hook setup
 
-In this module, `account` means the PBS account/config scope. Account config controls the approval endpoint, status refresh TTLs, and exempt bidders. `publisher` means the business system or screen owner that reviews creatives. These are often the same operational boundary, but PBS does not require them to be the same identifier.
-
-Creative approval state is scoped by PBS account, bidder, and `bid.crid`:
-
-```text
-creative_approval_id = "v1:" + sha256(account_id + "\x1f" + bidder + "\x1f" + bid.crid)
-```
-
-If the module is run without a PBS account, `account_id` is empty. Prefer account-level configuration when approvals need to be separated by publisher, tenant, or business owner.
-
-## Hook Setup
-
-The module must run in both stages:
+Enable the module in the host configuration and include both stages in the execution plan.
 
 ```yaml
 hooks:
@@ -27,8 +15,6 @@ hooks:
     prebid:
       doohcreativeapproval:
         enabled: true
-        platforms:
-          - dooh
         timeout_ms: 100
         cache_size_bytes: 10485760
         max_concurrent_lookups: 8
@@ -53,11 +39,11 @@ hooks:
                     hook_impl_code: dooh-creative-approval
 ```
 
-The processed-auction hook only marks eligible DOOH auctions as active. The all-processed-bid-responses hook does the filtering. If the processed stage is omitted, the module intentionally does nothing at the filtering stage.
+`processed_auction_request` resolves the account settings once and passes them to `all_processed_bid_responses` in the auction's module context. The second hook filters bids and starts any needed background lookup. Omitting either stage leaves bids unfiltered.
 
-## Account Config
+## Account configuration
 
-Publisher-specific endpoint config should live in account config:
+Configure the approval service for each PBS account. The account ID identifies the configuration scope and can differ from the OpenRTB publisher ID. If there is no account, PBS sends an empty `account_id`. Use separate accounts for publishers that make independent decisions.
 
 ```json
 {
@@ -77,35 +63,40 @@ Publisher-specific endpoint config should live in account config:
 }
 ```
 
-Account config can override `enabled`, `platforms`, `endpoint`, `headers`, `timeout_ms`, status refresh TTLs, and `exempt_bidders`. `cache_size_bytes` and `max_concurrent_lookups` are host-level because the cache and refresh limit are shared by the module instance.
+- Set `enabled` to `false` to disable filtering for an account. Omit `endpoint` to inherit the host URL. An explicitly blank account endpoint on an enabled module produces a hook failure with the account ID.
+- A different endpoint requires its own headers. PBS never copies host credentials to an account's replacement URL. Account headers replace the full header set. Use `{}` to clear inherited headers.
+- `exempt_bidders` replaces the host list. Names are case-insensitive. Use `[]` to clear all exemptions.
+- Accounts can override `timeout_ms` and the three status TTLs. The HTTP timeout applies only to the background request.
+- The host controls `cache_size_bytes` (minimum 524288) and `max_concurrent_lookups` across all accounts in the process.
 
-`timeout_ms` bounds each background HTTP request. It does not extend the auction or hook execution timeout.
+**Check the hook outcomes when deploying.** If neither the host nor the account supplies an endpoint, the first hook warns and stays inactive. Invalid account settings produce a PBS module failure. PBS can continue the auction without filtering when a hook fails or times out. When the account permits debugging, send a test request with `test: 1` and check `response.ext.prebid.modules.errors` and `response.ext.prebid.modules.warnings`.
 
-## Behavior
+## Auction behavior
 
-- Exempt bidders bypass approval and do not call the publisher endpoint.
-- A first-seen creative is treated as `pending` and removed from the current auction. PBS starts a background lookup for later auctions.
-- Cached `approved` creatives pass. Cached `rejected` and `pending` creatives are removed.
-- When a cached status is due for refresh, PBS keeps using that status while refreshing it in the background.
-- Endpoint errors, timeouts, malformed responses, missing entries, unknown statuses, and duplicate entries do not replace an existing status. PBS retries after `pending_ttl_seconds`.
-- If no prior status exists and the endpoint cannot return a usable status, the creative remains `pending`.
-- Refreshes for the same creative are coalesced. At most `max_concurrent_lookups` bulk requests run in one PBS process.
+| Bid or cached decision | Current auction | Background lookup |
+| --- | --- | --- |
+| Exempt bidder | Keep | None |
+| Missing or blank `bid.crid` | Remove and warn | None |
+| First seen or evicted | Remove as pending | Request a decision |
+| Approved | Keep | Refresh when due |
+| Rejected or pending | Remove | Refresh when due |
 
-## Cache Behavior
+PBS normally rejects an empty `bid.crid` during bidder validation, before the approval hook. The hook also filters non-exempt bids with a missing or whitespace-only ID if they reach this stage.
 
-The `*_ttl_seconds` settings control when a cached status is due for refresh. They do not delete the last-known status. Refreshes happen outside the auction path, and an unusable refresh leaves the current status unchanged.
+The same PBS account, bidder and `bid.crid` identify a creative. Bidders must use a new ID when the creative changes. PBS does not inspect the markup or media to detect changes.
 
-`cache_size_bytes` is a memory cap, not a guarantee that every cached creative remains resident. It must be at least 524288 bytes. If the cache reaches capacity, entries can be evicted. An evicted entry is treated as unknown, so its next bid is suppressed while PBS refreshes it.
+The module coalesces lookups for the same creative. If all lookup slots are busy, PBS reports how many refreshes it skipped in a hook warning. Existing decisions still apply. New creatives stay filtered, and a later auction can retry as soon as a slot opens.
 
-PBS does not expose an admin or inspection API for this cache. The approval endpoint should keep the durable approval records.
+## Refresh and retention
 
-## Limitations
+A status TTL determines when the next matching bid can trigger a refresh. The current auction keeps using its original decision. A successful response affects later auctions.
 
-- v1 supports only `platforms: ["dooh"]`. Site and app requests are intentionally ignored.
-- v1 assumes `account_id + bidder + bid.crid` identifies the creative approval unit. It does not hash ad markup, media files, or preview URLs.
-- Approval changes are picked up through background refreshes, cache misses, or cache eviction, not through a push channel into PBS.
-- Cache contents and refresh work are local to each PBS process. Multiple PBS instances can refresh the same creative independently.
-- A missing endpoint leaves the module inactive for that account. Invalid account config or a PBS hook execution failure can prevent filtering; these are configuration or host-execution failures rather than approval lookup results.
-- The first auction for an uncached creative is always suppressed, even if the publisher endpoint would immediately approve it.
+On a timeout, endpoint error or unusable result, PBS retains the last decision and retries on the first matching auction after `pending_ttl_seconds`. A failed refresh does not grant an approval another full approval interval. **During an extended outage, a previously approved creative can continue serving indefinitely** while its entry remains cached.
 
-See `API_CONTRACT.md` for the external approval API.
+Changing the endpoint or request headers isolates cached decisions and in-flight work. Each PBS process can independently refresh or evict an entry. Restarting a process clears its cache. There is no cache inspection or invalidation API.
+
+See the [approval API contract](API_CONTRACT.md) for the identity formula and example payloads.
+
+## Verification
+
+Run `go test -race ./modules/prebid/doohcreativeapproval` from the repository root. For an auction check, configure both hooks and a test publisher endpoint. Send a DOOH bid with a new creative ID and have the endpoint approve it. The first auction should suppress the bid. Send the same creative after the lookup completes and verify that it competes without another lookup until its TTL is reached.

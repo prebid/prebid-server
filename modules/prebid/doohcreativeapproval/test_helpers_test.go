@@ -15,17 +15,11 @@ import (
 )
 
 func testModuleConfig() moduleConfig {
-	return moduleConfig{
-		Enabled:              true,
-		Platforms:            []string{defaultPlatformDOOH},
-		Endpoint:             "http://approval.example.com/creative-approval",
-		TimeoutMS:            defaultTimeoutMS,
-		CacheSizeBytes:       defaultCacheSizeBytes,
-		MaxConcurrentLookups: defaultMaxConcurrentLookups,
-		ApprovedTTLSeconds:   defaultApprovedTTLSeconds,
-		RejectedTTLSeconds:   defaultRejectedTTLSeconds,
-		PendingTTLSeconds:    defaultPendingTTLSeconds,
+	cfg, err := parseModuleConfig(json.RawMessage(`{"endpoint":"http://approval.example.com/creative-approval"}`))
+	if err != nil {
+		panic(err)
 	}
+	return cfg
 }
 
 func testBid(crid string) *entities.PbsOrtbBid {
@@ -59,9 +53,9 @@ func testResponses(bidder openrtb_ext.BidderName, bids ...*entities.PbsOrtbBid) 
 	}
 }
 
-func testActiveModuleContext() *hookstage.ModuleContext {
+func testActiveModuleContext(cfg moduleConfig) *hookstage.ModuleContext {
 	moduleContext := hookstage.NewModuleContext()
-	moduleContext.Set(activeContextKey, true)
+	moduleContext.Set(configContextKey, cfg)
 	return moduleContext
 }
 
@@ -139,7 +133,7 @@ func waitForApprovalRefreshes(t *testing.T, module *Module) {
 	t.Helper()
 	done := make(chan struct{})
 	go func() {
-		module.refreshes.wait()
+		module.refreshes.wg.Wait()
 		close(done)
 	}()
 
@@ -148,11 +142,6 @@ func waitForApprovalRefreshes(t *testing.T, module *Module) {
 	case <-time.After(time.Second):
 		t.Fatal("timed out waiting for approval refreshes")
 	}
-}
-
-func testAccountConfig(t interface{ Helper() }, value string) json.RawMessage {
-	t.Helper()
-	return json.RawMessage(value)
 }
 
 var errApprovalProvider = errors.New("approval service unavailable")

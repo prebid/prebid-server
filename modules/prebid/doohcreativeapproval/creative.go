@@ -15,14 +15,11 @@ func creativeApprovalID(accountID string, bidder openrtb_ext.BidderName, creativ
 	return creativeApprovalIDVersion + hex.EncodeToString(hash[:])
 }
 
-func newCreativeApproval(accountID string, bidder openrtb_ext.BidderName, pbsBid *entities.PbsOrtbBid) (creativeApproval, bool) {
-	if pbsBid == nil || pbsBid.Bid == nil || pbsBid.Bid.CrID == "" {
-		return creativeApproval{}, false
-	}
-
+// Copy the review metadata before the auction continues modifying the bid.
+func newCreativeApproval(id string, bidder openrtb_ext.BidderName, pbsBid *entities.PbsOrtbBid) creativeApproval {
 	bid := pbsBid.Bid
 	return creativeApproval{
-		CreativeApprovalID: creativeApprovalID(accountID, bidder, bid.CrID),
+		CreativeApprovalID: id,
 		Bidder:             bidder.String(),
 		CreativeID:         bid.CrID,
 		AdID:               bid.AdID,
@@ -36,5 +33,5 @@ func newCreativeApproval(accountID string, bidder openrtb_ext.BidderName, pbsBid
 		Duration:           bid.Dur,
 		DealID:             bid.DealID,
 		IURL:               bid.IURL,
-	}, true
+	}
 }

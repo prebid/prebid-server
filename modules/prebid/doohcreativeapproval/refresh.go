@@ -9,142 +9,148 @@ import (
 )
 
 type approvalRefresh struct {
-	Creative       creativeApproval
-	FallbackStatus approvalStatus
+	Key      string
+	Creative creativeApproval
 }
 
 type approvalRefreshCoordinator struct {
 	mu       sync.Mutex
 	inFlight map[string]struct{}
-	slots    chan struct{}
+	active   int
+	limit    int
 	wg       sync.WaitGroup
+	ctx      context.Context
+	cancel   context.CancelFunc
 }
 
 func newApprovalRefreshCoordinator(maxConcurrent int) *approvalRefreshCoordinator {
+	ctx, cancel := context.WithCancel(context.Background())
 	return &approvalRefreshCoordinator{
 		inFlight: make(map[string]struct{}),
-		slots:    make(chan struct{}, maxConcurrent),
+		limit:    maxConcurrent,
+		ctx:      ctx,
+		cancel:   cancel,
 	}
 }
 
-// claim returns capacityAvailable=false only when every background lookup slot is busy.
-func (c *approvalRefreshCoordinator) claim(refreshes []approvalRefresh) (claimed []approvalRefresh, capacityAvailable bool) {
-	if c == nil || len(refreshes) == 0 {
-		return nil, true
+// claim takes ownership of a batch of unique creatives. Already-running
+// lookups are coalesced and do not count towards the capacity warning.
+func (c *approvalRefreshCoordinator) claim(refreshes []approvalRefresh) (claimed []approvalRefresh, skipped int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.ctx.Err() != nil {
+		return nil, 0
 	}
 
-	c.mu.Lock()
+	claimed = refreshes[:0]
 	for _, refresh := range refreshes {
-		id := refresh.Creative.CreativeApprovalID
-		if _, ok := c.inFlight[id]; ok {
+		if _, ok := c.inFlight[refresh.Key]; ok {
 			continue
 		}
+		if c.active == c.limit {
+			skipped++
+			continue
+		}
+		c.inFlight[refresh.Key] = struct{}{}
 		claimed = append(claimed, refresh)
 	}
-	if len(claimed) == 0 {
-		c.mu.Unlock()
-		return nil, true
+	if len(claimed) > 0 {
+		c.active++
+		c.wg.Add(1)
 	}
-
-	select {
-	case c.slots <- struct{}{}:
-	default:
-		c.mu.Unlock()
-		return nil, false
-	}
-	for _, refresh := range claimed {
-		c.inFlight[refresh.Creative.CreativeApprovalID] = struct{}{}
-	}
-	c.wg.Add(1)
-	c.mu.Unlock()
-	return claimed, true
+	return claimed, skipped
 }
 
 func (c *approvalRefreshCoordinator) finish(refreshes []approvalRefresh) {
 	c.mu.Lock()
 	for _, refresh := range refreshes {
-		delete(c.inFlight, refresh.Creative.CreativeApprovalID)
+		delete(c.inFlight, refresh.Key)
 	}
-	<-c.slots
+	c.active--
 	c.mu.Unlock()
 	c.wg.Done()
 }
 
-func (c *approvalRefreshCoordinator) wait() {
-	if c != nil {
-		c.wg.Wait()
-	}
+// Shutdown cancels outstanding HTTP requests and prevents new claims before waiting.
+func (m *Module) Shutdown() error {
+	c := m.refreshes
+	c.mu.Lock()
+	c.cancel()
+	c.mu.Unlock()
+	c.wg.Wait()
+	return nil
 }
 
 func (m *Module) scheduleApprovalRefresh(cfg moduleConfig, accountID string, refreshes []approvalRefresh) []string {
 	if len(refreshes) == 0 {
 		return nil
 	}
-	if m.refreshes == nil {
-		return []string{"DOOH creative approval refresh coordinator is not configured"}
+	claimed, skipped := m.refreshes.claim(refreshes)
+	if skipped > 0 {
+		return []string{fmt.Sprintf("DOOH creative approval refresh skipped for %d creative(s) because max_concurrent_lookups was reached", skipped)}
 	}
-
-	claimed, capacityAvailable := m.refreshes.claim(refreshes)
-	if !capacityAvailable {
-		return nil
+	if len(claimed) > 0 {
+		go m.runApprovalRefresh(cfg, accountID, claimed)
 	}
-	if len(claimed) == 0 {
-		return nil
-	}
-
-	go m.runApprovalRefresh(cfg, accountID, claimed)
 	return nil
 }
 
 func (m *Module) runApprovalRefresh(cfg moduleConfig, accountID string, refreshes []approvalRefresh) {
+	defer m.refreshes.finish(refreshes)
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			logger.Errorf("DOOH creative approval refresh panicked: %v", recovered)
-			m.storeApprovalRefreshFallbacks(cfg, refreshes)
 		}
-		m.refreshes.finish(refreshes)
 	}()
 
+	// Another auction may have finished a refresh between the original cache
+	// read and our claim. Never undo that decision with an older fallback.
 	creatives := make([]creativeApproval, 0, len(refreshes))
 	for _, refresh := range refreshes {
+		if cached, ok := m.cache.get(refresh.Key); ok && !cached.RefreshDue {
+			continue
+		}
 		creatives = append(creatives, refresh.Creative)
 	}
-
-	statuses, warnings, err := m.provider.Lookup(context.Background(), cfg, accountID, creatives)
-	for _, warning := range warnings {
-		logger.Warnf("DOOH creative approval lookup warning: %s", warning)
-	}
-	if err != nil {
-		logger.Warnf("DOOH creative approval lookup failed: %s", err)
-		m.storeApprovalRefreshFallbacks(cfg, refreshes)
+	if len(creatives) == 0 {
 		return
 	}
 
-	for _, refresh := range refreshes {
-		id := refresh.Creative.CreativeApprovalID
-		status, ok := statuses[id]
-		if !ok || !isValidApprovalStatus(status) {
-			logger.Warnf("DOOH creative approval response did not contain a usable status for creative_approval_id %s", id)
-			if err := m.cache.set(id, refresh.FallbackStatus, cfg.PendingTTLSeconds); err != nil {
-				logger.Warnf("%s", cacheWriteWarning(id, err))
+	statuses := m.lookupApprovals(cfg, accountID, creatives)
+	for _, creative := range creatives {
+		id := creative.CreativeApprovalID
+		key := cfg.cachePrefix + id
+		status := statuses[id]
+		ttl := cfg.PendingTTLSeconds
+		if isValidApprovalStatus(status) {
+			ttl = ttlForStatus(cfg, status)
+		} else {
+			// Retain the last decision but retry failures on the pending interval.
+			status = approvalStatusPending
+			if cached, ok := m.cache.get(key); ok {
+				status = cached.Status
 			}
-			continue
 		}
-		if err := m.cache.set(id, status, ttlForStatus(cfg, status)); err != nil {
-			logger.Warnf("%s", cacheWriteWarning(id, err))
-		}
-	}
-}
-
-func (m *Module) storeApprovalRefreshFallbacks(cfg moduleConfig, refreshes []approvalRefresh) {
-	for _, refresh := range refreshes {
-		id := refresh.Creative.CreativeApprovalID
-		if err := m.cache.set(id, refresh.FallbackStatus, cfg.PendingTTLSeconds); err != nil {
-			logger.Warnf("%s", cacheWriteWarning(id, err))
+		if err := m.cache.set(key, status, ttl); err != nil {
+			logger.Warnf("DOOH creative approval cache write failed for creative_approval_id %s: %s", id, err)
 		}
 	}
 }
 
-func cacheWriteWarning(creativeApprovalID string, err error) string {
-	return fmt.Sprintf("DOOH creative approval cache write failed for creative_approval_id %s: %s", creativeApprovalID, err)
+// A panicking provider follows the same fallback path as a failed request.
+func (m *Module) lookupApprovals(cfg moduleConfig, accountID string, creatives []creativeApproval) map[string]approvalStatus {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			logger.Errorf("DOOH creative approval lookup panicked: %v", recovered)
+		}
+	}()
+	statuses, warnings, err := m.provider.Lookup(m.refreshes.ctx, cfg, accountID, creatives)
+	for _, warning := range warnings {
+		logger.Warnf("DOOH creative approval lookup for account %q: %s", accountID, warning)
+	}
+	if err != nil {
+		logger.Warnf("DOOH creative approval lookup failed for account %q: %s", accountID, err)
+		return nil
+	}
+	return statuses
 }

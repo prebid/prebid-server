@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -76,9 +77,9 @@ func TestHTTPApprovalProviderLookupErrors(t *testing.T) {
 			cfg := testModuleConfig()
 			cfg.Endpoint = "http://approval.example.com"
 			provider := newHTTPApprovalProvider(&http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-				recorder := &responseRecorder{header: make(http.Header)}
+				recorder := httptest.NewRecorder()
 				test.handler(recorder, r)
-				return recorder.response(), nil
+				return recorder.Result(), nil
 			})})
 
 			_, _, err := provider.Lookup(context.Background(), cfg, "acct", []creativeApproval{{CreativeApprovalID: "v1:creative"}})
@@ -121,23 +122,21 @@ func TestParseApprovalResponseWarnings(t *testing.T) {
 	var response approvalResponse
 	require.NoError(t, jsonutil.UnmarshalValid(responseBody, &response))
 
-	statuses, warnings, err := parseApprovalResponse(response, []creativeApproval{
+	statuses, warnings := parseApprovalResponse(response, []creativeApproval{
 		{CreativeApprovalID: "v1:approved"},
 		{CreativeApprovalID: "v1:bad-status"},
 	})
 
-	require.NoError(t, err)
 	assert.Empty(t, statuses)
 	assert.Len(t, warnings, 4)
 }
 
 func TestParseApprovalResponseInvalidatesDuplicateAfterInvalidStatus(t *testing.T) {
-	statuses, warnings, err := parseApprovalResponse(approvalResponse{Creatives: []creativeApprovalResult{
+	statuses, warnings := parseApprovalResponse(approvalResponse{Creatives: []creativeApprovalResult{
 		{CreativeApprovalID: "v1:creative", Status: "unsupported"},
 		{CreativeApprovalID: "v1:creative", Status: approvalStatusApproved},
 	}}, []creativeApproval{{CreativeApprovalID: "v1:creative"}})
 
-	require.NoError(t, err)
 	assert.Empty(t, statuses)
 	assert.Len(t, warnings, 2)
 }
@@ -148,32 +147,64 @@ func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
 	return f(req)
 }
 
-type responseRecorder struct {
-	statusCode int
-	header     http.Header
-	body       strings.Builder
-}
-
-func (r *responseRecorder) Header() http.Header {
-	return r.header
-}
-
-func (r *responseRecorder) Write(data []byte) (int, error) {
-	return r.body.Write(data)
-}
-
-func (r *responseRecorder) WriteHeader(statusCode int) {
-	r.statusCode = statusCode
-}
-
-func (r *responseRecorder) response() *http.Response {
-	statusCode := r.statusCode
-	if statusCode == 0 {
-		statusCode = http.StatusOK
+func TestApprovalResponseBodyLimits(t *testing.T) {
+	const limit = maxApprovalResponseBytes
+	// The first MiB is valid JSON. A truncated read must not accept the prefix.
+	valid := `{"creatives":[{"creative_approval_id":"id","status":"approved"}]}`
+	body := valid + strings.Repeat(" ", limit-len(valid))
+	for _, tc := range []struct {
+		name         string
+		code         int
+		body         string
+		expectedRead int
+		wantErr      string
+	}{
+		{"exact limit", http.StatusOK, body, limit, ""},
+		{"too large", http.StatusOK, body + "!", limit + 1, "exceeds"},
+		{"large error", http.StatusTooManyRequests, body, 4096, "status 429"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reader := strings.NewReader(tc.body)
+			provider := newHTTPApprovalProvider(&http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: tc.code, Body: io.NopCloser(reader)}, nil
+			})})
+			statuses, _, err := provider.Lookup(context.Background(), testModuleConfig(), "acct", []creativeApproval{{CreativeApprovalID: "id"}})
+			if tc.wantErr == "" {
+				require.NoError(t, err)
+				assert.Equal(t, approvalStatusApproved, statuses["id"])
+			} else {
+				require.ErrorContains(t, err, tc.wantErr)
+				assert.Empty(t, statuses)
+			}
+			assert.Equal(t, tc.expectedRead, len(tc.body)-reader.Len())
+		})
 	}
-	return &http.Response{
-		StatusCode: statusCode,
-		Header:     r.header,
-		Body:       io.NopCloser(strings.NewReader(r.body.String())),
-	}
+}
+
+func TestHTTPApprovalRedirect(t *testing.T) {
+	calls := 0
+	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		calls++
+		return &http.Response{StatusCode: http.StatusTemporaryRedirect, Header: http.Header{"Location": {"https://other.example.org"}}, Body: http.NoBody}, nil
+	})}
+	provider := newHTTPApprovalProvider(client)
+	_, _, err := provider.Lookup(context.Background(), testModuleConfig(), "acct", []creativeApproval{{CreativeApprovalID: "id"}})
+	require.ErrorContains(t, err, "status 307")
+	assert.Equal(t, 1, calls)
+	assert.Nil(t, client.CheckRedirect)
+}
+
+func TestApprovalBatchWarnings(t *testing.T) {
+	response := approvalResponse{Creatives: []creativeApprovalResult{
+		{CreativeApprovalID: "good", Status: approvalStatusApproved},
+		{CreativeApprovalID: "bad", Status: approvalStatusApproved},
+		{CreativeApprovalID: "bad", Status: approvalStatusRejected},
+		{CreativeApprovalID: "bad", Status: approvalStatusApproved},
+		{CreativeApprovalID: "other", Status: approvalStatusRejected},
+	}}
+	statuses, warnings := parseApprovalResponse(response, []creativeApproval{
+		{CreativeApprovalID: "good"}, {CreativeApprovalID: "bad"}, {CreativeApprovalID: "missing"},
+	})
+	assert.Equal(t, map[string]approvalStatus{"good": approvalStatusApproved}, statuses)
+	assert.ElementsMatch(t, []string{"unsolicited creative_approval_id (count 1)", "duplicate creative_approval_id (count 2)", "missing decision (count 1)"}, warnings)
 }

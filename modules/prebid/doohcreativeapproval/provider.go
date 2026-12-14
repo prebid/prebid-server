@@ -11,6 +11,8 @@ import (
 	"github.com/prebid/prebid-server/v4/util/jsonutil"
 )
 
+const maxApprovalResponseBytes = 1 << 20
+
 type approvalProvider interface {
 	Lookup(context.Context, moduleConfig, string, []creativeApproval) (map[string]approvalStatus, []string, error)
 }
@@ -20,7 +22,13 @@ type httpApprovalProvider struct {
 }
 
 func newHTTPApprovalProvider(client *http.Client) *httpApprovalProvider {
-	return &httpApprovalProvider{client: client}
+	// Reuse the host transport without forwarding account headers on redirects
+	// or changing redirect handling for other users of the shared client.
+	local := *client
+	local.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	return &httpApprovalProvider{client: &local}
 }
 
 func (p *httpApprovalProvider) Lookup(ctx context.Context, cfg moduleConfig, accountID string, creatives []creativeApproval) (map[string]approvalStatus, []string, error) {
@@ -34,7 +42,7 @@ func (p *httpApprovalProvider) Lookup(ctx context.Context, cfg moduleConfig, acc
 	}
 	body, err := jsonutil.Marshal(requestPayload)
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to marshal approval request: %s", err)
+		return nil, nil, fmt.Errorf("failed to marshal approval request: %w", err)
 	}
 
 	requestCtx, cancel := context.WithTimeout(ctx, time.Duration(cfg.TimeoutMS)*time.Millisecond)
@@ -42,7 +50,7 @@ func (p *httpApprovalProvider) Lookup(ctx context.Context, cfg moduleConfig, acc
 
 	req, err := http.NewRequestWithContext(requestCtx, http.MethodPost, cfg.Endpoint, bytes.NewReader(body))
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to build approval request: %s", err)
+		return nil, nil, fmt.Errorf("failed to build approval request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
@@ -52,57 +60,79 @@ func (p *httpApprovalProvider) Lookup(ctx context.Context, cfg moduleConfig, acc
 
 	resp, err := p.client.Do(req)
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to execute approval request: %s", err)
+		return nil, nil, fmt.Errorf("failed to execute approval request: %w", err)
 	}
 	defer resp.Body.Close()
 
-	responseBody, err := io.ReadAll(io.LimitReader(resp.Body, 1024*1024))
-	if err != nil {
-		return nil, nil, fmt.Errorf("failed to read approval response: %s", err)
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		// Drain small error pages for connection reuse, but bound the work.
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		return nil, nil, fmt.Errorf("approval endpoint returned status %d", resp.StatusCode)
 	}
 
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, nil, fmt.Errorf("approval endpoint returned status %d", resp.StatusCode)
+	responseBody, err := io.ReadAll(io.LimitReader(resp.Body, maxApprovalResponseBytes+1))
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to read approval response: %w", err)
+	}
+	if len(responseBody) > maxApprovalResponseBytes {
+		return nil, nil, fmt.Errorf("approval response exceeds %d bytes", maxApprovalResponseBytes)
 	}
 
 	var response approvalResponse
 	if err := jsonutil.UnmarshalValid(responseBody, &response); err != nil {
-		return nil, nil, fmt.Errorf("failed to parse approval response: %s", err)
+		return nil, nil, fmt.Errorf("failed to parse approval response: %w", err)
 	}
 
-	return parseApprovalResponse(response, creatives)
+	statuses, warnings := parseApprovalResponse(response, creatives)
+	return statuses, warnings, nil
 }
 
-func parseApprovalResponse(response approvalResponse, requestedCreatives []creativeApproval) (map[string]approvalStatus, []string, error) {
-	requested := make(map[string]struct{}, len(requestedCreatives))
+func parseApprovalResponse(response approvalResponse, requestedCreatives []creativeApproval) (map[string]approvalStatus, []string) {
+	seen := make(map[string]bool, len(requestedCreatives))
 	for _, creative := range requestedCreatives {
-		requested[creative.CreativeApprovalID] = struct{}{}
+		seen[creative.CreativeApprovalID] = false
 	}
 
-	statuses := make(map[string]approvalStatus, len(response.Creatives))
-	seen := make(map[string]struct{}, len(response.Creatives))
-	warnings := make([]string, 0)
+	statuses := make(map[string]approvalStatus, len(requestedCreatives))
+	var emptyIDs, unsolicited, duplicates, unsupported int
+	missing := len(seen)
 	for _, creative := range response.Creatives {
-		if creative.CreativeApprovalID == "" {
-			warnings = append(warnings, "approval response creative skipped because creative_approval_id is empty")
-			continue
+		id := creative.CreativeApprovalID
+		duplicate, requested := seen[id]
+		switch {
+		case id == "":
+			emptyIDs++
+		case !requested:
+			unsolicited++
+		case duplicate:
+			duplicates++
+			delete(statuses, id)
+		default:
+			seen[id] = true
+			missing--
+			if isValidApprovalStatus(creative.Status) {
+				statuses[id] = creative.Status
+			} else {
+				unsupported++
+			}
 		}
-		if _, ok := requested[creative.CreativeApprovalID]; !ok {
-			warnings = append(warnings, fmt.Sprintf("approval response creative skipped because creative_approval_id %q was not requested", creative.CreativeApprovalID))
-			continue
-		}
-		if _, duplicate := seen[creative.CreativeApprovalID]; duplicate {
-			delete(statuses, creative.CreativeApprovalID)
-			warnings = append(warnings, fmt.Sprintf("approval response creative invalidated because creative_approval_id %q was duplicated", creative.CreativeApprovalID))
-			continue
-		}
-		seen[creative.CreativeApprovalID] = struct{}{}
-		if !isValidApprovalStatus(creative.Status) {
-			warnings = append(warnings, fmt.Sprintf("approval response creative skipped because status %q is not supported", creative.Status))
-			continue
-		}
-		statuses[creative.CreativeApprovalID] = creative.Status
 	}
 
-	return statuses, warnings, nil
+	// Bound logging for malformed batches regardless of the number of entries.
+	var warnings []string
+	for _, issue := range []struct {
+		count  int
+		reason string
+	}{
+		{emptyIDs, "empty creative_approval_id"},
+		{unsolicited, "unsolicited creative_approval_id"},
+		{duplicates, "duplicate creative_approval_id"},
+		{unsupported, "unsupported status"},
+		{missing, "missing decision"},
+	} {
+		if issue.count > 0 {
+			warnings = append(warnings, fmt.Sprintf("%s (count %d)", issue.reason, issue.count))
+		}
+	}
+	return statuses, warnings
 }
