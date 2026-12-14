@@ -947,7 +947,7 @@ func (deps *endpointDeps) validateRequest(account *config.Account, httpReq *http
 	}
 
 	if len(validImps) == 0 {
-		return append(impDropWarningsAsErrors(errL), errors.New("request.imp must contain at least one imp with a valid bidder"))
+		return append(impDropWarningsAsErrors(errL), errNoImpWithValidBidder)
 	}
 	if len(validImps) < req.LenImp() {
 		req.SetImp(validImps)
@@ -960,19 +960,22 @@ func removeStoredAuctionResponsesOfDroppedImps(storedAuctionResponses stored_res
 	if len(storedAuctionResponses) == 0 {
 		return
 	}
-	keptImpIDs := make(map[string]bool, req.LenImp())
+	keptImpIDs := make(map[string]struct{}, req.LenImp())
 	for _, imp := range req.GetImp() {
-		keptImpIDs[imp.ID] = true
+		keptImpIDs[imp.ID] = struct{}{}
 	}
 	for impID := range storedAuctionResponses {
-		if !keptImpIDs[impID] {
+		if _, kept := keptImpIDs[impID]; !kept {
 			delete(storedAuctionResponses, impID)
 		}
 	}
 }
 
+var errNoImpWithValidBidder = errors.New("request.imp must contain at least one imp with a valid bidder")
+
 // impDropWarningsAsErrors turns the warnings explaining why imps were dropped into errors,
-// so they are reported as the reasons the request is rejected.
+// so they are reported as the reasons the request is rejected: endpoints such as AMP write
+// only the fatal errors of a rejected request.
 func impDropWarningsAsErrors(errs []error) []error {
 	for i, err := range errs {
 		switch errortypes.ReadCode(err) {
