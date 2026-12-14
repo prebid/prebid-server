@@ -117,15 +117,14 @@ func getRendererMeta(ext *openrtb_ext.ExtRequest) *openrtb_ext.ExtBidPrebidMeta 
 	return nil
 }
 
-// Get media type from the bid's mtype, which the Nativo exchange sets on every bid
+// Get media type from the bid's mtype, which the Nativo exchange sets on every bid.
+// Nativo doesn't support audio, so mtype 3 falls back to the imp type like any other unknown value.
 func getMediaTypeForMType(bid openrtb2.Bid) (openrtb_ext.BidType, error) {
 	switch bid.MType {
 	case openrtb2.MarkupBanner:
 		return openrtb_ext.BidTypeBanner, nil
 	case openrtb2.MarkupVideo:
 		return openrtb_ext.BidTypeVideo, nil
-	case openrtb2.MarkupAudio:
-		return openrtb_ext.BidTypeAudio, nil
 	case openrtb2.MarkupNative:
 		return openrtb_ext.BidTypeNative, nil
 	}
