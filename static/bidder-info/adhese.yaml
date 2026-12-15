@@ -1,4 +1,4 @@
-endpoint: "https://ads-{{.AccountID}}.adhese.com/openrtb2"
+endpoint: "https://{{.AccountID}}.ads.adhese.eu/openrtb2"
 maintainer:
   email: info@adhese.com
 gvlVendorID: 553
@@ -12,3 +12,5 @@ capabilities:
     mediaTypes:
       - banner
       - video
+
+

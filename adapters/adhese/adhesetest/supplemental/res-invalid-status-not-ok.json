@@ -93,8 +93,8 @@
             "width": "728",
             "height": "90",
             "body": "<div style='background-color:red; height:250px; width:300px'></div>",
-            "tracker": "https://hosts-demo.adhese.com/rtb_gateway/handlers/client/track/?id=a2f39296-6dd0-4b3c-be85-7baa22e7ff4a",
-            "impressionCounter": "https://hosts-demo.adhese.com/rtb_gateway/handlers/client/track/?id=a2f39296-6dd0-4b3c-be85-7baa22e7ff4a",
+            "tracker": "https://demo.hosts.adhese.eu/rtb_gateway/handlers/client/track/?id=a2f39296-6dd0-4b3c-be85-7baa22e7ff4a",
+            "impressionCounter": "https://demo.hosts.adhese.eu/rtb_gateway/handlers/client/track/?id=a2f39296-6dd0-4b3c-be85-7baa22e7ff4a",
             "extension": {
               "prebid": {
                 "cpm": {
