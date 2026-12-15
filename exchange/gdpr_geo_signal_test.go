@@ -2,6 +2,7 @@ package exchange
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/prebid/openrtb/v20/openrtb2"
@@ -9,6 +10,7 @@ import (
 	"github.com/prebid/prebid-server/v4/gdpr"
 	"github.com/prebid/prebid-server/v4/metrics"
 	"github.com/prebid/prebid-server/v4/openrtb_ext"
+	"github.com/prebid/prebid-server/v4/util/jsonutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
@@ -54,6 +56,11 @@ func TestCleanOpenRTBRequestsGDPRGeoDerivedSignalHostDefaultZero(t *testing.T) {
 		assert.Empty(t, r.User.BuyerUID)
 		assert.Empty(t, r.User.ID)
 		assert.Empty(t, r.Device.IFA)
+		// Without bidder info the request is downgraded to OpenRTB 2.5, which moves user.eids into
+		// user.ext.eids. Check both outgoing locations so the downgrade cannot hide leftover EIDs.
 		assert.Empty(t, r.User.EIDs)
+		var userExt map[string]json.RawMessage
+		assert.NoError(t, jsonutil.Unmarshal(r.User.Ext, &userExt))
+		assert.NotContains(t, userExt, "eids")
 	}
 }
