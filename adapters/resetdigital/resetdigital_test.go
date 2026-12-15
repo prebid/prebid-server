@@ -16,7 +16,7 @@ import (
 
 func TestJsonSamples(t *testing.T) {
 	bidder, buildErr := Builder(openrtb_ext.BidderResetDigital, config.Adapter{
-		Endpoint: "https://example.com",
+		Endpoint: "https://example.com/{{.PublisherID}}",
 	}, config.Server{})
 
 	if buildErr != nil {
@@ -130,13 +130,6 @@ func TestGetMediaType(t *testing.T) {
 			expected: openrtb_ext.BidTypeAudio,
 		},
 		{
-			name: "Native type",
-			imp: openrtb2.Imp{
-				Native: &openrtb2.Native{},
-			},
-			expected: openrtb_ext.BidTypeNative,
-		},
-		{
 			name: "Multiple media types - prioritize video",
 			imp: openrtb2.Imp{
 				Banner: &openrtb2.Banner{},
@@ -151,14 +144,6 @@ func TestGetMediaType(t *testing.T) {
 				Audio:  &openrtb2.Audio{},
 			},
 			expected: openrtb_ext.BidTypeAudio,
-		},
-		{
-			name: "Multiple media types - prioritize native over banner",
-			imp: openrtb2.Imp{
-				Banner: &openrtb2.Banner{},
-				Native: &openrtb2.Native{},
-			},
-			expected: openrtb_ext.BidTypeNative,
 		},
 		{
 			name:     "No media type defaults to banner",
@@ -211,13 +196,21 @@ func TestGetBidType(t *testing.T) {
 			hasError: false,
 		},
 		{
-			name: "Native MType",
+			name: "Native MType is not supported",
 			bid: openrtb2.Bid{
+				ImpID: "imp-1",
 				MType: openrtb2.MarkupNative,
 			},
-			request:  &openrtb2.BidRequest{},
-			expected: openrtb_ext.BidTypeNative,
-			hasError: false,
+			request: &openrtb2.BidRequest{
+				Imp: []openrtb2.Imp{
+					{
+						ID:     "imp-1",
+						Banner: &openrtb2.Banner{},
+					},
+				},
+			},
+			expected: "",
+			hasError: true,
 		},
 		{
 			name: "No MType, lookup impression - banner",
@@ -268,7 +261,7 @@ func TestGetBidType(t *testing.T) {
 			hasError: true,
 		},
 		{
-			name: "Unknown MType falls back to impression lookup",
+			name: "Unknown MType is not supported",
 			bid: openrtb2.Bid{
 				ImpID: "imp-1",
 				MType: openrtb2.MarkupType(99),
@@ -281,8 +274,8 @@ func TestGetBidType(t *testing.T) {
 					},
 				},
 			},
-			expected: openrtb_ext.BidTypeBanner,
-			hasError: false,
+			expected: "",
+			hasError: true,
 		},
 	}
 
@@ -302,7 +295,7 @@ func TestGetBidType(t *testing.T) {
 
 func TestMakeBidsErrorCases(t *testing.T) {
 	bidder, buildErr := Builder(openrtb_ext.BidderResetDigital, config.Adapter{
-		Endpoint: "https://example.com",
+		Endpoint: "https://example.com/{{.PublisherID}}",
 	}, config.Server{})
 
 	if buildErr != nil {
@@ -387,7 +380,7 @@ func TestMakeBidsErrorCases(t *testing.T) {
 
 func TestMakeRequestsErrorCases(t *testing.T) {
 	bidder, buildErr := Builder(openrtb_ext.BidderResetDigital, config.Adapter{
-		Endpoint: "https://example.com",
+		Endpoint: "https://example.com/{{.PublisherID}}",
 	}, config.Server{})
 
 	if buildErr != nil {
@@ -405,8 +398,8 @@ func TestMakeRequestsErrorCases(t *testing.T) {
 			name: "Multiple impressions",
 			request: &openrtb2.BidRequest{
 				Imp: []openrtb2.Imp{
-					{ID: "imp1", Ext: json.RawMessage(`{"bidder": {"placement_id": "test"}}`)},
-					{ID: "imp2", Ext: json.RawMessage(`{"bidder": {"placement_id": "test"}}`)},
+					{ID: "imp1", Ext: json.RawMessage(`{"bidder": {"pubId": "test"}}`)},
+					{ID: "imp2", Ext: json.RawMessage(`{"bidder": {"pubId": "test"}}`)},
 				},
 			},
 			expectNil:  true,
@@ -464,7 +457,7 @@ func TestMakeRequestsErrorCases(t *testing.T) {
 
 func TestParseBidResponseEdgeCases(t *testing.T) {
 	bidder, buildErr := Builder(openrtb_ext.BidderResetDigital, config.Adapter{
-		Endpoint: "https://example.com",
+		Endpoint: "https://example.com/{{.PublisherID}}",
 	}, config.Server{})
 
 	if buildErr != nil {
@@ -586,7 +579,7 @@ func TestParseBidResponseEdgeCases(t *testing.T) {
 
 func TestSchainPassthrough(t *testing.T) {
 	bidder, buildErr := Builder(openrtb_ext.BidderResetDigital, config.Adapter{
-		Endpoint: "https://example.com",
+		Endpoint: "https://example.com/{{.PublisherID}}",
 	}, config.Server{})
 
 	if buildErr != nil {
@@ -621,7 +614,7 @@ func TestSchainPassthrough(t *testing.T) {
 				Imp: []openrtb2.Imp{
 					{
 						ID:  "test-imp-id",
-						Ext: json.RawMessage(`{"bidder": {"placement_id": "test-placement"}}`),
+						Ext: json.RawMessage(`{"bidder": {"pubId": "test-placement"}}`),
 					},
 				},
 			},
@@ -649,7 +642,7 @@ func TestSchainPassthrough(t *testing.T) {
 				Imp: []openrtb2.Imp{
 					{
 						ID:  "test-imp-id",
-						Ext: json.RawMessage(`{"bidder": {"placement_id": "test-placement"}}`),
+						Ext: json.RawMessage(`{"bidder": {"pubId": "test-placement"}}`),
 					},
 				},
 			},
@@ -663,7 +656,7 @@ func TestSchainPassthrough(t *testing.T) {
 				Imp: []openrtb2.Imp{
 					{
 						ID:  "test-imp-id",
-						Ext: json.RawMessage(`{"bidder": {"placement_id": "test-placement"}}`),
+						Ext: json.RawMessage(`{"bidder": {"pubId": "test-placement"}}`),
 					},
 				},
 			},
@@ -707,7 +700,7 @@ func TestSchainPassthrough(t *testing.T) {
 
 func TestSourceFieldsPassthrough(t *testing.T) {
 	bidder, buildErr := Builder(openrtb_ext.BidderResetDigital, config.Adapter{
-		Endpoint: "https://example.com",
+		Endpoint: "https://example.com/{{.PublisherID}}",
 	}, config.Server{})
 
 	if buildErr != nil {
@@ -724,7 +717,7 @@ func TestSourceFieldsPassthrough(t *testing.T) {
 		Imp: []openrtb2.Imp{
 			{
 				ID:  "test-imp-id",
-				Ext: json.RawMessage(`{"bidder": {"placement_id": "test-placement"}}`),
+				Ext: json.RawMessage(`{"bidder": {"pubId": "test-placement"}}`),
 			},
 		},
 	}
@@ -748,4 +741,12 @@ func TestSourceFieldsPassthrough(t *testing.T) {
 	err = json.Unmarshal(sentRequest.Source.Ext, &actualExt)
 	assert.NoError(t, err)
 	assert.Equal(t, expectedExt, actualExt)
+}
+
+func TestEndpointTemplateMalformed(t *testing.T) {
+	_, buildErr := Builder(openrtb_ext.BidderResetDigital, config.Adapter{
+		Endpoint: "{{Malformed}}",
+	}, config.Server{})
+
+	assert.Error(t, buildErr)
 }

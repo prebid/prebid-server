@@ -1,23 +1,21 @@
-endpoint: https://prebid.resetdigital.co
-endpointCompression: gzip
+endpoint: "https://adsreq.resetdigital.co/{{.PublisherID}}"
 maintainer:
   email: biddersupport@resetdigital.co
-gvlVendorID: 1162
+openrtb:
+  version: 2.6
 capabilities:
   site:
     mediaTypes:
       - banner
       - video
-      - native
       - audio
   app:
     mediaTypes:
       - banner
       - video
-      - native
       - audio
 
 usersync:
   redirect:
-    url: "https://sync.resetdigital.co/usersync?gdpr={{.GDPR}}&gdpr_consent={{.GDPRConsent}}&us_privacy={{.USPrivacy}}&redirect={{.RedirectURL}}"
-    userMacro: "$UID"
+    url: "https://sync.resetdigital.co/csync?pid=pbs&gdpr={{.GDPR}}&gdpr_consent={{.GDPRConsent}}&us_privacy={{.USPrivacy}}&redirect={{.RedirectURL}}"
+    userMacro: "$USER_ID"

@@ -4,12 +4,17 @@
     "imp": [
       {
         "id": "test-imp-id",
-        "native": {
-          "request": "{\"ver\":\"1.2\",\"assets\":[{\"id\":1,\"required\":1,\"title\":{\"len\":80}}]}"
+        "banner": {
+          "format": [
+            {
+              "w": 300,
+              "h": 250
+            }
+          ]
         },
         "ext": {
           "bidder": {
-            "placement_id": "test-placement"
+            "pubId": "test-placement"
           }
         }
       }
@@ -21,19 +26,24 @@
   "httpCalls": [
     {
       "expectedRequest": {
-        "uri": "https://example.com?pid=test-placement",
+        "uri": "https://example.com/test-placement",
         "body": {
           "id": "test-request-id",
           "imp": [
             {
               "id": "test-imp-id",
-              "native": {
-                "request": "{\"ver\":\"1.2\",\"assets\":[{\"id\":1,\"required\":1,\"title\":{\"len\":80}}]}"
+              "banner": {
+                "format": [
+                  {
+                    "w": 300,
+                    "h": 250
+                  }
+                ]
               },
               "tagid": "test-placement",
               "ext": {
                 "bidder": {
-                  "placement_id": "test-placement"
+                  "pubId": "test-placement"
                 }
               }
             }
@@ -57,9 +67,11 @@
                 {
                   "id": "test-bid-id",
                   "impid": "test-imp-id",
-                  "price": 2.0,
-                  "adm": "{\"native\":{\"ver\":\"1.2\",\"assets\":[{\"id\":1,\"title\":{\"text\":\"Test Title\"}}]}}",
+                  "price": 1.5,
+                  "adm": "{\"native\":{\"assets\":[]}}",
                   "crid": "test-creative-id",
+                  "w": 300,
+                  "h": 250,
                   "mtype": 4
                 }
               ],
@@ -74,20 +86,13 @@
   "expectedBidResponses": [
     {
       "currency": "USD",
-      "bids": [
-        {
-          "bid": {
-            "id": "test-bid-id",
-            "impid": "test-imp-id",
-            "price": 2.0,
-            "adm": "{\"native\":{\"ver\":\"1.2\",\"assets\":[{\"id\":1,\"title\":{\"text\":\"Test Title\"}}]}}",
-            "crid": "test-creative-id",
-            "mtype": 4
-          },
-          "type": "native",
-          "seat": "resetdigital"
-        }
-      ]
+      "bids": []
+    }
+  ],
+  "expectedMakeBidsErrors": [
+    {
+      "value": "Unsupported MType 4 for impression test-imp-id",
+      "comparison": "literal"
     }
   ]
 }

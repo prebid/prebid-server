@@ -10,7 +10,7 @@
         },
         "ext": {
           "bidder": {
-            "placement_id": "test-placement"
+            "pubId": "test-placement"
           }
         }
       }
@@ -22,7 +22,7 @@
   "httpCalls": [
     {
       "expectedRequest": {
-        "uri": "https://example.com?pid=test-placement",
+        "uri": "https://example.com/test-placement",
         "body": {
           "id": "test-request-id",
           "imp": [
@@ -35,7 +35,7 @@
               "tagid": "test-placement",
               "ext": {
                 "bidder": {
-                  "placement_id": "test-placement"
+                  "pubId": "test-placement"
                 }
               }
             }

@@ -34,10 +34,13 @@ func TestInvalidParams(t *testing.T) {
 }
 
 var validParams = []string{
+	`{"pubId":"1000"}`,
+	`{"pubId":"0"}`,
+	`{"pubId":"abc"}`,
+	`{"pubId":"123abc"}`,
 	`{"placement_id":"1000"}`,
-	`{"placement_id":"0"}`,
-	`{"placement_id":"abc"}`,
-	`{"placement_id":"123abc"}`,
+	`{"pubId":"1000","placement_id":"abc"}`,
+	`{}`,
 }
 
 var invalidParams = []string{
@@ -47,8 +50,11 @@ var invalidParams = []string{
 	`5`,
 	`4.2`,
 	`[]`,
-	`{"placement_id":}`,
+	`{"pubId":}`,
+	`{"pubId":""}`,
+	`{"pubId": 123}`,
+	`{"cp":"1000"}`,
 	`{"placement_id":""}`,
 	`{"placement_id": 123}`,
-	`{"cp":"1000"}`,
+	`{"pubId":"1000","cp":"1"}`,
 }

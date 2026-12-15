@@ -4,12 +4,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
+	"text/template"
 
 	"github.com/prebid/openrtb/v20/openrtb2"
 	"github.com/prebid/prebid-server/v4/adapters"
 	"github.com/prebid/prebid-server/v4/config"
 	"github.com/prebid/prebid-server/v4/errortypes"
+	"github.com/prebid/prebid-server/v4/macros"
 	"github.com/prebid/prebid-server/v4/openrtb_ext"
 	"golang.org/x/text/currency"
 )
@@ -28,12 +31,17 @@ var baseHeaders = http.Header{
 }
 
 type adapter struct {
-	endpoint string
+	endpoint *template.Template
 }
 
 func Builder(_ openrtb_ext.BidderName, cfg config.Adapter, _ config.Server) (adapters.Bidder, error) {
+	endpointTemplate, err := template.New("endpointTemplate").Parse(cfg.Endpoint)
+	if err != nil {
+		return nil, fmt.Errorf("unable to parse endpoint url template: %v", err)
+	}
+
 	return &adapter{
-		endpoint: cfg.Endpoint,
+		endpoint: endpointTemplate,
 	}, nil
 }
 
@@ -60,6 +68,16 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, _ *adapters.ExtraRe
 		}}
 	}
 
+	pubID := strings.TrimSpace(resetDigitalExt.PubID)
+	if pubID == "" {
+		pubID = strings.TrimSpace(resetDigitalExt.PlacementID)
+	}
+	if pubID == "" {
+		return nil, []error{&errortypes.BadInput{
+			Message: "Missing required parameter pubId",
+		}}
+	}
+
 	reqCopy := openrtb2.BidRequest{
 		ID:     request.ID,
 		Source: request.Source,
@@ -81,7 +99,7 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, _ *adapters.ExtraRe
 	}
 
 	if imp.TagID == "" {
-		reqCopy.Imp[0].TagID = resetDigitalExt.PlacementID
+		reqCopy.Imp[0].TagID = pubID
 	}
 
 	reqCopy.Cur = validateAndFilterCurrencies(request.Cur)
@@ -93,7 +111,14 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, _ *adapters.ExtraRe
 		}}
 	}
 
-	uri := fmt.Sprintf("%s?pid=%s", a.endpoint, resetDigitalExt.PlacementID)
+	uri, err := macros.ResolveMacros(a.endpoint, macros.EndpointTemplateParams{
+		PublisherID: url.PathEscape(pubID),
+	})
+	if err != nil {
+		return nil, []error{&errortypes.BadInput{
+			Message: fmt.Sprintf("Failed to build endpoint URL: %v", err),
+		}}
+	}
 
 	reqHeaders := baseHeaders.Clone()
 
@@ -192,8 +217,10 @@ func getBidType(bid openrtb2.Bid, request *openrtb2.BidRequest) (openrtb_ext.Bid
 			return openrtb_ext.BidTypeVideo, nil
 		case openrtb2.MarkupAudio:
 			return openrtb_ext.BidTypeAudio, nil
-		case openrtb2.MarkupNative:
-			return openrtb_ext.BidTypeNative, nil
+		default:
+			return "", &errortypes.BadServerResponse{
+				Message: fmt.Sprintf("Unsupported MType %d for impression %s", bid.MType, bid.ImpID),
+			}
 		}
 	}
 	if request.Imp[0].ID != bid.ImpID {
@@ -226,8 +253,6 @@ func getMediaType(imp openrtb2.Imp) openrtb_ext.BidType {
 		return openrtb_ext.BidTypeVideo
 	case imp.Audio != nil:
 		return openrtb_ext.BidTypeAudio
-	case imp.Native != nil:
-		return openrtb_ext.BidTypeNative
 	default:
 		return openrtb_ext.BidTypeBanner
 	}

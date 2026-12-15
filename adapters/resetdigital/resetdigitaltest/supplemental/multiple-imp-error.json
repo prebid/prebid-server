@@ -14,7 +14,7 @@
         },
         "ext": {
           "bidder": {
-            "placement_id": "test-banner-placement"
+            "pubId": "test-banner-placement"
           }
         }
       },
@@ -30,7 +30,7 @@
         },
         "ext": {
           "bidder": {
-            "placement_id": "test-video-placement"
+            "pubId": "test-video-placement"
           }
         }
       }
