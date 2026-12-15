@@ -70,6 +70,9 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, _ *adapters.ExtraRe
 
 	pubID := strings.TrimSpace(resetDigitalExt.PubID)
 	if pubID == "" {
+		pubID = strings.TrimSpace(resetDigitalExt.PlacementID)
+	}
+	if pubID == "" {
 		return nil, []error{&errortypes.BadInput{
 			Message: "Missing required parameter pubId",
 		}}

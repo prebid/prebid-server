@@ -13,9 +13,7 @@
           ]
         },
         "ext": {
-          "bidder": {
-            "placement_id": "legacy-placement"
-          }
+          "bidder": {}
         }
       }
     ],
