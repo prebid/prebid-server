@@ -120,6 +120,10 @@ func ScrubDeviceIDsIPsUserDemoExt(reqWrapper *openrtb_ext.RequestWrapper, ipConf
 	scrubDeviceIP(reqWrapper, ipConf)
 	scrubUserDemographics(reqWrapper)
 	scrubUserExt(reqWrapper, fieldName)
+	if fieldName == "eids" && reqWrapper.User != nil {
+		// user.eids is the native OpenRTB 2.6 location of the field scrubbed from user.ext above
+		reqWrapper.User.EIDs = nil
+	}
 
 	if scrubFullGeo {
 		scrubGeoFull(reqWrapper)
