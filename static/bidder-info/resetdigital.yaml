@@ -1,7 +1,6 @@
 endpoint: "https://adsreq.resetdigital.co/{{.PublisherID}}"
 maintainer:
   email: biddersupport@resetdigital.co
-gvlVendorID: 1162
 capabilities:
   site:
     mediaTypes:

@@ -40,6 +40,7 @@ var validParams = []string{
 	`{"pubId":"123abc"}`,
 	`{"placement_id":"1000"}`,
 	`{"pubId":"1000","placement_id":"abc"}`,
+	`{}`,
 }
 
 var invalidParams = []string{
@@ -53,7 +54,6 @@ var invalidParams = []string{
 	`{"pubId":""}`,
 	`{"pubId": 123}`,
 	`{"cp":"1000"}`,
-	`{}`,
 	`{"placement_id":""}`,
 	`{"placement_id": 123}`,
 	`{"pubId":"1000","cp":"1"}`,

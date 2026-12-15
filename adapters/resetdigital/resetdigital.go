@@ -68,6 +68,13 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, _ *adapters.ExtraRe
 		}}
 	}
 
+	pubID := strings.TrimSpace(resetDigitalExt.PubID)
+	if pubID == "" {
+		return nil, []error{&errortypes.BadInput{
+			Message: "Missing required parameter pubId",
+		}}
+	}
+
 	reqCopy := openrtb2.BidRequest{
 		ID:     request.ID,
 		Source: request.Source,
@@ -89,7 +96,7 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, _ *adapters.ExtraRe
 	}
 
 	if imp.TagID == "" {
-		reqCopy.Imp[0].TagID = getTagID(resetDigitalExt)
+		reqCopy.Imp[0].TagID = pubID
 	}
 
 	reqCopy.Cur = validateAndFilterCurrencies(request.Cur)
@@ -102,7 +109,7 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, _ *adapters.ExtraRe
 	}
 
 	uri, err := macros.ResolveMacros(a.endpoint, macros.EndpointTemplateParams{
-		PublisherID: url.PathEscape(getPubID(resetDigitalExt)),
+		PublisherID: url.PathEscape(pubID),
 	})
 	if err != nil {
 		return nil, []error{&errortypes.BadInput{
@@ -196,22 +203,6 @@ func parseBidResponse(request *openrtb2.BidRequest, bidResp *openrtb2.BidRespons
 	}
 
 	return bidResponse, errs
-}
-
-// getPubID returns pubId, falling back to the deprecated placement_id param.
-func getPubID(ext openrtb_ext.ImpExtResetDigital) string {
-	if pubID := strings.TrimSpace(ext.PubID); pubID != "" {
-		return pubID
-	}
-	return strings.TrimSpace(ext.PlacementID)
-}
-
-// getTagID returns placement_id when present, otherwise pubId.
-func getTagID(ext openrtb_ext.ImpExtResetDigital) string {
-	if ext.PlacementID != "" {
-		return ext.PlacementID
-	}
-	return ext.PubID
 }
 
 func getBidType(bid openrtb2.Bid, request *openrtb2.BidRequest) (openrtb_ext.BidType, error) {

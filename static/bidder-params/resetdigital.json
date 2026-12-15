@@ -11,13 +11,9 @@
     },
     "placement_id": {
       "type": "string",
-      "description": "Deprecated: use pubId instead. Placement ID provided by ResetDigital",
+      "description": "Deprecated and ignored: use pubId instead. Will be removed in a future major release",
       "minLength": 1
     }
   },
-  "anyOf": [
-    { "required": ["pubId"] },
-    { "required": ["placement_id"] }
-  ],
   "additionalProperties": false
 }

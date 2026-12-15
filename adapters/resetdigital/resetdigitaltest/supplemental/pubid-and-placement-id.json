@@ -41,7 +41,7 @@
                   }
                 ]
               },
-              "tagid": "test-placement",
+              "tagid": "test-pub",
               "ext": {
                 "bidder": {
                   "pubId": "test-pub",
