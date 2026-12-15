@@ -499,3 +499,36 @@ func TestScrubUserExtIDs(t *testing.T) {
 		assert.Equal(t, test.expected, result, test.description)
 	}
 }
+
+func TestScrubGdprIDClearsBothEIDLocations(t *testing.T) {
+	brw := &openrtb_ext.RequestWrapper{BidRequest: &openrtb2.BidRequest{
+		Device: &openrtb2.Device{IFA: "ifa"},
+		User: &openrtb2.User{
+			ID:   "ID",
+			EIDs: []openrtb2.EID{{Source: "source"}},
+			Ext:  json.RawMessage(`{"eids":[{"source":"extSource"}],"other":1}`),
+		},
+	}}
+
+	assert.NoError(t, ScrubGdprID(brw))
+	assert.NoError(t, brw.RebuildRequest())
+
+	assert.Empty(t, brw.Device.IFA)
+	assert.Nil(t, brw.User.EIDs)
+	assert.JSONEq(t, `{"other":1}`, string(brw.User.Ext))
+}
+
+func TestScrubDeviceIDsIPsUserDemoExtClearsBothEIDLocations(t *testing.T) {
+	brw := &openrtb_ext.RequestWrapper{BidRequest: &openrtb2.BidRequest{
+		User: &openrtb2.User{
+			EIDs: []openrtb2.EID{{Source: "source"}},
+			Ext:  json.RawMessage(`{"eids":[{"source":"extSource"}],"other":1}`),
+		},
+	}}
+
+	ScrubDeviceIDsIPsUserDemoExt(brw, IPConf{}, "eids", false)
+	assert.NoError(t, brw.RebuildRequest())
+
+	assert.Nil(t, brw.User.EIDs)
+	assert.JSONEq(t, `{"other":1}`, string(brw.User.Ext))
+}
