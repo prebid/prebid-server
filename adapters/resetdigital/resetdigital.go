@@ -4,12 +4,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
+	"text/template"
 
 	"github.com/prebid/openrtb/v20/openrtb2"
 	"github.com/prebid/prebid-server/v4/adapters"
 	"github.com/prebid/prebid-server/v4/config"
 	"github.com/prebid/prebid-server/v4/errortypes"
+	"github.com/prebid/prebid-server/v4/macros"
 	"github.com/prebid/prebid-server/v4/openrtb_ext"
 	"golang.org/x/text/currency"
 )
@@ -28,12 +31,17 @@ var baseHeaders = http.Header{
 }
 
 type adapter struct {
-	endpoint string
+	endpoint *template.Template
 }
 
 func Builder(_ openrtb_ext.BidderName, cfg config.Adapter, _ config.Server) (adapters.Bidder, error) {
+	endpointTemplate, err := template.New("endpointTemplate").Parse(cfg.Endpoint)
+	if err != nil {
+		return nil, fmt.Errorf("unable to parse endpoint url template: %v", err)
+	}
+
 	return &adapter{
-		endpoint: cfg.Endpoint,
+		endpoint: endpointTemplate,
 	}, nil
 }
 
@@ -81,7 +89,7 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, _ *adapters.ExtraRe
 	}
 
 	if imp.TagID == "" {
-		reqCopy.Imp[0].TagID = resetDigitalExt.PlacementID
+		reqCopy.Imp[0].TagID = getTagID(resetDigitalExt)
 	}
 
 	reqCopy.Cur = validateAndFilterCurrencies(request.Cur)
@@ -93,7 +101,14 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, _ *adapters.ExtraRe
 		}}
 	}
 
-	uri := fmt.Sprintf("%s?pid=%s", a.endpoint, resetDigitalExt.PlacementID)
+	uri, err := macros.ResolveMacros(a.endpoint, macros.EndpointTemplateParams{
+		PublisherID: url.PathEscape(getPubID(resetDigitalExt)),
+	})
+	if err != nil {
+		return nil, []error{&errortypes.BadInput{
+			Message: fmt.Sprintf("Failed to build endpoint URL: %v", err),
+		}}
+	}
 
 	reqHeaders := baseHeaders.Clone()
 
@@ -183,6 +198,22 @@ func parseBidResponse(request *openrtb2.BidRequest, bidResp *openrtb2.BidRespons
 	return bidResponse, errs
 }
 
+// getPubID returns pubId, falling back to the deprecated placement_id param.
+func getPubID(ext openrtb_ext.ImpExtResetDigital) string {
+	if pubID := strings.TrimSpace(ext.PubID); pubID != "" {
+		return pubID
+	}
+	return strings.TrimSpace(ext.PlacementID)
+}
+
+// getTagID returns placement_id when present, otherwise pubId.
+func getTagID(ext openrtb_ext.ImpExtResetDigital) string {
+	if ext.PlacementID != "" {
+		return ext.PlacementID
+	}
+	return ext.PubID
+}
+
 func getBidType(bid openrtb2.Bid, request *openrtb2.BidRequest) (openrtb_ext.BidType, error) {
 	if bid.MType > 0 {
 		switch bid.MType {
@@ -192,6 +223,10 @@ func getBidType(bid openrtb2.Bid, request *openrtb2.BidRequest) (openrtb_ext.Bid
 			return openrtb_ext.BidTypeVideo, nil
 		case openrtb2.MarkupAudio:
 			return openrtb_ext.BidTypeAudio, nil
+		default:
+			return "", &errortypes.BadServerResponse{
+				Message: fmt.Sprintf("Unsupported MType %d for impression %s", bid.MType, bid.ImpID),
+			}
 		}
 	}
 	if request.Imp[0].ID != bid.ImpID {

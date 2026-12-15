@@ -1,4 +1,4 @@
-endpoint: https://adsreq.resetdigital.co/RTB
+endpoint: "https://adsreq.resetdigital.co/{{.PublisherID}}"
 maintainer:
   email: biddersupport@resetdigital.co
 gvlVendorID: 1162
@@ -16,5 +16,5 @@ capabilities:
 
 usersync:
   redirect:
-    url: "https://sync.resetdigital.co/usersync?gdpr={{.GDPR}}&gdpr_consent={{.GDPRConsent}}&us_privacy={{.USPrivacy}}&redirect={{.RedirectURL}}"
-    userMacro: "$UID"
+    url: "https://sync.resetdigital.co/csync?pid=pbs&gdpr={{.GDPR}}&gdpr_consent={{.GDPRConsent}}&us_privacy={{.USPrivacy}}&redirect={{.RedirectURL}}"
+    userMacro: "$USER_ID"
