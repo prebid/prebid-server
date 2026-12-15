@@ -1,6 +1,8 @@
 endpoint: "https://adsreq.resetdigital.co/{{.PublisherID}}"
 maintainer:
   email: biddersupport@resetdigital.co
+openrtb:
+  version: 2.6
 capabilities:
   site:
     mediaTypes:
