@@ -6430,7 +6430,7 @@ func TestProcessGDPR(t *testing.T) {
 				},
 			},
 			expectedGDPREnforced: false,
-			expectedGDPRSignal:   gdpr.SignalAmbiguous,
+			expectedGDPRSignal:   gdpr.SignalNo,
 			expectedErrorCount:   0,
 		},
 		{
@@ -6485,7 +6485,7 @@ func TestProcessGDPR(t *testing.T) {
 				},
 			},
 			expectedGDPREnforced: true,
-			expectedGDPRSignal:   gdpr.SignalAmbiguous,
+			expectedGDPRSignal:   gdpr.SignalYes,
 			expectedErrorCount:   0,
 		},
 		{
@@ -6512,7 +6512,7 @@ func TestProcessGDPR(t *testing.T) {
 				},
 			},
 			expectedGDPREnforced: false,
-			expectedGDPRSignal:   gdpr.SignalAmbiguous,
+			expectedGDPRSignal:   gdpr.SignalNo,
 			expectedErrorCount:   0,
 		},
 		{
@@ -6567,7 +6567,7 @@ func TestProcessGDPR(t *testing.T) {
 				},
 			},
 			expectedGDPREnforced: true,
-			expectedGDPRSignal:   gdpr.SignalAmbiguous,
+			expectedGDPRSignal:   gdpr.SignalYes,
 			expectedErrorCount:   0,
 		},
 		{
