@@ -1184,6 +1184,14 @@ func parseTestData(fileData []byte, testFile string) (testCase, error) {
 		return parsedTestData, fmt.Errorf("Test case %s should come with either a valid expectedBidResponse or a valid expectedErrorMessage, not both.", testFile)
 	}
 
+	// Get optional stored responses
+	jsonStoredResponses, _, _, err := jsonparser.Get(fileData, "mockAmpStoredResponse")
+	if err == nil {
+		if err = jsonutil.UnmarshalValid(jsonStoredResponses, &parsedTestData.StoredResponse); err != nil {
+			return parsedTestData, fmt.Errorf("Error unmarshaling root.mockAmpStoredResponse from file %s. Desc: %v.", testFile, err)
+		}
+	}
+
 	// Get optional expected validated bid request
 	parsedTestData.ExpectedValidatedBidReq, _, _, err = jsonparser.Get(fileData, "expectedValidatedBidRequest")
 

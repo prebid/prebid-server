@@ -1,0 +1,103 @@
+{
+  "description": "Both imps have the same stored auction response. imp[0] has only a bidder with invalid params, so it is dropped with its stored auction response, and only the stored bid of imp[1] is returned.",
+  "config": {
+    "realParamsValidator": true,
+    "mockBidders": [
+      {
+        "bidderName": "appnexus",
+        "currency": "USD",
+        "price": 1.0
+      }
+    ]
+  },
+  "mockAmpStoredResponse": {
+    "stored-response": "[{\"bid\": [{\"id\": \"stored-bid\", \"impid\": \"any\", \"price\": 0.5, \"ext\": {\"prebid\": {\"type\": \"banner\"}}}], \"seat\": \"appnexus\"}]"
+  },
+  "mockBidRequest": {
+    "id": "some-request-id",
+    "site": {
+      "page": "test.somepage.com"
+    },
+    "imp": [
+      {
+        "id": "imp-id1",
+        "banner": {
+          "format": [
+            {
+              "w": 300,
+              "h": 250
+            }
+          ]
+        },
+        "ext": {
+          "prebid": {
+            "bidder": {
+              "appnexus": {
+                "placementId": 12883451,
+                "reserve": "0.5"
+              }
+            },
+            "storedauctionresponse": {
+              "id": "stored-response"
+            }
+          }
+        }
+      },
+      {
+        "id": "imp-id2",
+        "banner": {
+          "format": [
+            {
+              "w": 300,
+              "h": 250
+            }
+          ]
+        },
+        "ext": {
+          "prebid": {
+            "bidder": {
+              "appnexus": {
+                "placementId": 12883451
+              }
+            },
+            "storedauctionresponse": {
+              "id": "stored-response"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "expectedBidResponse": {
+    "id": "some-request-id",
+    "bidid": "test bid id",
+    "nbr": 0,
+    "seatbid": [
+      {
+        "bid": [
+          {
+            "id": "stored-bid",
+            "impid": "imp-id2",
+            "price": 0.5
+          }
+        ],
+        "seat": "appnexus"
+      }
+    ],
+    "ext": {
+      "warnings": {
+        "general": [
+          {
+            "code": 10018,
+            "message": "request.imp[0].ext.prebid.bidder.appnexus failed validation and was dropped.\nreserve: Invalid type. Expected: number, given: string"
+          },
+          {
+            "code": 10019,
+            "message": "request.imp[0] has no valid bidder left and was dropped"
+          }
+        ]
+      }
+    }
+  },
+  "expectedReturnCode": 200
+}

@@ -3,6 +3,8 @@ package ortb
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/prebid/prebid-server/v4/errortypes"
 	"github.com/prebid/prebid-server/v4/openrtb_ext"
@@ -121,6 +123,7 @@ func (srv *standardRequestValidator) validateImpExt(imp *openrtb_ext.ImpWrapper,
 	}
 
 	errL := []error{}
+	invalidParamsByBidder := make(map[string]error)
 
 	for bidder, val := range prebid.Bidder {
 		coreBidder, _ := openrtb_ext.NormalizeBidderName(bidder)
@@ -131,7 +134,11 @@ func (srv *standardRequestValidator) validateImpExt(imp *openrtb_ext.ImpWrapper,
 		if coreBidderNormalized, isValid := srv.bidderMap[coreBidder.String()]; isValid {
 			if !cfg.SkipBidderParams {
 				if err := srv.paramsValidator.Validate(coreBidderNormalized, val); err != nil {
-					return []error{fmt.Errorf("request.imp[%d].ext.prebid.bidder.%s failed validation.\n%v", impIndex, bidder, err)}
+					invalidParamsByBidder[bidder] = err
+					delete(prebid.Bidder, bidder)
+					prebidModified = true
+					// Stored bid responses must keep matching the bidders of the imp, which is checked again when the imp is split by bidder.
+					delete(storedBidResp[imp.ID], bidder)
 				}
 			}
 		} else {
@@ -150,9 +157,23 @@ func (srv *standardRequestValidator) validateImpExt(imp *openrtb_ext.ImpWrapper,
 		}
 	}
 
+	if len(prebid.Bidder) == 0 && len(invalidParamsByBidder) == 0 {
+		return append(errL, fmt.Errorf("request.imp[%d].ext.prebid.bidder must contain at least one bidder", impIndex))
+	}
+
+	for _, bidder := range slices.Sorted(maps.Keys(invalidParamsByBidder)) {
+		errL = append(errL, &errortypes.Warning{
+			Message:     fmt.Sprintf("request.imp[%d].ext.prebid.bidder.%s failed validation and was dropped.\n%v", impIndex, bidder, invalidParamsByBidder[bidder]),
+			WarningCode: errortypes.InvalidBidderParamsWarningCode,
+		})
+	}
+
+	// The caller drops the imp from the request when this warning is returned.
 	if len(prebid.Bidder) == 0 {
-		errL = append(errL, fmt.Errorf("request.imp[%d].ext.prebid.bidder must contain at least one bidder", impIndex))
-		return errL
+		return append(errL, &errortypes.Warning{
+			Message:     fmt.Sprintf("request.imp[%d] has no valid bidder left and was dropped", impIndex),
+			WarningCode: errortypes.ImpWithoutValidBidderWarningCode,
+		})
 	}
 
 	if prebidModified {
