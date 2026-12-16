@@ -218,9 +218,10 @@ func (a adServerAuction) getBidsWithShortCircuit(ctx context.Context, adServers,
 	bids, outcome.floorPass = a.enforceAdServerFloors(bids)
 	if kept, ok := a.shortCircuit(bids); ok {
 		stopOthers()
-		<-othersDone
+		result := <-othersDone
 		outcome.stripped = strippedDeals(bids)
-		info.seatNonBidBuilder = outcome.skip(others, info.seatNonBidBuilder)
+		outcome.skip(others)
+		info.seatNonBidBuilder = rejectResponses(others, result.bids, info.seatNonBidBuilder)
 		return kept, extra, info, outcome
 	}
 	result := <-othersDone
@@ -265,7 +266,8 @@ func (a adServerAuction) getBidsPreAuction(ctx context.Context, adServers, other
 	if shortCircuit {
 		if kept, ok := a.shortCircuit(bids); ok {
 			outcome.stripped = strippedDeals(bids)
-			info.seatNonBidBuilder = outcome.skip(others, info.seatNonBidBuilder)
+			outcome.skip(others)
+			info.seatNonBidBuilder = rejectRequests(others, RequestBlockedOptimized, info.seatNonBidBuilder)
 			return kept, extra, info, outcome
 		}
 	}
@@ -392,15 +394,14 @@ func mergeBidderCalls(bids map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, 
 	return bids, extra, info
 }
 
-// skip records the short-circuit and adds a non bid for each imp of the bidders left out
-func (o *adServerOutcome) skip(others []BidderRequest, nonBids SeatNonBidBuilder) SeatNonBidBuilder {
+// skip records the short-circuit and the bidders left out
+func (o *adServerOutcome) skip(others []BidderRequest) {
 	o.summary.ShortCircuited = true
 	o.skipped = make([]string, 0, len(others))
 	for _, request := range others {
 		o.skipped = append(o.skipped, string(request.BidderName))
 	}
 	sort.Strings(o.skipped)
-	return rejectRequests(others, RequestBlockedOptimized, nonBids)
 }
 
 // rejectRequests adds a non bid for each imp of the bidders that were not called
@@ -414,6 +415,35 @@ func rejectRequests(requests []BidderRequest, reason NonBidReason, nonBids SeatN
 			impIDs = append(impIDs, imp.ID)
 		}
 		nonBids.rejectImps(impIDs, reason, string(request.BidderName))
+	}
+	return nonBids
+}
+
+// rejectResponses adds a non bid for the bidders that were called and whose response is not used:
+// one for each bid that came back and one for each imp without a bid
+func rejectResponses(requests []BidderRequest, bids map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, nonBids SeatNonBidBuilder) SeatNonBidBuilder {
+	if nonBids == nil {
+		nonBids = SeatNonBidBuilder{}
+	}
+	for seat, seatBid := range bids {
+		for _, bid := range seatBid.Bids {
+			nonBids.rejectBid(bid, int(ResponseRejectedGeneral), string(seat))
+		}
+	}
+	for _, request := range requests {
+		answered := make(map[string]struct{})
+		if seatBid, ok := bids[request.BidderName]; ok {
+			for _, bid := range seatBid.Bids {
+				answered[bid.Bid.ImpID] = struct{}{}
+			}
+		}
+		impIDs := make([]string, 0, len(request.BidRequest.Imp))
+		for _, imp := range request.BidRequest.Imp {
+			if _, ok := answered[imp.ID]; !ok {
+				impIDs = append(impIDs, imp.ID)
+			}
+		}
+		nonBids.rejectImps(impIDs, ResponseRejectedGeneral, string(request.BidderName))
 	}
 	return nonBids
 }

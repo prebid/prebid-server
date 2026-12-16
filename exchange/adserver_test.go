@@ -506,6 +506,7 @@ func TestGetBids(t *testing.T) {
 		expectedShortCircuited bool
 		expectedSkipped        []string
 		expectedSSPCancelled   bool
+		expectedNonBids        SeatNonBidBuilder
 	}{
 		{
 			description:      "without ap the bidders are called once and there is no outcome",
@@ -539,6 +540,7 @@ func TestGetBids(t *testing.T) {
 			expectedMode:           "pre-auction",
 			expectedShortCircuited: true,
 			expectedSkipped:        []string{"ssp"},
+			expectedNonBids:        SeatNonBidBuilder{"ssp": {{ImpId: "imp", StatusCode: int(RequestBlockedOptimized)}}},
 		},
 		{
 			description:      "pre-auction without a qualifying deal runs the full auction",
@@ -559,6 +561,22 @@ func TestGetBids(t *testing.T) {
 			expectedShortCircuited: true,
 			expectedSkipped:        []string{"ssp"},
 			expectedSSPCancelled:   true,
+			expectedNonBids:        SeatNonBidBuilder{"ssp": {{ImpId: "imp", StatusCode: int(ResponseRejectedGeneral)}}},
+		},
+		{
+			description:            "parallel short-circuit drops the bid of a bidder that answered",
+			givenAdServer:          &openrtb_ext.ExtRequestPrebidAdServer{AllowPriority: true, AllowPriorityBidders: []string{"as"}, ShortCircuit: shortCircuitOn},
+			givenAdServerBid:       sponsorshipBid,
+			expectedCalls:          [][]string{{"as"}, {"ssp"}},
+			expectedBidders:        []string{"as"},
+			expectedMode:           "parallel",
+			expectedShortCircuited: true,
+			expectedSkipped:        []string{"ssp"},
+			expectedNonBids: SeatNonBidBuilder{"ssp": {{
+				ImpId:      "imp",
+				StatusCode: int(ResponseRejectedGeneral),
+				Ext:        &openrtb_ext.NonBidExt{Prebid: openrtb_ext.ExtResponseNonBidPrebid{Bid: openrtb_ext.NonBidObject{Price: 6}}},
+			}}},
 		},
 		{
 			description:      "parallel without a qualifying deal keeps all bids",
@@ -604,6 +622,9 @@ func TestGetBids(t *testing.T) {
 			assert.Equal(t, test.expectedMode, outcome.summary.Mode)
 			assert.Equal(t, test.expectedShortCircuited, outcome.summary.ShortCircuited)
 			assert.Equal(t, test.expectedSkipped, outcome.skipped)
+			if test.expectedShortCircuited {
+				assert.Equal(t, test.expectedNonBids, info.seatNonBidBuilder)
+			}
 		})
 	}
 }
@@ -1379,9 +1400,13 @@ func TestHoldAuctionShortCircuit(t *testing.T) {
 			assert.Equal(t, []string{"telaria"}, ext.Debug.AdServer.SkippedBidders)
 			require.NotNil(t, ext.Debug.AdServer.Phases)
 			assert.Nil(t, ext.Debug.AdServer.Phases.BiddersMS, "the SSP phase did not run")
+			reason := ResponseRejectedGeneral
+			if mode == openrtb_ext.AdServerModePreAuction {
+				reason = RequestBlockedOptimized
+			}
 			assert.Equal(t, []openrtb_ext.SeatNonBid{{
 				Seat:   "telaria",
-				NonBid: []openrtb_ext.NonBid{{ImpId: "imp", StatusCode: int(RequestBlockedOptimized)}},
+				NonBid: []openrtb_ext.NonBid{{ImpId: "imp", StatusCode: int(reason)}},
 			}}, test.seatNonBid)
 			assert.NotContains(t, ext.ResponseTimeMillis, openrtb_ext.BidderTelaria)
 			assert.NotContains(t, ext.Errors, openrtb_ext.BidderTelaria)
