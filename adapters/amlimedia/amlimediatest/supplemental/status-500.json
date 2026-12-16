@@ -1,0 +1,36 @@
+{
+  "mockBidRequest": {
+    "id": "test-request-id",
+    "imp": [
+      {
+        "id": "imp-1",
+        "banner": { "w": 300, "h": 250 },
+        "ext": { "bidder": { "pid": "08c476532174a3c7589d20875988078e" } }
+      }
+    ]
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://rtb.amlimedia.com/?intg=pbs&pid=08c476532174a3c7589d20875988078e",
+        "body": {
+          "id": "test-request-id",
+          "cur": ["USD"],
+          "imp": [
+            {
+              "id": "imp-1",
+              "tagid": "08c476532174a3c7589d20875988078e",
+              "banner": { "w": 300, "h": 250 },
+              "ext": { "bidder": { "pid": "08c476532174a3c7589d20875988078e" } }
+            }
+          ]
+        },
+        "impIDs": ["imp-1"]
+      },
+      "mockResponse": { "status": 500 }
+    }
+  ],
+  "expectedMakeBidsErrors": [
+    { "value": "Unexpected status code: 500. Run with request.debug = 1 for more info", "comparison": "literal" }
+  ]
+}

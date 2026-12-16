@@ -1,0 +1,55 @@
+{
+  "mockBidRequest": {
+    "id": "test-request-id",
+    "imp": [
+      {
+        "id": "imp-1",
+        "bidfloor": 2,
+        "bidfloorcur": "EUR",
+        "banner": { "w": 300, "h": 250 },
+        "ext": { "bidder": { "pid": "08c476532174a3c7589d20875988078e" } }
+      }
+    ],
+    "ext": {
+      "prebid": {
+        "currency": {
+          "rates": {
+            "EUR": { "USD": 1.1 }
+          }
+        }
+      }
+    }
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://rtb.amlimedia.com/?intg=pbs&pid=08c476532174a3c7589d20875988078e",
+        "body": {
+          "id": "test-request-id",
+          "cur": ["USD"],
+          "imp": [
+            {
+              "id": "imp-1",
+              "tagid": "08c476532174a3c7589d20875988078e",
+              "bidfloor": 2.2,
+              "bidfloorcur": "USD",
+              "banner": { "w": 300, "h": 250 },
+              "ext": { "bidder": { "pid": "08c476532174a3c7589d20875988078e" } }
+            }
+          ],
+          "ext": {
+            "prebid": {
+              "currency": {
+                "rates": {
+                  "EUR": { "USD": 1.1 }
+                }
+              }
+            }
+          }
+        },
+        "impIDs": ["imp-1"]
+      },
+      "mockResponse": { "status": 204 }
+    }
+  ]
+}

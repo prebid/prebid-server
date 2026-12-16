@@ -1,0 +1,24 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "Amli Media Adapter Params",
+  "description": "A schema which validates params accepted by the Amli Media adapter",
+  "type": "object",
+  "properties": {
+    "pid": {
+      "type": ["string", "number"],
+      "description": "Placement id from the Amli Media dashboard when the publisher creates an end point",
+      "minLength": 1
+    },
+    "test": {
+      "type": "integer",
+      "enum": [0, 1],
+      "description": "1 enables test mode: non-billable test creatives"
+    },
+    "bidfloor": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Static floor CPM in USD, used only when the floors module did not set one"
+    }
+  },
+  "required": ["pid"]
+}

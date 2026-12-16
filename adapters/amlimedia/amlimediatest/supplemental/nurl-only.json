@@ -1,0 +1,69 @@
+{
+  "mockBidRequest": {
+    "id": "test-request-id",
+    "imp": [
+      {
+        "id": "imp-1",
+        "banner": { "w": 300, "h": 250 },
+        "ext": { "bidder": { "pid": "08c476532174a3c7589d20875988078e" } }
+      }
+    ]
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://rtb.amlimedia.com/?intg=pbs&pid=08c476532174a3c7589d20875988078e",
+        "body": {
+          "id": "test-request-id",
+          "cur": ["USD"],
+          "imp": [
+            {
+              "id": "imp-1",
+              "tagid": "08c476532174a3c7589d20875988078e",
+              "banner": { "w": 300, "h": 250 },
+              "ext": { "bidder": { "pid": "08c476532174a3c7589d20875988078e" } }
+            }
+          ]
+        },
+        "impIDs": ["imp-1"]
+      },
+      "mockResponse": {
+        "status": 200,
+        "body": {
+          "id": "test-request-id",
+          "cur": "USD",
+          "seatbid": [
+            {
+              "bid": [
+                {
+                  "id": "bid-nurl",
+                  "impid": "imp-1",
+                  "price": 0.5,
+                  "nurl": "https://rtb.amlimedia.com/win",
+                  "mtype": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expectedBidResponses": [
+    {
+      "currency": "USD",
+      "bids": [
+        {
+          "bid": {
+            "id": "bid-nurl",
+            "impid": "imp-1",
+            "price": 0.5,
+            "nurl": "https://rtb.amlimedia.com/win",
+            "mtype": 1
+          },
+          "type": "banner"
+        }
+      ]
+    }
+  ]
+}
