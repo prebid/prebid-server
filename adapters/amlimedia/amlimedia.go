@@ -122,7 +122,7 @@ func (a *adapter) MakeBids(internalRequest *openrtb2.BidRequest, _ *adapters.Req
 				})
 				continue
 			}
-			bidType, err := resolveBidType(bid, internalRequest.Imp)
+			bidType, err := resolveBidType(bid)
 			if err != nil {
 				errs = append(errs, err)
 				continue
@@ -235,7 +235,9 @@ func endpointFor(base, pid string) string {
 	return u.String()
 }
 
-func resolveBidType(bid openrtb2.Bid, imps []openrtb2.Imp) (openrtb_ext.BidType, error) {
+// resolveBidType uses bid.mtype from the exchange response. Guessing from the
+// request imp is unreliable for multi-format impressions.
+func resolveBidType(bid openrtb2.Bid) (openrtb_ext.BidType, error) {
 	switch bid.MType {
 	case openrtb2.MarkupBanner:
 		return openrtb_ext.BidTypeBanner, nil
@@ -245,25 +247,9 @@ func resolveBidType(bid openrtb2.Bid, imps []openrtb2.Imp) (openrtb_ext.BidType,
 		return openrtb_ext.BidTypeAudio, nil
 	case openrtb2.MarkupNative:
 		return openrtb_ext.BidTypeNative, nil
-	}
-	for _, imp := range imps {
-		if imp.ID != bid.ImpID {
-			continue
+	default:
+		return "", &errortypes.BadServerResponse{
+			Message: fmt.Sprintf("amlimedia: unsupported mtype %d for imp %q", bid.MType, bid.ImpID),
 		}
-		if imp.Banner != nil {
-			return openrtb_ext.BidTypeBanner, nil
-		}
-		if imp.Video != nil {
-			return openrtb_ext.BidTypeVideo, nil
-		}
-		if imp.Audio != nil {
-			return openrtb_ext.BidTypeAudio, nil
-		}
-		if imp.Native != nil {
-			return openrtb_ext.BidTypeNative, nil
-		}
-	}
-	return "", &errortypes.BadServerResponse{
-		Message: fmt.Sprintf("amlimedia: unable to determine media type for imp %q", bid.ImpID),
 	}
 }

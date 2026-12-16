@@ -103,39 +103,26 @@ func TestEndpointFor(t *testing.T) {
 }
 
 func TestResolveBidType(t *testing.T) {
-	typ, err := resolveBidType(openrtb2.Bid{MType: openrtb2.MarkupBanner}, nil)
+	typ, err := resolveBidType(openrtb2.Bid{MType: openrtb2.MarkupBanner})
 	require.NoError(t, err)
 	assert.Equal(t, openrtb_ext.BidTypeBanner, typ)
 
-	typ, err = resolveBidType(openrtb2.Bid{MType: openrtb2.MarkupVideo}, nil)
+	typ, err = resolveBidType(openrtb2.Bid{MType: openrtb2.MarkupVideo})
 	require.NoError(t, err)
 	assert.Equal(t, openrtb_ext.BidTypeVideo, typ)
 
-	typ, err = resolveBidType(openrtb2.Bid{MType: openrtb2.MarkupAudio}, nil)
+	typ, err = resolveBidType(openrtb2.Bid{MType: openrtb2.MarkupAudio})
 	require.NoError(t, err)
 	assert.Equal(t, openrtb_ext.BidTypeAudio, typ)
 
-	typ, err = resolveBidType(openrtb2.Bid{MType: openrtb2.MarkupNative}, nil)
+	typ, err = resolveBidType(openrtb2.Bid{MType: openrtb2.MarkupNative})
 	require.NoError(t, err)
 	assert.Equal(t, openrtb_ext.BidTypeNative, typ)
 
-	typ, err = resolveBidType(openrtb2.Bid{ImpID: "1"}, []openrtb2.Imp{{ID: "1", Banner: &openrtb2.Banner{}}})
-	require.NoError(t, err)
-	assert.Equal(t, openrtb_ext.BidTypeBanner, typ)
+	_, err = resolveBidType(openrtb2.Bid{ImpID: "1"})
+	require.Error(t, err)
 
-	typ, err = resolveBidType(openrtb2.Bid{ImpID: "1"}, []openrtb2.Imp{{ID: "1", Video: &openrtb2.Video{}}})
-	require.NoError(t, err)
-	assert.Equal(t, openrtb_ext.BidTypeVideo, typ)
-
-	typ, err = resolveBidType(openrtb2.Bid{ImpID: "1"}, []openrtb2.Imp{{ID: "1", Audio: &openrtb2.Audio{}}})
-	require.NoError(t, err)
-	assert.Equal(t, openrtb_ext.BidTypeAudio, typ)
-
-	typ, err = resolveBidType(openrtb2.Bid{ImpID: "1"}, []openrtb2.Imp{{ID: "1", Native: &openrtb2.Native{}}})
-	require.NoError(t, err)
-	assert.Equal(t, openrtb_ext.BidTypeNative, typ)
-
-	_, err = resolveBidType(openrtb2.Bid{ImpID: "missing"}, []openrtb2.Imp{{ID: "1", Banner: &openrtb2.Banner{}}})
+	_, err = resolveBidType(openrtb2.Bid{ImpID: "1", MType: 99})
 	require.Error(t, err)
 }
 
