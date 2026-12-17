@@ -1,0 +1,32 @@
+{
+  "mockBidRequest": {
+    "id": "test-request-id",
+    "imp": [
+      {
+        "id": "test-imp-id",
+        "banner": {
+          "format": [
+            {
+              "w": 300,
+              "h": 250
+            }
+          ]
+        },
+        "ext": {
+          "bidder": {
+            "uid": 12345,
+            "pubId": "54321",
+            "pubEpid": "abcde"
+          }
+        }
+      }
+    ]
+  },
+  "httpCalls": [],
+  "expectedMakeRequestsErrors": [
+    {
+      "value": "Failed to parse bidder params for imp test-imp-id: cannot unmarshal openrtb_ext.ImpExtNexverse.UID: expects \" or n, but found 1",
+      "comparison": "literal"
+    }
+  ]
+}

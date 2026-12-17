@@ -92,12 +92,6 @@ func parseImpExt(imp *openrtb2.Imp) (*openrtb_ext.ImpExtNexverse, error) {
 		}
 	}
 
-	if nexverseExt.UID == "" || nexverseExt.PubID == "" || nexverseExt.PubEpid == "" {
-		return nil, &errortypes.BadInput{
-			Message: fmt.Sprintf("Missing required Nexverse params (uid, pubId, pubEpid) for imp %s", imp.ID),
-		}
-	}
-
 	return &nexverseExt, nil
 }
 

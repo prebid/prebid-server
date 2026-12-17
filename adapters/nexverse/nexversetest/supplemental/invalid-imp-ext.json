@@ -12,19 +12,15 @@
             }
           ]
         },
-        "ext": {
-          "bidder": {
-            "uid": "12345"
-          }
-        }
+        "ext": []
       }
     ]
   },
   "httpCalls": [],
   "expectedMakeRequestsErrors": [
     {
-      "value": "Missing required Nexverse params (uid, pubId, pubEpid) for imp test-imp-id",
-      "comparison": "literal"
+      "value": "^Failed to parse imp.ext for imp test-imp-id: .*",
+      "comparison": "regex"
     }
   ]
 }
