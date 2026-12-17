@@ -23,6 +23,7 @@ import (
 	"github.com/prebid/prebid-server/v4/adapters/adprime"
 	"github.com/prebid/prebid-server/v4/adapters/adquery"
 	"github.com/prebid/prebid-server/v4/adapters/adrino"
+	"github.com/prebid/prebid-server/v4/adapters/adswag"
 	"github.com/prebid/prebid-server/v4/adapters/adtarget"
 	"github.com/prebid/prebid-server/v4/adapters/adtelligent"
 	"github.com/prebid/prebid-server/v4/adapters/adtonos"
@@ -125,6 +126,7 @@ import (
 	"github.com/prebid/prebid-server/v4/adapters/gamoshi"
 	"github.com/prebid/prebid-server/v4/adapters/globalsun"
 	"github.com/prebid/prebid-server/v4/adapters/goldbach"
+	"github.com/prebid/prebid-server/v4/adapters/gopl"
 	"github.com/prebid/prebid-server/v4/adapters/grid"
 	"github.com/prebid/prebid-server/v4/adapters/gumgum"
 	"github.com/prebid/prebid-server/v4/adapters/huaweiads"
@@ -141,6 +143,7 @@ import (
 	"github.com/prebid/prebid-server/v4/adapters/iqzone"
 	"github.com/prebid/prebid-server/v4/adapters/ix"
 	"github.com/prebid/prebid-server/v4/adapters/jixie"
+	"github.com/prebid/prebid-server/v4/adapters/jjtech"
 	"github.com/prebid/prebid-server/v4/adapters/kargo"
 	"github.com/prebid/prebid-server/v4/adapters/kayzen"
 	"github.com/prebid/prebid-server/v4/adapters/kidoz"
@@ -238,7 +241,6 @@ import (
 	"github.com/prebid/prebid-server/v4/adapters/sovrn"
 	"github.com/prebid/prebid-server/v4/adapters/sovrnXsp"
 	"github.com/prebid/prebid-server/v4/adapters/sparteo"
-	"github.com/prebid/prebid-server/v4/adapters/sspBC"
 	"github.com/prebid/prebid-server/v4/adapters/stackadapt"
 	"github.com/prebid/prebid-server/v4/adapters/startio"
 	"github.com/prebid/prebid-server/v4/adapters/stroeerCore"
@@ -316,6 +318,7 @@ func newAdapterBuilders() map[openrtb_ext.BidderName]adapters.Builder {
 		openrtb_ext.BidderAdprime:           adprime.Builder,
 		openrtb_ext.BidderAdquery:           adquery.Builder,
 		openrtb_ext.BidderAdrino:            adrino.Builder,
+		openrtb_ext.BidderAdswag:            adswag.Builder,
 		openrtb_ext.BidderAdtarget:          adtarget.Builder,
 		openrtb_ext.BidderAdtrgtme:          adtrgtme.Builder,
 		openrtb_ext.BidderAdtelligent:       adtelligent.Builder,
@@ -435,6 +438,7 @@ func newAdapterBuilders() map[openrtb_ext.BidderName]adapters.Builder {
 		openrtb_ext.BidderIQZone:            iqzone.Builder,
 		openrtb_ext.BidderIx:                ix.Builder,
 		openrtb_ext.BidderJixie:             jixie.Builder,
+		openrtb_ext.BidderJJTech:            jjtech.Builder,
 		openrtb_ext.BidderKargo:             kargo.Builder,
 		openrtb_ext.BidderKayzen:            kayzen.Builder,
 		openrtb_ext.BidderKidoz:             kidoz.Builder,
@@ -534,7 +538,7 @@ func newAdapterBuilders() map[openrtb_ext.BidderName]adapters.Builder {
 		openrtb_ext.BidderSovrn:             sovrn.Builder,
 		openrtb_ext.BidderSovrnXsp:          sovrnXsp.Builder,
 		openrtb_ext.BidderSparteo:           sparteo.Builder,
-		openrtb_ext.BidderSspBC:             sspBC.Builder,
+		openrtb_ext.BidderGopl:              gopl.Builder,
 		openrtb_ext.BidderStackAdapt:        stackadapt.Builder,
 		openrtb_ext.BidderStartIO:           startio.Builder,
 		openrtb_ext.BidderStroeerCore:       stroeerCore.Builder,
