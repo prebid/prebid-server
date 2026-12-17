@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deal scenario matrix: live run</title>
+<style>
+:root {
+  --bg: #f6f7fa; --panel: #ffffff; --fg: #1b2030; --muted: #5b6377; --line: #dfe3ec;
+  --accent: #3d4fd1; --accent-soft: #e8ebfb;
+  --deal: #0f7a55; --deal-soft: #dff3ea;
+  --open: #9a5b00; --open-soft: #fbedd3;
+  --stop: #6a35c9; --stop-soft: #ece3fb;
+  --bad: #b42318; --bad-soft: #fde8e6;
+  --code: #eef0f6;
+  --text: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #12141b; --panel: #1a1d27; --fg: #e7e9f1; --muted: #9aa2b6; --line: #2c3142;
+  --accent: #8e9bff; --accent-soft: #252b52;
+  --deal: #5fd3a6; --deal-soft: #153a2d;
+  --open: #f0b95b; --open-soft: #3d2e10;
+  --stop: #b99bff; --stop-soft: #2e2350;
+  --bad: #ff9b91; --bad-soft: #3a2220;
+  --code: #242836; color-scheme: dark } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 400 15px/1.5 var(--text); padding: 28px 16px 64px; }
+main { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 32px; }
+h1 { font-size: 28px; margin: 0; }
+h2 { font-size: 20px; margin: 0; }
+p { margin: 0; max-width: 80ch; }
+section { display: flex; flex-direction: column; gap: 12px; }
+.lead { color: var(--muted); }
+code { font: 0.88em var(--mono); background: var(--code); padding: 1px 5px; border-radius: 4px; }
+.bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+.bar label { display: inline-flex; gap: 6px; align-items: center; }
+.bar button { font: 600 14px var(--text); padding: 6px 16px; border-radius: 8px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
+.bar .total { margin-left: auto; font-weight: 600; }
+.scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 11px; border-bottom: 1px solid var(--line); }
+tr:last-child > td { border-bottom: 0; }
+thead th { font-size: 12.5px; color: var(--muted); background: var(--code); }
+thead th small { display: block; font: 12px var(--mono); }
+tr.group td { background: var(--bg); font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; padding-block: 6px; }
+td.case { min-width: 240px; }
+td.res { min-width: 200px; }
+td.res.fail { background: var(--bad-soft); }
+.id { font: 600 12px var(--mono); color: var(--muted); margin-right: 6px; }
+.bids { display: flex; flex-direction: column; gap: 3px; margin-top: 5px; }
+.bid { font: 12px var(--mono); padding: 2px 7px; border-radius: 5px; width: fit-content; }
+.bid.d { background: var(--deal-soft); color: var(--deal); }
+.bid.o { background: var(--open-soft); color: var(--open); }
+.line { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin-top: 4px; font-size: 12.5px; }
+.line .k { color: var(--muted); width: 58px; }
+.pill { display: inline-block; font: 600 12px var(--text); padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+.pill.d { background: var(--deal-soft); color: var(--deal); }
+.pill.o { background: var(--open-soft); color: var(--open); }
+.pill.s { background: var(--stop-soft); color: var(--stop); }
+.pill.f, .pill.n { background: var(--code); color: var(--muted); }
+.pill.x { background: var(--bad-soft); color: var(--bad); }
+.mark { font-weight: 700; }
+.mark.ok { color: var(--deal); }
+.mark.no { color: var(--bad); }
+.mark.na { color: var(--muted); }
+details { margin-top: 6px; font-size: 12px; }
+details summary { cursor: pointer; color: var(--muted); }
+details pre { max-height: 360px; overflow: auto; background: var(--code); padding: 8px; border-radius: 6px; font: 11.5px/1.45 var(--mono); white-space: pre-wrap; word-break: break-all; }
+.note { background: var(--accent-soft); border-radius: 10px; padding: 10px 14px; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+<header style="display:flex;flex-direction:column;gap:8px">
+  <h1>Deal scenario matrix: live run</h1>
+  <p class="lead">Every row of <code>deal-scenario-matrix.html</code> as a request to this Prebid Server, with the bids returned by echoserver. Each cell shows what the matrix expects and what Prebid Server did. A red cell is a difference.</p>
+  <p class="lead">The winner is the bid Prebid Server marks with <code>hb_bidder</code> (<code>targeting.includewinners</code>). "Ended early" is <code>ext.prebid.as.short_circuited</code>. The floor comes from <code>ext.prebid.as.derived_floors</code> and <code>ext.debug.as.floors</code>.</p>
+</header>
+
+<div class="bar">
+  <label>Mode for sections 1 and 2
+    <select id="mode"><option value="">parallel (default)</option><option value="pre-auction">pre-auction</option></select>
+  </label>
+  <button id="run">Run again</button>
+  <span class="total" id="total">running...</span>
+</div>
+
+<section>
+  <h2>1. Main matrix: deal against open bid</h2>
+  <p>The ad server is <code>echoadserver</code> (in <code>apb</code>), the open bid comes from <code>echossp</code>.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Bids sent by echoserver</th>
+      <th>short_circuit off<small>{}</small></th>
+      <th>short_circuit on, limit 4<small>enabled, max_priority: 4</small></th>
+      <th>short_circuit on, no limit<small>enabled</small></th></tr></thead>
+    <tbody id="s1"></tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>2. short_circuit with several impressions</h2>
+  <p>One request, two impressions. <code>short_circuit</code> on, limit 4. Both impressions also have an <code>echossp</code> bid of 6.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Impression 1</th><th>Impression 2</th><th>Result</th></tr></thead>
+    <tbody id="s2"></tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>4. Two deals with equal priority, preferdeals, priority offsets</h2>
+  <p><code>apb: ["echoadserver", "echoadserver2"]</code>, parallel mode.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Case</th><th>Result</th></tr></thead>
+    <tbody id="s4"></tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>5. Auction mode and floor</h2>
+  <p>A type 2 deal with priority 4, <code>cpm</code> 10, <code>priority_adjusted_cpm</code> 12.5. Impression floor 1. <code>echossp</code> bids 6.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Mode</th><th>Deal floor off</th><th>Deal floor on</th></tr></thead>
+    <tbody id="s5a"></tbody>
+  </table></div>
+  <p>How Prebid Server derives the floor: <code>pre-auction</code>, deal floor on. <code>echossp</code> bids 11, so it survives a floor of 10 and is rejected by 12.5 or 15.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Case</th><th>Result</th></tr></thead>
+    <tbody id="s5b"></tbody>
+  </table></div>
+  <div class="note"><p>The timeout cases of section 5 are not run: echoserver answers at once and has no delay setting.</p></div>
+</section>
+
+<section>
+  <h2>6. When Prebid Server removes a deal</h2>
+  <p>The reason is read from <code>ext.debug.as.stripped</code>.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Case</th><th>Result</th></tr></thead>
+    <tbody id="s6"></tbody>
+  </table></div>
+</section>
+</main>
+
+<script>
+var AS = 'echoadserver', AS2 = 'echoadserver2', SSP = 'echossp', UNT = 'echountrusted';
+var SC4 = { short_circuit: { enabled: true, max_priority: 4 } };
+var SC = { short_circuit: { enabled: true } };
+
+// ---------- scenarios: expected values are copied from deal-scenario-matrix.html ----------
+
+function deal(price, d, dealid) {
+  var p = { price: price, deal: d };
+  if (dealid !== null) p.dealid = dealid || 'deal-1';
+  return p;
+}
+
+var S1 = [
+  { g: 'Guaranteed deal' },
+  { id: 1, t: 'Sponsorship, cheaper than the open bid', ad: deal(4, { type: 1, priority: 4, cpm: 4 }), exp: ['deal', 'deal', 'deal'], sc: [0, 1, 1] },
+  { id: 2, t: 'Sponsorship with a high priority number', ad: deal(4, { type: 1, priority: 10, cpm: 4 }), exp: ['deal', 'deal', 'deal'], sc: [0, 1, 1] },
+  { id: 3, t: 'Reservation, priority within the limit', ad: deal(4, { type: 2, priority: 4, cpm: 4 }), exp: ['deal', 'deal', 'deal'], sc: [0, 1, 0] },
+  { id: 4, t: 'Reservation, priority outside the limit', ad: deal(4, { type: 2, priority: 8, cpm: 4 }), exp: ['deal', 'deal', 'deal'], sc: [0, 0, 0] },
+  { g: 'Non-guaranteed deal' },
+  { id: 5, t: 'No priority, cheaper than the open bid', ad: deal(2, { type: 3 }), exp: ['open', 'open', 'open'], sc: [0, 0, 0] },
+  { id: 6, t: 'No priority, more expensive than the open bid', ad: deal(8, { type: 3 }), exp: ['deal', 'deal', 'deal'], sc: [0, 0, 0] },
+  { id: 7, t: 'No priority, lower price but higher value', ad: deal(2, { type: 3, priority_adjusted_cpm: 7 }), exp: ['deal', 'deal', 'deal'], sc: [0, 0, 0] },
+  { id: 8, t: 'Priority 8, cheaper than the open bid', ad: deal(2, { type: 3, priority: 8 }), exp: ['deal', 'deal', 'deal'], sc: [0, 0, 0] },
+  { id: 9, t: 'Priority 3, cheaper than the open bid', ad: deal(2, { type: 3, priority: 3 }), exp: ['deal', 'deal', 'deal'], sc: [0, 1, 0] },
+  { g: 'Deal that PBS did not accept' },
+  { id: 10, t: 'The ad server is not in apb', adBidder: UNT, ad: deal(4, { type: 1, priority: 1, cpm: 20 }), exp: ['open', 'open', 'open'], sc: [0, 0, 0] },
+  { id: 11, t: 'Invalid deal (sponsorship without cpm)', ad: deal(4, { type: 1, priority: 1 }), exp: ['open', 'open', 'open'], sc: [0, 0, 0] },
+  { g: 'Other cases' },
+  { id: 12, t: 'The ad server returned no bid', ad: { nobid: true }, exp: ['open', 'open', 'open'], sc: [0, 0, 0] },
+  { id: 13, t: 'House ad with price 0', ad: deal(0, { type: 4, priority: 14 }), ssp: 1.5, exp: ['open', 'open', 'open'], sc: [0, 0, 0] },
+  { id: 14, t: 'Master switch is off (ap: false)', ad: deal(4, { type: 1, priority: 1, cpm: 20 }), asExtra: { ap: false }, exp: ['open', 'open', 'open'], sc: [0, 0, 0] }
+];
+var S1_COLS = [{}, SC4, SC];
+
+var S2 = [
+  { i1: deal(4, { type: 1, priority: 4, cpm: 4 }), i2: deal(4, { type: 2, priority: 3, cpm: 4 }), sc: true, exp: ['deal', 'deal'] },
+  { i1: deal(4, { type: 1, priority: 4, cpm: 4 }), i2: null, sc: false, exp: ['deal', 'open'] },
+  { i1: deal(4, { type: 1, priority: 4, cpm: 4 }), i2: deal(4, { type: 2, priority: 8, cpm: 4 }), sc: false, exp: ['deal', 'deal'] }
+];
+
+var S4 = [
+  { t: 'First: type 1, priority 10. Second: type 2, priority 4', bids: { echoadserver: deal(4, { type: 1, priority: 10, cpm: 9 }), echoadserver2: deal(4, { type: 2, priority: 4, cpm: 9 }, 'deal-2') }, winner: AS2 },
+  { t: 'Equal priority 4. Value 9 against 12.5', bids: { echoadserver: deal(4, { type: 2, priority: 4, cpm: 9 }), echoadserver2: deal(4, { type: 2, priority: 4, cpm: 9, priority_adjusted_cpm: 12.5 }, 'deal-2') }, winner: AS2 },
+  { t: 'All equal: priority 4, value 9, price 4', bids: { echoadserver: deal(4, { type: 2, priority: 4, cpm: 9 }), echoadserver2: deal(4, { type: 2, priority: 4, cpm: 9 }, 'deal-2') }, winner: AS },
+  { t: 'Without preferdeals: type 3 deal at 2 against open bid 6 (both priority 12)', bids: { echoadserver: deal(2, { type: 3 }), echossp: { price: 6 } }, winner: SSP },
+  { t: 'With preferdeals: the same bids', bids: { echoadserver: deal(2, { type: 3 }), echossp: { price: 6 } }, preferdeals: true, winner: AS },
+  { t: 'Offset −2 on type 2, priority 6. short_circuit limit 4', bids: { echoadserver: deal(4, { type: 2, priority: 6, cpm: 4 }), echossp: { price: 6 } }, as: { priority_offsets: { echoadserver: -2 }, short_circuit: SC4.short_circuit }, winner: AS, sc: true },
+  { t: 'Offset +1 on type 2, priority 4. short_circuit limit 4', bids: { echoadserver: deal(4, { type: 2, priority: 4, cpm: 4 }), echossp: { price: 6 } }, as: { priority_offsets: { echoadserver: 1 }, short_circuit: SC4.short_circuit }, winner: AS, sc: false },
+  { t: 'Caveat: first priority 4, second priority 2 with offset +3. PBS picks the first, Prebid.js would pick the second', bids: { echoadserver: deal(4, { type: 2, priority: 4, cpm: 9 }), echoadserver2: deal(4, { type: 2, priority: 2, cpm: 9 }, 'deal-2') }, as: { priority_offsets: { echoadserver2: 3 } }, winner: AS }
+];
+
+var FLOOR_DEAL = { type: 2, priority: 4, cpm: 10, priority_adjusted_cpm: 12.5 };
+var S5A = [
+  { mode: 'parallel', cells: [{ floor: false, ssp: true, derived: null }, { floor: true, ssp: true, derived: null }] },
+  { mode: 'pre-auction', cells: [{ floor: false, ssp: true, derived: null }, { floor: true, ssp: false, derived: 12.5 }] }
+];
+
+var S5B = [
+  { t: 'floor.source: priority_adjusted_cpm (default)', bids: { echoadserver: deal(4, FLOOR_DEAL) }, floor: 1, eff: 12.5 },
+  { t: 'floor.source: cpm', bids: { echoadserver: deal(4, FLOOR_DEAL) }, floor: 1, source: 'cpm', eff: 10 },
+  { t: 'The deal has no priority_adjusted_cpm', bids: { echoadserver: deal(4, { type: 2, priority: 4, cpm: 10 }) }, floor: 1, eff: 10 },
+  { t: 'The impression floor is already 15', bids: { echoadserver: deal(4, FLOOR_DEAL) }, floor: 15, eff: 15 },
+  { t: 'Two ad servers: 9 and 12.5', bids: { echoadserver: deal(4, { type: 2, priority: 4, cpm: 9 }), echoadserver2: deal(4, FLOOR_DEAL, 'deal-2') }, floor: 1, eff: 12.5 },
+  { t: 'The deal was removed (ad server not in apb)', bids: { echountrusted: deal(4, FLOOR_DEAL) }, floor: 1, eff: 1 },
+  { t: 'The deal has neither cpm nor priority_adjusted_cpm (not defined by the spec)', bids: { echoadserver: deal(4, { type: 3, priority: 4 }) }, floor: 1, eff: null }
+];
+
+var S6 = [
+  { t: 'Ad server in apb, valid deal, dealid set', bid: [AS, deal(4, { type: 1, priority: 4, cpm: 4 })], kept: true },
+  { t: 'Ad server not in apb', bid: [UNT, deal(4, { type: 1, priority: 4, cpm: 4 })], reason: 'is not in request.ext.prebid.as.apb' },
+  { t: 'Sponsorship or reservation without cpm', bid: [AS, deal(4, { type: 2, priority: 4 })], reason: 'deal cpm is required for sponsorship and reservation deals' },
+  { t: 'Bid without dealid', bid: [AS, deal(4, { type: 1, priority: 4, cpm: 4 }, null)], reason: 'deal metadata requires a non-empty bid.dealid' },
+  { t: 'Type outside 0..4', bid: [AS, deal(4, { type: 7, priority: 4, cpm: 4 })], reason: 'deal type must be an integer from 0 to 4' },
+  { t: 'ap: false', bid: [AS, deal(4, { type: 1, priority: 4, cpm: 4 })], as: { ap: false }, reason: '' }
+];
+
+// ---------- request and response helpers ----------
+
+function request(id, imps, as, extra) {
+  var bidders = {};
+  imps.forEach(function (imp) { Object.keys(imp.bids).forEach(function (b) { bidders[b] = 'echo'; }); });
+  var adServer = Object.assign({ ap: true, apb: [AS, AS2] }, as || {});
+  var targeting = Object.assign({ includewinners: true, includebidderkeys: false }, (extra || {}).targeting || {});
+  return {
+    id: id,
+    site: { page: location.href },
+    imp: imps.map(function (imp) {
+      var o = { id: imp.id, banner: { format: [{ w: 300, h: 250 }] }, ext: { prebid: { bidder: imp.bids } } };
+      if (imp.floor) { o.bidfloor = imp.floor; o.bidfloorcur = 'USD'; }
+      return o;
+    }),
+    test: 1,
+    tmax: 1000,
+    ext: { prebid: { aliases: bidders, targeting: targeting, as: adServer } }
+  };
+}
+
+function send(req) {
+  return fetch('/openrtb2/auction', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(req) })
+    .then(function (r) { return r.text().then(function (t) { try { return JSON.parse(t); } catch (e) { return { error: r.status + ' ' + t }; } }); })
+    .catch(function (e) { return { error: String(e) }; });
+}
+
+function bidsOf(resp, impid) {
+  var out = [];
+  (resp.seatbid || []).forEach(function (sb) {
+    sb.bid.forEach(function (b) { if (!impid || b.impid === impid) out.push({ seat: sb.seat, bid: b }); });
+  });
+  return out;
+}
+
+function winnerOf(resp, impid) {
+  return bidsOf(resp, impid).filter(function (x) { return ((x.bid.ext || {}).prebid || {}).targeting && x.bid.ext.prebid.targeting.hb_bidder; })[0] || null;
+}
+
+function dealOf(x) { return x && ((x.bid.ext || {}).prebid || {}).deal; }
+
+// 'deal' = the winner carries trusted deal metadata; 'open' = the winner has none
+function kindOf(x) { return !x ? 'none' : dealOf(x) ? 'deal' : 'open'; }
+
+function asOf(resp) { return ((resp.ext || {}).prebid || {}).as || {}; }
+function dbgAs(resp) { return ((resp.ext || {}).debug || {}).as || {}; }
+
+// ---------- rendering ----------
+
+function esc(v) { return String(v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+var KIND = { deal: ['d', 'Deal wins'], open: ['o', 'Open bid wins'], none: ['x', 'No winner'] };
+function kindPill(k) { var p = KIND[k] || ['n', k]; return '<i class="pill ' + p[0] + '">' + p[1] + '</i>'; }
+function scPill(sc) { return sc ? '<i class="pill s">Ended early</i>' : '<i class="pill f">Full auction</i>'; }
+function pill(cls, text) { return '<i class="pill ' + cls + '">' + esc(text) + '</i>'; }
+function bidChip(name, p) {
+  if (!p) return '';
+  if (p.nobid) return '<span class="bid o">' + name + ': no bid</span>';
+  var d = p.deal ? ', deal ' + JSON.stringify(p.deal).replace(/"/g, '') + (p.dealid ? '' : ', no dealid') : '';
+  return '<span class="bid ' + (p.deal ? 'd' : 'o') + '">' + name + ': price ' + p.price + esc(d) + '</span>';
+}
+
+var results = { ok: 0, no: 0 };
+function mark(ok) {
+  if (ok === null) return '<span class="mark na">?</span>';
+  results[ok ? 'ok' : 'no']++;
+  return ok ? '<span class="mark ok">✓</span>' : '<span class="mark no">✗</span>';
+}
+function lines(exp, act) {
+  return '<div class="line"><span class="k">expected</span>' + exp + '</div><div class="line"><span class="k">actual</span>' + act + '</div>';
+}
+function raw(req, resp) {
+  return '<details><summary>request / response</summary><pre>' + esc(JSON.stringify(req, null, 1)) + '</pre><pre>' + esc(JSON.stringify(resp, null, 1)) + '</pre></details>';
+}
+function winnerText(x) { return x ? x.seat + ' ' + x.bid.price : 'none'; }
+function errorCell(resp) { return resp.error ? '<div class="line">' + pill('x', resp.error) + '</div>' : ''; }
+
+// ---------- sections ----------
+
+function runS1(mode) {
+  var body = document.getElementById('s1');
+  body.innerHTML = '';
+  return Promise.all(S1.map(function (row) {
+    var tr = document.createElement('tr');
+    body.appendChild(tr);
+    if (row.g) { tr.className = 'group'; tr.innerHTML = '<td colspan="4">' + esc(row.g) + '</td>'; return; }
+    var adBidder = row.adBidder || AS;
+    var bids = {}; bids[adBidder] = row.ad; bids[SSP] = { price: row.ssp || 6 };
+    var head = '<td class="case"><span class="id">' + row.id + '</span>' + esc(row.t) + '<div class="bids">' + bidChip(adBidder, row.ad) + bidChip(SSP, bids[SSP]) + '</div></td>';
+    return Promise.all(S1_COLS.map(function (col, i) {
+      var as = Object.assign({}, col, row.asExtra || {}, mode ? { mode: mode } : {});
+      var req = request('m' + row.id + '-' + i, [{ id: 'imp', bids: bids }], as);
+      return send(req).then(function (resp) {
+        var w = winnerOf(resp, 'imp'), k = kindOf(w), sc = Boolean(asOf(resp).short_circuited);
+        var ok = !resp.error && k === row.exp[i] && sc === Boolean(row.sc[i]);
+        var seats = bidsOf(resp).map(function (x) { return x.seat; }).join(', ') || 'none';
+        return '<td class="res' + (ok ? '' : ' fail') + '">' + mark(ok) +
+          lines(kindPill(row.exp[i]) + scPill(row.sc[i]), kindPill(k) + scPill(sc)) +
+          '<div class="line"><span class="k">winner</span>' + esc(winnerText(w)) + '</div>' +
+          '<div class="line"><span class="k">bids</span>' + esc(seats) + '</div>' + errorCell(resp) + raw(req, resp) + '</td>';
+      });
+    })).then(function (cells) { tr.innerHTML = head + cells.join(''); });
+  }));
+}
+
+function runS2(mode) {
+  var body = document.getElementById('s2');
+  body.innerHTML = '';
+  return Promise.all(S2.map(function (row, n) {
+    var tr = document.createElement('tr');
+    body.appendChild(tr);
+    var b1 = { echoadserver: row.i1, echossp: { price: 6 } };
+    var b2 = row.i2 ? { echoadserver: row.i2, echossp: { price: 6 } } : { echoadserver: { nobid: true }, echossp: { price: 6 } };
+    var as = Object.assign({}, SC4, mode ? { mode: mode } : {});
+    var req = request('multi-' + n, [{ id: 'imp1', bids: b1 }, { id: 'imp2', bids: b2 }], as);
+    return send(req).then(function (resp) {
+      var w1 = winnerOf(resp, 'imp1'), w2 = winnerOf(resp, 'imp2'), sc = Boolean(asOf(resp).short_circuited);
+      // when it ends early, only the deals may stay in the response
+      var onlyDeals = bidsOf(resp).every(function (x) { return dealOf(x); });
+      var ok = !resp.error && sc === row.sc && kindOf(w1) === row.exp[0] && kindOf(w2) === row.exp[1] && (!row.sc || onlyDeals);
+      tr.innerHTML = '<td><div class="bids">' + bidChip(AS, b1.echoadserver) + bidChip(SSP, b1.echossp) + '</div></td>' +
+        '<td><div class="bids">' + bidChip(AS, b2.echoadserver) + bidChip(SSP, b2.echossp) + '</div></td>' +
+        '<td class="res' + (ok ? '' : ' fail') + '">' + mark(ok) +
+        lines(scPill(row.sc) + ' imp 1 ' + kindPill(row.exp[0]) + ' imp 2 ' + kindPill(row.exp[1]),
+          scPill(sc) + ' imp 1 ' + kindPill(kindOf(w1)) + ' imp 2 ' + kindPill(kindOf(w2))) +
+        '<div class="line"><span class="k">bids</span>' + esc(bidsOf(resp).map(function (x) { return x.bid.impid + ':' + x.seat; }).join(', ')) + '</div>' +
+        errorCell(resp) + raw(req, resp) + '</td>';
+    });
+  }));
+}
+
+function runS4() {
+  var body = document.getElementById('s4');
+  body.innerHTML = '';
+  return Promise.all(S4.map(function (row, n) {
+    var tr = document.createElement('tr');
+    body.appendChild(tr);
+    var req = request('eq-' + n, [{ id: 'imp', bids: row.bids }], row.as, row.preferdeals ? { targeting: { preferdeals: true } } : null);
+    return send(req).then(function (resp) {
+      var w = winnerOf(resp, 'imp'), sc = Boolean(asOf(resp).short_circuited);
+      var ok = !resp.error && w && w.seat === row.winner && (row.sc === undefined || sc === row.sc);
+      var expTxt = pill('d', 'winner ' + row.winner) + (row.sc === undefined ? '' : scPill(row.sc));
+      var actTxt = pill(w ? 'd' : 'x', 'winner ' + winnerText(w)) + (row.sc === undefined ? '' : scPill(sc));
+      tr.innerHTML = '<td class="case">' + esc(row.t) + '<div class="bids">' + Object.keys(row.bids).map(function (b) { return bidChip(b, row.bids[b]); }).join('') +
+        (row.as ? '<span class="bid o">as: ' + esc(JSON.stringify(row.as)) + '</span>' : '') + '</div></td>' +
+        '<td class="res' + (ok ? '' : ' fail') + '">' + mark(ok) + lines(expTxt, actTxt) + errorCell(resp) + raw(req, resp) + '</td>';
+    });
+  }));
+}
+
+function floorInfo(resp) {
+  var derived = (asOf(resp).derived_floors || {}).imp;
+  var before = ((dbgAs(resp).floors || {}).imp || {}).floor;
+  return { derived: derived ? derived.floor : null, by: derived ? derived.bidder : '', before: before };
+}
+
+function runS5() {
+  var a = document.getElementById('s5a'), b = document.getElementById('s5b');
+  a.innerHTML = ''; b.innerHTML = '';
+  var pa = Promise.all(S5A.map(function (row) {
+    var tr = document.createElement('tr');
+    a.appendChild(tr);
+    return Promise.all(row.cells.map(function (cell, i) {
+      var bids = { echoadserver: deal(4, FLOOR_DEAL), echossp: { price: 6 } };
+      var req = request('floor-' + row.mode + '-' + i, [{ id: 'imp', bids: bids, floor: 1 }], { mode: row.mode, floor: { enabled: cell.floor } });
+      return send(req).then(function (resp) {
+        var f = floorInfo(resp), w = winnerOf(resp, 'imp');
+        var sspIn = bidsOf(resp, 'imp').some(function (x) { return x.seat === SSP; });
+        var ok = !resp.error && sspIn === cell.ssp && f.derived === cell.derived && kindOf(w) === 'deal';
+        return '<td class="res' + (ok ? '' : ' fail') + '">' + mark(ok) +
+          lines(pill('n', 'floor ' + (cell.derived || 1)) + pill(cell.ssp ? 'o' : 'x', cell.ssp ? 'bid of 6 arrives' : 'bid of 6 rejected') + kindPill('deal'),
+            pill('n', 'floor ' + (f.derived || 1)) + pill(sspIn ? 'o' : 'x', sspIn ? 'bid of 6 arrives' : 'bid of 6 rejected') + kindPill(kindOf(w))) +
+          errorCell(resp) + raw(req, resp) + '</td>';
+      });
+    })).then(function (cells) { tr.innerHTML = '<td><code>' + row.mode + '</code></td>' + cells.join(''); });
+  }));
+  var pb = Promise.all(S5B.map(function (row, n) {
+    var tr = document.createElement('tr');
+    b.appendChild(tr);
+    var bids = Object.assign({}, row.bids, { echossp: { price: 11 } });
+    var as = { mode: 'pre-auction', floor: { enabled: true } };
+    if (row.source) as.floor.source = row.source;
+    var req = request('derive-' + n, [{ id: 'imp', bids: bids, floor: row.floor }], as);
+    return send(req).then(function (resp) {
+      var f = floorInfo(resp);
+      var eff = f.derived !== null ? f.derived : row.floor;
+      var sspIn = bidsOf(resp, 'imp').some(function (x) { return x.seat === SSP; });
+      var ok = row.eff === null ? null : !resp.error && eff === row.eff && sspIn === (row.eff <= 11);
+      var exp = row.eff === null ? pill('n', 'not defined') : pill('n', 'floor ' + row.eff) + pill(row.eff <= 11 ? 'o' : 'x', row.eff <= 11 ? 'bid of 11 arrives' : 'bid of 11 rejected');
+      var act = pill('n', 'floor ' + eff + (f.derived !== null ? ' derived from ' + f.by : ' (not raised)')) + pill(sspIn ? 'o' : 'x', sspIn ? 'bid of 11 arrives' : 'bid of 11 rejected');
+      tr.innerHTML = '<td class="case">' + esc(row.t) + '<div class="bids">' + Object.keys(row.bids).map(function (k) { return bidChip(k, row.bids[k]); }).join('') +
+        '<span class="bid o">impression floor ' + row.floor + '</span></div></td>' +
+        '<td class="res' + (ok === false ? ' fail' : '') + '">' + mark(ok) + lines(exp, act) + errorCell(resp) + raw(req, resp) + '</td>';
+    });
+  }));
+  return Promise.all([pa, pb]);
+}
+
+function runS6() {
+  var body = document.getElementById('s6');
+  body.innerHTML = '';
+  return Promise.all(S6.map(function (row, n) {
+    var tr = document.createElement('tr');
+    body.appendChild(tr);
+    var bids = {}; bids[row.bid[0]] = row.bid[1];
+    var req = request('strip-' + n, [{ id: 'imp', bids: bids }], Object.assign({ apb: [AS] }, row.as || {}));
+    return send(req).then(function (resp) {
+      var x = bidsOf(resp, 'imp')[0], d = dealOf(x);
+      var stripped = (dbgAs(resp).stripped || [])[0];
+      var reason = stripped ? stripped.reason : '';
+      var ok = !resp.error && (row.kept ? Boolean(d) && d.source === 'adserver' : !d && x && (row.reason ? reason.indexOf(row.reason) !== -1 : !reason));
+      var exp = row.kept ? pill('d', 'kept, source: adserver') : pill('o', 'removed') + (row.reason ? '<code>' + esc(row.reason) + '</code>' : 'no reason');
+      var act = !x ? pill('x', 'no bid in the response') : d ? pill('d', 'kept, source: ' + d.source) : pill('o', 'removed') + (reason ? '<code>' + esc(reason) + '</code>' : 'no reason');
+      tr.innerHTML = '<td class="case">' + esc(row.t) + '<div class="bids">' + bidChip(row.bid[0], row.bid[1]) + '</div></td>' +
+        '<td class="res' + (ok ? '' : ' fail') + '">' + mark(ok) + lines(exp, act) + errorCell(resp) + raw(req, resp) + '</td>';
+    });
+  }));
+}
+
+function runAll() {
+  results = { ok: 0, no: 0 };
+  var mode = document.getElementById('mode').value;
+  document.getElementById('total').textContent = 'running...';
+  Promise.all([runS1(mode), runS2(mode), runS4(), runS5(), runS6()]).then(function () {
+    document.getElementById('total').innerHTML = '<span class="mark ok">' + results.ok + ' match</span> · <span class="mark ' + (results.no ? 'no' : 'ok') + '">' + results.no + ' differ</span>';
+  });
+}
+
+document.getElementById('run').addEventListener('click', runAll);
+document.getElementById('mode').addEventListener('change', runAll);
+runAll();
+</script>
+</body>
+</html>

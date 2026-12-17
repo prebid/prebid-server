@@ -370,13 +370,18 @@ func (e *exchange) HoldAuction(ctx context.Context, r *AuctionRequest, debugLog 
 		// List of bidders we have requests for.
 		liveAdapters      []openrtb_ext.BidderName
 		seatNonBidBuilder SeatNonBidBuilder = SeatNonBidBuilder{}
+		adServerResult    *adServerOutcome
 	)
+	enforceRequestFloors := func(bids map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, rateDecision *bool) (map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, []error, []*entities.PbsOrtbSeatBid, *bool) {
+		return floors.Enforce(r.BidRequestWrapper, bids, r.Account, conversions, rateDecision)
+	}
 
 	if len(r.StoredAuctionResponses) > 0 {
 		adapterBids, fledge, liveAdapters, err = buildStoredAuctionResponse(r.StoredAuctionResponses, requestExtPrebid.AdServer)
 		if err != nil {
 			return nil, err
 		}
+		adServerResult = newAdServerOutcome(requestExtPrebid.AdServer)
 		anyBidsReturned = true
 
 	} else {
@@ -393,13 +398,36 @@ func (e *exchange) HoldAuction(ctx context.Context, r *AuctionRequest, debugLog 
 
 		liveAdaptersPreferredMediaType := getBidderPreferredMediaTypeMap(requestExtPrebid, &r.Account, liveAdapters, e.singleFormatBidders)
 
+		bidding := adServerAuction{
+			adServer:        requestExtPrebid.AdServer,
+			request:         r.BidRequestWrapper,
+			conversions:     conversions,
+			tmaxAdjustments: r.TmaxAdjustments,
+			rejects:         func(bid *entities.PbsOrtbBid) bool { return e.rejectsBid(bid, r) },
+			call: func(ctx context.Context, requests []BidderRequest, tmaxAdjustments *TmaxAdjustmentsPreprocessed) (map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, map[openrtb_ext.BidderName]*seatResponseExtra, extraAuctionResponseInfo) {
+				return e.getAllBids(ctx, requests, bidAdjustmentFactors, requestExtPrebid.AdServer, conversions, accountDebugAllow, r.GlobalPrivacyControlHeader, debugLog.DebugOverride, alternateBidderCodes, requestExtLegacy.Prebid.Experiment, r.HookExecutor, bidAdjustmentRules, tmaxAdjustments, responseDebugAllow, liveAdaptersPreferredMediaType)
+			},
+		}
+		if r.Account.PriceFloors.IsAdjustForBidAdjustmentEnabled() {
+			bidding.floorAdjustments = bidAdjustmentFactors
+		}
+		if e.priceFloorEnabled {
+			bidding.enforce = enforceRequestFloors
+		}
+
+		// recorded here and not in getAllBids, which can run twice for one request
+		e.me.RecordOverheadTime(metrics.MakeBidderRequests, time.Since(r.StartTime))
+
 		var extraRespInfo extraAuctionResponseInfo
-		adapterBids, adapterExtra, extraRespInfo = e.getAllBids(auctionCtx, bidderRequests, bidAdjustmentFactors, requestExtPrebid.AdServer, conversions, accountDebugAllow, r.GlobalPrivacyControlHeader, debugLog.DebugOverride, alternateBidderCodes, requestExtLegacy.Prebid.Experiment, r.HookExecutor, r.StartTime, bidAdjustmentRules, r.TmaxAdjustments, responseDebugAllow, liveAdaptersPreferredMediaType)
+		adapterBids, adapterExtra, extraRespInfo, adServerResult = bidding.getBids(auctionCtx, bidderRequests)
 		fledge = extraRespInfo.fledge
 		anyBidsReturned = extraRespInfo.bidsFound
 		r.BidderResponseStartTime = extraRespInfo.bidderResponseStartTime
 		if extraRespInfo.seatNonBidBuilder != nil {
 			seatNonBidBuilder = extraRespInfo.seatNonBidBuilder
+		}
+		if adServerResult != nil {
+			errs = append(errs, adServerResult.errs...)
 		}
 	}
 
@@ -414,7 +442,7 @@ func (e *exchange) HoldAuction(ctx context.Context, r *AuctionRequest, debugLog 
 			var rejectedBids []*entities.PbsOrtbSeatBid
 			var enforceErrs []error
 
-			adapterBids, enforceErrs, rejectedBids = floors.Enforce(r.BidRequestWrapper, adapterBids, r.Account, conversions)
+			adapterBids, enforceErrs, rejectedBids = adServerResult.enforceOtherFloors(enforceRequestFloors, adapterBids)
 			errs = append(errs, enforceErrs...)
 			for _, rejectedBid := range rejectedBids {
 				errs = append(errs, &errortypes.Warning{
@@ -432,7 +460,7 @@ func (e *exchange) HoldAuction(ctx context.Context, r *AuctionRequest, debugLog 
 		//If includebrandcategory is present in ext then CE feature is on.
 		if requestExtPrebid.Targeting != nil && requestExtPrebid.Targeting.IncludeBrandCategory != nil {
 			var rejections []string
-			bidCategory, adapterBids, rejections, err = applyCategoryMapping(ctx, *requestExtPrebid.Targeting, adapterBids, e.categoriesFetcher, targData, &randomDeduplicateBidBooleanGenerator{}, &seatNonBidBuilder, r.Account)
+			bidCategory, adapterBids, rejections, err = applyCategoryMapping(ctx, *requestExtPrebid.Targeting, adapterBids, e.categoriesFetcher, targData, &randomDeduplicateBidBooleanGenerator{}, &seatNonBidBuilder, r.Account, requestExtPrebid.AdServer)
 			if err != nil {
 				return nil, fmt.Errorf("Error in category mapping : %s", err.Error())
 			}
@@ -462,8 +490,9 @@ func (e *exchange) HoldAuction(ctx context.Context, r *AuctionRequest, debugLog 
 			multiBidMap := buildMultiBidMap(requestExtPrebid)
 
 			// A non-nil auction is only needed if targeting is active. (It is used below this block to extract cache keys)
-			auc = newAuction(adapterBids, len(r.BidRequestWrapper.Imp), targData.preferDeals)
-			auc.validateAndUpdateMultiBid(adapterBids, targData.preferDeals, r.Account.DefaultBidLimit)
+			ranker := newBidRanker(requestExtPrebid.AdServer, targData.preferDeals)
+			auc = newAuction(adapterBids, len(r.BidRequestWrapper.Imp), ranker)
+			auc.validateAndUpdateMultiBid(adapterBids, ranker, r.Account.DefaultBidLimit)
 			auc.setRoundedPrices(*targData, r.Account)
 
 			if requestExtPrebid.SupportDeals {
@@ -472,6 +501,7 @@ func (e *exchange) HoldAuction(ctx context.Context, r *AuctionRequest, debugLog 
 			}
 
 			bidResponseExt = e.makeExtBidResponse(adapterBids, adapterExtra, *r, responseDebugAllow, requestExtPrebid.Passthrough, fledge, errs)
+			adServerResult.write(bidResponseExt)
 			if debugLog.DebugEnabledOrOverridden {
 				if bidRespExtBytes, err := jsonutil.Marshal(bidResponseExt); err == nil {
 					debugLog.Data.Response = string(bidRespExtBytes)
@@ -499,8 +529,10 @@ func (e *exchange) HoldAuction(ctx context.Context, r *AuctionRequest, debugLog 
 			}
 		}
 		bidResponseExt = e.makeExtBidResponse(adapterBids, adapterExtra, *r, responseDebugAllow, requestExtPrebid.Passthrough, fledge, errs)
+		adServerResult.write(bidResponseExt)
 	} else {
 		bidResponseExt = e.makeExtBidResponse(adapterBids, adapterExtra, *r, responseDebugAllow, requestExtPrebid.Passthrough, fledge, errs)
+		adServerResult.write(bidResponseExt)
 
 		if debugLog.DebugEnabledOrOverridden {
 
@@ -723,7 +755,6 @@ func (e *exchange) getAllBids(
 	alternateBidderCodes openrtb_ext.ExtAlternateBidderCodes,
 	experiment *openrtb_ext.Experiment,
 	hookExecutor hookexecution.StageExecutor,
-	pbsRequestStartTime time.Time,
 	bidAdjustmentRules map[string][]openrtb_ext.Adjustment,
 	tmaxAdjustments *TmaxAdjustmentsPreprocessed,
 	responseDebugAllowed bool,
@@ -737,8 +768,6 @@ func (e *exchange) getAllBids(
 	chBids := make(chan *bidResponseWrapper, len(bidderRequests))
 	extraRespInfo := extraAuctionResponseInfo{seatNonBidBuilder: SeatNonBidBuilder{}}
 
-	e.me.RecordOverheadTime(metrics.MakeBidderRequests, time.Since(pbsRequestStartTime))
-
 	for _, bidder := range bidderRequests {
 		// Here we actually call the adapters and collect the bids.
 		bidderRunner := e.recoverSafely(bidderRequests, func(bidderRequest BidderRequest, conversions currency.Conversions) {
@@ -750,9 +779,13 @@ func (e *exchange) getAllBids(
 			brw := new(bidResponseWrapper)
 			brw.bidder = bidderRequest.BidderName
 			brw.adapter = bidderRequest.BidderCoreName
+			// a bidder that PBS stopped after a short-circuit did not fail, so its call is not recorded
+			stopped := false
 			// Defer basic metrics to insure we capture them after all the values have been set
 			defer func() {
-				e.me.RecordAdapterRequest(bidderRequest.BidderLabels)
+				if !stopped {
+					e.me.RecordAdapterRequest(bidderRequest.BidderLabels)
+				}
 			}()
 			start := time.Now()
 
@@ -778,6 +811,7 @@ func (e *exchange) getAllBids(
 			}
 			seatBids, extraBidderRespInfo, err := e.adapterMap[bidderRequest.BidderCoreName].requestBid(ctx, bidderRequest, conversions, &reqInfo, e.adsCertSigner, bidReqOptions, alternateBidderCodes, hookExecutor, bidAdjustmentRules)
 			brw.bidderResponseStartTime = extraBidderRespInfo.respProcessingStartTime
+			stopped = errors.Is(ctx.Err(), context.Canceled)
 
 			// Add in time reporting
 			elapsed := time.Since(start)
@@ -790,7 +824,9 @@ func (e *exchange) getAllBids(
 				ae.HttpCalls = seatBids[0].HttpCalls
 			}
 			// Timing statistics
-			e.me.RecordAdapterTime(bidderRequest.BidderLabels, elapsed)
+			if !stopped {
+				e.me.RecordAdapterTime(bidderRequest.BidderLabels, elapsed)
+			}
 			bidderRequest.BidderLabels.AdapterBids = bidsToMetric(brw.adapterSeatBids)
 			bidderRequest.BidderLabels.AdapterErrors = errorsToMetric(err)
 			// Append any bid validation errors to the error list
@@ -991,7 +1027,7 @@ func encodeBidResponseExt(bidResponseExt *openrtb_ext.ExtBidResponse) ([]byte, e
 	return buffer.Bytes(), err
 }
 
-func applyCategoryMapping(ctx context.Context, targeting openrtb_ext.ExtRequestTargeting, seatBids map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, categoriesFetcher stored_requests.CategoryFetcher, targData *targetData, booleanGenerator deduplicateChanceGenerator, seatNonBidBuilder *SeatNonBidBuilder, account config.Account) (map[string]string, map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, []string, error) {
+func applyCategoryMapping(ctx context.Context, targeting openrtb_ext.ExtRequestTargeting, seatBids map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, categoriesFetcher stored_requests.CategoryFetcher, targData *targetData, booleanGenerator deduplicateChanceGenerator, seatNonBidBuilder *SeatNonBidBuilder, account config.Account, adServer *openrtb_ext.ExtRequestPrebidAdServer) (map[string]string, map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, []string, error) {
 	res := make(map[string]string)
 
 	type bidDedupe struct {
@@ -999,9 +1035,11 @@ func applyCategoryMapping(ctx context.Context, targeting openrtb_ext.ExtRequestT
 		bidIndex   int
 		bidID      string
 		bidPrice   string
+		bid        *entities.PbsOrtbBid
 	}
 
 	dedupe := make(map[string]bidDedupe)
+	ranker := newBidRanker(adServer, targData.preferDeals)
 
 	// applyCategoryMapping doesn't get called unless
 	brandCatExt := targeting.IncludeBrandCategory
@@ -1108,7 +1146,14 @@ func applyCategoryMapping(ctx context.Context, targeting openrtb_ext.ExtRequestT
 				if err != nil {
 					currBidPrice = 0
 				}
-				if dupeBidPrice == currBidPrice {
+				if ranker.adServer != nil && (bid.Deal != nil || dupe.bid.Deal != nil) {
+					// a bid with deal metadata is ranked as in the auction, not by the price bucket
+					if ranker.better(bid, bidderName, dupe.bid, dupe.bidderName) {
+						dupeBidPrice, currBidPrice = -1, 0
+					} else {
+						dupeBidPrice, currBidPrice = 0, -1
+					}
+				} else if dupeBidPrice == currBidPrice {
 					if booleanGenerator.Generate() {
 						dupeBidPrice = -1
 					} else {
@@ -1145,7 +1190,7 @@ func applyCategoryMapping(ctx context.Context, targeting openrtb_ext.ExtRequestT
 				}
 			}
 			res[bidID] = categoryDuration
-			dedupe[dupeKey] = bidDedupe{bidderName: bidderName, bidIndex: bidInd, bidID: bidID, bidPrice: priceBucket}
+			dedupe[dupeKey] = bidDedupe{bidderName: bidderName, bidIndex: bidInd, bidID: bidID, bidPrice: priceBucket, bid: bid}
 		}
 
 		if len(bidsToRemove) > 0 {
@@ -1584,7 +1629,7 @@ func isAdsCertEnabled(experiment *openrtb_ext.Experiment, info config.BidderInfo
 }
 
 func (e exchange) validateBannerCreativeSize(bid *entities.PbsOrtbBid, bidResponseExt *openrtb_ext.ExtBidResponse, adapter openrtb_ext.BidderName, pubID string, validationType string) bool {
-	if bid.Bid.W > e.bidValidationEnforcement.MaxCreativeWidth || bid.Bid.H > e.bidValidationEnforcement.MaxCreativeHeight {
+	if exceedsMaxCreativeSize(bid.Bid, e.bidValidationEnforcement) {
 		// Add error to debug array
 		errorMessage := setErrorMessageCreativeSize(validationType)
 		bidCreativeMaxSizeError := openrtb_ext.ExtBidderMessage{
@@ -1602,10 +1647,7 @@ func (e exchange) validateBannerCreativeSize(bid *entities.PbsOrtbBid, bidRespon
 }
 
 func (e exchange) validateBidAdM(bid *entities.PbsOrtbBid, bidResponseExt *openrtb_ext.ExtBidResponse, adapter openrtb_ext.BidderName, pubID string, validationType string) bool {
-	invalidAdM := []string{"http:", "http%3A"}
-	requiredAdM := []string{"https:", "https%3A"}
-
-	if (strings.Contains(bid.Bid.AdM, invalidAdM[0]) || strings.Contains(bid.Bid.AdM, invalidAdM[1])) && (!strings.Contains(bid.Bid.AdM, requiredAdM[0]) && !strings.Contains(bid.Bid.AdM, requiredAdM[1])) {
+	if isInsecureAdM(bid.Bid.AdM) {
 		// Add error to debug array
 		errorMessage := setErrorMessageSecureMarkup(validationType)
 		bidSecureMarkupError := openrtb_ext.ExtBidderMessage{
@@ -1620,6 +1662,17 @@ func (e exchange) validateBidAdM(bid *entities.PbsOrtbBid, bidResponseExt *openr
 		return false
 	}
 	return true
+}
+
+func exceedsMaxCreativeSize(bid *openrtb2.Bid, validations config.Validations) bool {
+	return bid.W > validations.MaxCreativeWidth || bid.H > validations.MaxCreativeHeight
+}
+
+func isInsecureAdM(adM string) bool {
+	invalidAdM := []string{"http:", "http%3A"}
+	requiredAdM := []string{"https:", "https%3A"}
+
+	return (strings.Contains(adM, invalidAdM[0]) || strings.Contains(adM, invalidAdM[1])) && (!strings.Contains(adM, requiredAdM[0]) && !strings.Contains(adM, requiredAdM[1]))
 }
 
 func setErrorMessageCreativeSize(validationType string) string {

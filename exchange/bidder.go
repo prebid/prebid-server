@@ -638,7 +638,10 @@ func (bidder *BidderAdapter) doRequestImpl(ctx context.Context, req *adapters.Re
 	httpCallStart := time.Now()
 	httpResp, err := ctxhttp.Do(ctx, bidder.Client, httpReq)
 	if err != nil {
-		bidder.logHealthCheck(false)
+		// a call PBS cancelled itself says nothing about the bidder's health
+		if !errors.Is(err, context.Canceled) {
+			bidder.logHealthCheck(false)
+		}
 		if errors.Is(err, context.DeadlineExceeded) {
 			err = &errortypes.Timeout{Message: err.Error()}
 			var corebidder adapters.Bidder = bidder.Bidder

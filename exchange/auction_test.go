@@ -578,7 +578,7 @@ func TestNewAuction(t *testing.T) {
 	}
 
 	for _, test := range tests {
-		auc := newAuction(test.seatBids, test.numImps, test.preferDeals)
+		auc := newAuction(test.seatBids, test.numImps, newBidRanker(nil, test.preferDeals))
 
 		assert.Equal(t, test.expectedAuction, *auc, test.description)
 	}
@@ -829,7 +829,7 @@ func TestValidateAndUpdateMultiBid(t *testing.T) {
 				cacheIds:        tt.fields.cacheIds,
 				vastCacheIds:    tt.fields.vastCacheIds,
 			}
-			a.validateAndUpdateMultiBid(tt.args.adapterBids, tt.args.preferDeals, tt.args.accountDefaultBidLimit)
+			a.validateAndUpdateMultiBid(tt.args.adapterBids, newBidRanker(nil, tt.args.preferDeals), tt.args.accountDefaultBidLimit)
 			assert.Equal(t, tt.want.allBidsByBidder, tt.fields.allBidsByBidder, tt.description)
 			assert.Equal(t, tt.want.adapterBids, tt.args.adapterBids, tt.description)
 		})

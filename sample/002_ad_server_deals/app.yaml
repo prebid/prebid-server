@@ -12,3 +12,10 @@ adapters:
   echo:
     disabled: false
     endpoint: "http://echoserver:8080/bid"
+
+# Price floors enforce the floor that pre-auction mode derives from a deal (ext.prebid.as.floor).
+price_floors:
+  enabled: true
+account_defaults:
+  price_floors:
+    enabled: true

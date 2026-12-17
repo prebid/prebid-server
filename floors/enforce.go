@@ -13,29 +13,36 @@ import (
 )
 
 // Enforce does floors enforcement for bids from all bidders based on floors provided in request, account level floors config
-func Enforce(bidRequestWrapper *openrtb_ext.RequestWrapper, seatBids map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, account config.Account, conversions currency.Conversions) (map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, []error, []*entities.PbsOrtbSeatBid) {
+// A non-nil rateDecision replaces the enforce rate decision. The decision is returned, so that several calls for one request agree.
+func Enforce(bidRequestWrapper *openrtb_ext.RequestWrapper, seatBids map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, account config.Account, conversions currency.Conversions, rateDecision *bool) (map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, []error, []*entities.PbsOrtbSeatBid, *bool) {
 	rejectionErrs := []error{}
 
 	rejectedBids := []*entities.PbsOrtbSeatBid{}
 
 	requestExt, err := bidRequestWrapper.GetRequestExt()
 	if err != nil {
-		return seatBids, []error{errors.New("Error in getting request extension")}, rejectedBids
+		return seatBids, []error{errors.New("Error in getting request extension")}, rejectedBids, nil
 	}
 
 	if !isPriceFloorsEnabled(account, bidRequestWrapper) {
-		return seatBids, nil, rejectedBids
+		return seatBids, nil, rejectedBids, nil
 	}
 
 	if isSignalingSkipped(requestExt) || !isValidImpBidFloorPresent(bidRequestWrapper.BidRequest.Imp) {
-		return seatBids, nil, rejectedBids
+		return seatBids, nil, rejectedBids, nil
 	}
 
-	enforceFloors := isSatisfiedByEnforceRate(requestExt, account.PriceFloors.EnforceFloorsRate, rand.Intn)
+	var enforceFloors bool
+	if rateDecision != nil {
+		enforceFloors = *rateDecision
+	} else {
+		enforceFloors = isSatisfiedByEnforceRate(requestExt, account.PriceFloors.EnforceFloorsRate, rand.Intn)
+	}
+	rateDecision = &enforceFloors
 	if updateEnforcePBS(enforceFloors, requestExt) {
 		err := bidRequestWrapper.RebuildRequest()
 		if err != nil {
-			return seatBids, []error{err}, rejectedBids
+			return seatBids, []error{err}, rejectedBids, rateDecision
 		}
 	}
 	updateBidExt(bidRequestWrapper, seatBids)
@@ -43,7 +50,7 @@ func Enforce(bidRequestWrapper *openrtb_ext.RequestWrapper, seatBids map[openrtb
 		enforceDealFloors := account.PriceFloors.EnforceDealFloors && getEnforceDealsFlag(requestExt)
 		seatBids, rejectionErrs, rejectedBids = enforceFloorToBids(bidRequestWrapper, seatBids, conversions, enforceDealFloors)
 	}
-	return seatBids, rejectionErrs, rejectedBids
+	return seatBids, rejectionErrs, rejectedBids, rateDecision
 }
 
 // updateEnforcePBS updates prebid extension in request if enforcePBS needs to be updated

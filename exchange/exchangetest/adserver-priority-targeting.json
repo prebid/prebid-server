@@ -1,0 +1,176 @@
+{
+  "incomingRequest": {
+    "ortbRequest": {
+      "id": "request-id",
+      "site": {
+        "page": "test.somepage.com"
+      },
+      "imp": [
+        {
+          "id": "imp-id",
+          "banner": {
+            "format": [
+              {
+                "w": 300,
+                "h": 250
+              }
+            ]
+          },
+          "ext": {
+            "prebid": {
+              "bidder": {
+                "appnexus": {
+                  "placementId": 1
+                },
+                "pubmatic": {
+                  "publisherId": "1234"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "ext": {
+        "prebid": {
+          "as": {
+            "ap": true,
+            "apb": [
+              "appnexus"
+            ]
+          },
+          "targeting": {
+            "pricegranularity": {
+              "precision": 2,
+              "ranges": [
+                {
+                  "min": 0,
+                  "max": 20,
+                  "increment": 0.1
+                }
+              ]
+            },
+            "includewinners": true,
+            "includebidderkeys": false
+          }
+        }
+      }
+    }
+  },
+  "outgoingRequests": {
+    "appnexus": {
+      "mockResponse": {
+        "pbsSeatBids": [
+          {
+            "pbsBids": [
+              {
+                "ortbBid": {
+                  "id": "deal-bid",
+                  "impid": "imp-id",
+                  "price": 4,
+                  "dealid": "sponsorship-1",
+                  "w": 300,
+                  "h": 250,
+                  "crid": "creative-1"
+                },
+                "bidType": "banner",
+                "deal": {
+                  "type": 1,
+                  "cpm": 20,
+                  "priority": 4,
+                  "source": "adserver"
+                }
+              }
+            ],
+            "seat": "appnexus",
+            "currency": "USD"
+          }
+        ]
+      }
+    },
+    "pubmatic": {
+      "mockResponse": {
+        "pbsSeatBids": [
+          {
+            "pbsBids": [
+              {
+                "ortbBid": {
+                  "id": "open-bid",
+                  "impid": "imp-id",
+                  "price": 6,
+                  "w": 300,
+                  "h": 250,
+                  "crid": "creative-2"
+                },
+                "bidType": "banner"
+              }
+            ],
+            "seat": "pubmatic",
+            "currency": "USD"
+          }
+        ]
+      }
+    }
+  },
+  "response": {
+    "bids": {
+      "id": "request-id",
+      "seatbid": [
+        {
+          "seat": "appnexus",
+          "bid": [
+            {
+              "id": "deal-bid",
+              "impid": "imp-id",
+              "price": 4,
+              "dealid": "sponsorship-1",
+              "w": 300,
+              "h": 250,
+              "crid": "creative-1",
+              "ext": {
+                "origbidcpm": 4,
+                "prebid": {
+                  "deal": {
+                    "type": 1,
+                    "cpm": 20,
+                    "priority": 4,
+                    "source": "adserver"
+                  },
+                  "meta": {},
+                  "type": "banner",
+                  "targeting": {
+                    "hb_bidder": "appnexus",
+                    "hb_cache_host": "www.pbcserver.com",
+                    "hb_cache_path": "/pbcache/endpoint",
+                    "hb_deal": "sponsorship-1",
+                    "hb_pb": "4.00",
+                    "hb_size": "300x250"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "seat": "pubmatic",
+          "bid": [
+            {
+              "id": "open-bid",
+              "impid": "imp-id",
+              "price": 6,
+              "w": 300,
+              "h": 250,
+              "crid": "creative-2",
+              "ext": {
+                "origbidcpm": 6,
+                "prebid": {
+                  "meta": {},
+                  "type": "banner"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

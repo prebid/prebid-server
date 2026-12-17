@@ -96,6 +96,8 @@ Shows deal metadata from an ad server adapter (`seatbid[].bid[].ext.prebid.deal`
 
 - One adapter acts as several bidders. The page and `request.json` declare aliases of `echo` in `ext.prebid.aliases` and trust only `echoadserver` in `ext.prebid.as.apb`. The page uses `echoadserver`, `echossp`, `echossp2` and `echountrusted`. Each ad unit on the page is one scenario, for example a guaranteed deal against a higher open market bid. To add a scenario, add an entry to `scenarios` in `pbjs.html`.
 
+- The second group of cards on the page shows the auction logic of Prebid Server: ranking by deal priority, `priority_offsets`, `pre-auction` mode, `short_circuit` and the floor from a deal. Each card sends one request straight to `/openrtb2/auction`, because these are settings of the whole request, and shows the winner Prebid Server picks and `ext.prebid.as` of the response. To add one, add an entry to `serverScenarios` in `pbjs.html`. The floor cards need price floors, which `app.yaml` enables.
+
 An image built from an older checkout has no `echo` adapter, so build the image again first:
 
 ```sh
@@ -109,4 +111,6 @@ Open `http://localhost:8002/static/pbjs.html`, or send the request with curl:
 $ curl -s -X POST localhost:8002/openrtb2/auction -H 'Content-Type: application/json' --data @002_ad_server_deals/request.json
 ```
 
-`002_ad_server_deals/deal-scenario-matrix.html` is a standalone page; open it in a browser. It lists who wins an impression, the deal or the open market bid, for each combination of deal priority, `short_circuit`, auction mode and floor, as the draft specification describes them. Prebid Server does not implement `short_circuit`, `pre-auction` mode, the deal floor or ranking by deal yet.
+`002_ad_server_deals/deal-scenario-matrix.html` is a standalone page; open it in a browser. It lists who wins an impression, the deal or the open market bid, for each combination of deal priority, `short_circuit`, auction mode and floor, as the draft specification describes them.
+
+To run the matrix against the sample stack, open `http://localhost:8002/static/deal-scenario-run.html`. The page sends one request per matrix cell to `/openrtb2/auction` and shows the expected and the actual result side by side; a red cell is a difference. The mode switch at the top runs sections 1 and 2 in `parallel` or `pre-auction` mode.

@@ -722,7 +722,7 @@ func TestEnforce(t *testing.T) {
 		},
 	}
 	for _, tt := range tests {
-		actEligibleBids, actErrs, actRejecteBids := Enforce(tt.args.bidRequestWrapper, tt.args.seatBids, config.Account{PriceFloors: tt.args.priceFloorsCfg}, tt.args.conversions)
+		actEligibleBids, actErrs, actRejecteBids, _ := Enforce(tt.args.bidRequestWrapper, tt.args.seatBids, config.Account{PriceFloors: tt.args.priceFloorsCfg}, tt.args.conversions, nil)
 		assert.Equal(t, tt.expErrs, actErrs, tt.name)
 		assert.ElementsMatch(t, tt.expRejectedBids, actRejecteBids, tt.name)
 
@@ -1221,4 +1221,73 @@ func TestUpdateEnforcePBS(t *testing.T) {
 			assert.Equal(t, tt.want, got, tt.name)
 		})
 	}
+}
+
+func TestEnforceRateDecision(t *testing.T) {
+	// with a rate of 1 a new draw would not enforce in 99 of 100 calls
+	account := config.Account{PriceFloors: config.AccountPriceFloors{Enabled: true, EnforceFloorsRate: 1}}
+	newRequest := func(floor float64) *openrtb_ext.RequestWrapper {
+		return &openrtb_ext.RequestWrapper{BidRequest: &openrtb2.BidRequest{
+			Imp: []openrtb2.Imp{{ID: "imp", BidFloor: floor, BidFloorCur: "USD"}},
+			Ext: json.RawMessage(`{"prebid":{"floors":{"enabled":true,"enforcement":{"enforcerate":1}}}}`),
+		}}
+	}
+	newBids := func() map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid {
+		return map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid{"ssp": {
+			Seat:     "ssp",
+			Currency: "USD",
+			Bids:     []*entities.PbsOrtbBid{{Bid: &openrtb2.Bid{ID: "bid", ImpID: "imp", Price: 1}}},
+		}}
+	}
+
+	tests := []struct {
+		name         string
+		floor        float64
+		rateDecision *bool
+		wantRejected int
+		wantDecision *bool
+	}{
+		{
+			name:         "given decision to enforce",
+			floor:        5,
+			rateDecision: ptrutil.ToPtr(true),
+			wantRejected: 1,
+			wantDecision: ptrutil.ToPtr(true),
+		},
+		{
+			name:         "given decision not to enforce",
+			floor:        5,
+			rateDecision: ptrutil.ToPtr(false),
+			wantRejected: 0,
+			wantDecision: ptrutil.ToPtr(false),
+		},
+		{
+			name:         "no decision when no imp has a floor",
+			floor:        0,
+			rateDecision: nil,
+			wantRejected: 0,
+			wantDecision: nil,
+		},
+	}
+	for _, tt := range tests {
+		for i := 0; i < 200; i++ {
+			request := newRequest(tt.floor)
+			_, errs, rejected, got := Enforce(request, newBids(), account, currency.NewConstantRates(), tt.rateDecision)
+			assert.Empty(t, errs, tt.name)
+			assert.Len(t, rejected, tt.wantRejected, tt.name)
+			assert.Equal(t, tt.wantDecision, got, tt.name)
+			requestExt, _ := request.GetRequestExt()
+			assert.Equal(t, 1, requestExt.GetPrebid().Floors.Enforcement.EnforceRate, tt.name)
+		}
+	}
+
+	skipped := 0
+	for i := 0; i < 2000; i++ {
+		_, _, rejected, got := Enforce(newRequest(5), newBids(), account, currency.NewConstantRates(), nil)
+		assert.Equal(t, ptrutil.ToPtr(len(rejected) == 1), got, "new decision")
+		if len(rejected) == 0 {
+			skipped++
+		}
+	}
+	assert.NotZero(t, skipped, "new decision with a rate of 1")
 }

@@ -1147,6 +1147,22 @@ func validateRequestExt(req *openrtb_ext.RequestWrapper) []error {
 		})
 	}
 
+	if as := prebid.AdServer; as != nil && as.AllowPriority {
+		preAuction := as.Mode == openrtb_ext.AdServerModePreAuction
+		if as.Floor != nil && as.Floor.Enabled && !preAuction {
+			errs = append(errs, &errortypes.Warning{
+				WarningCode: errortypes.InvalidAdServerConfigWarningCode,
+				Message:     `request.ext.prebid.as.floor was ignored: mode is not "pre-auction"`,
+			})
+		}
+		if preAuction && as.TMaxMS != nil && *as.TMaxMS == 0 {
+			errs = append(errs, &errortypes.Warning{
+				WarningCode: errortypes.InvalidAdServerConfigWarningCode,
+				Message:     "request.ext.prebid.as.tmax_ms of 0 was ignored",
+			})
+		}
+	}
+
 	return errs
 }
 

@@ -1,0 +1,147 @@
+{
+  "floors_enabled": true,
+  "account_floors_enabled": true,
+  "incomingRequest": {
+    "ortbRequest": {
+      "id": "request-id",
+      "site": {
+        "page": "test.somepage.com"
+      },
+      "imp": [
+        {
+          "id": "imp-id",
+          "banner": {
+            "format": [
+              {
+                "w": 300,
+                "h": 250
+              }
+            ]
+          },
+          "ext": {
+            "prebid": {
+              "bidder": {
+                "appnexus": {
+                  "placementId": 1
+                },
+                "pubmatic": {
+                  "publisherId": "1234"
+                }
+              }
+            }
+          },
+          "bidfloor": 5,
+          "bidfloorcur": "USD"
+        }
+      ],
+      "ext": {
+        "prebid": {
+          "as": {
+            "ap": true,
+            "apb": [
+              "appnexus"
+            ],
+            "mode": "pre-auction",
+            "short_circuit": {
+              "enabled": true
+            }
+          },
+          "floors": {
+            "enabled": true,
+            "enforcement": {
+              "enforcerate": 100,
+              "floordeals": true
+            }
+          }
+        }
+      }
+    }
+  },
+  "outgoingRequests": {
+    "appnexus": {
+      "mockResponse": {
+        "pbsSeatBids": [
+          {
+            "pbsBids": [
+              {
+                "ortbBid": {
+                  "id": "deal-bid",
+                  "impid": "imp-id",
+                  "price": 4,
+                  "dealid": "sponsorship-1",
+                  "w": 300,
+                  "h": 250,
+                  "crid": "creative-1"
+                },
+                "bidType": "banner",
+                "deal": {
+                  "type": 1,
+                  "cpm": 20,
+                  "priority": 4,
+                  "source": "adserver"
+                }
+              }
+            ],
+            "seat": "appnexus",
+            "currency": "USD"
+          }
+        ]
+      }
+    },
+    "pubmatic": {
+      "mockResponse": {
+        "pbsSeatBids": [
+          {
+            "pbsBids": [
+              {
+                "ortbBid": {
+                  "id": "open-bid",
+                  "impid": "imp-id",
+                  "price": 6,
+                  "w": 300,
+                  "h": 250,
+                  "crid": "creative-2"
+                },
+                "bidType": "banner"
+              }
+            ],
+            "seat": "pubmatic",
+            "currency": "USD"
+          }
+        ]
+      }
+    }
+  },
+  "response": {
+    "bids": {
+      "id": "request-id",
+      "seatbid": [
+        {
+          "seat": "pubmatic",
+          "bid": [
+            {
+              "id": "open-bid",
+              "impid": "imp-id",
+              "price": 6,
+              "w": 300,
+              "h": 250,
+              "crid": "creative-2",
+              "ext": {
+                "origbidcpm": 6,
+                "prebid": {
+                  "floors": {
+                    "floorCurrency": "USD",
+                    "floorValue": 5
+                  },
+                  "meta": {},
+                  "type": "banner"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "account_enforce_deal_floors": true
+}

@@ -2734,7 +2734,7 @@ func TestCategoryMapping(t *testing.T) {
 
 	adapterBids[bidderName1] = &seatBid
 
-	bidCategory, adapterBids, rejections, err := applyCategoryMapping(context.TODO(), *requestExt.Prebid.Targeting, adapterBids, categoriesFetcher, targData, &randomDeduplicateBidBooleanGenerator{}, &SeatNonBidBuilder{}, config.Account{})
+	bidCategory, adapterBids, rejections, err := applyCategoryMapping(context.TODO(), *requestExt.Prebid.Targeting, adapterBids, categoriesFetcher, targData, &randomDeduplicateBidBooleanGenerator{}, &SeatNonBidBuilder{}, config.Account{}, nil)
 
 	assert.Equal(t, nil, err, "Category mapping error should be empty")
 	assert.Equal(t, 1, len(rejections), "There should be 1 bid rejection message")
@@ -2789,7 +2789,7 @@ func TestCategoryMappingNoIncludeBrandCategory(t *testing.T) {
 
 	adapterBids[bidderName1] = &seatBid
 
-	bidCategory, adapterBids, rejections, err := applyCategoryMapping(context.TODO(), *requestExt.Prebid.Targeting, adapterBids, categoriesFetcher, targData, &randomDeduplicateBidBooleanGenerator{}, &SeatNonBidBuilder{}, config.Account{})
+	bidCategory, adapterBids, rejections, err := applyCategoryMapping(context.TODO(), *requestExt.Prebid.Targeting, adapterBids, categoriesFetcher, targData, &randomDeduplicateBidBooleanGenerator{}, &SeatNonBidBuilder{}, config.Account{}, nil)
 
 	assert.Equal(t, nil, err, "Category mapping error should be empty")
 	assert.Empty(t, rejections, "There should be no bid rejection messages")
@@ -2841,7 +2841,7 @@ func TestCategoryMappingTranslateCategoriesNil(t *testing.T) {
 
 	adapterBids[bidderName1] = &seatBid
 
-	bidCategory, adapterBids, rejections, err := applyCategoryMapping(context.TODO(), *requestExt.Prebid.Targeting, adapterBids, categoriesFetcher, targData, &randomDeduplicateBidBooleanGenerator{}, &SeatNonBidBuilder{}, config.Account{})
+	bidCategory, adapterBids, rejections, err := applyCategoryMapping(context.TODO(), *requestExt.Prebid.Targeting, adapterBids, categoriesFetcher, targData, &randomDeduplicateBidBooleanGenerator{}, &SeatNonBidBuilder{}, config.Account{}, nil)
 
 	assert.Equal(t, nil, err, "Category mapping error should be empty")
 	assert.Equal(t, 1, len(rejections), "There should be 1 bid rejection message")
@@ -2923,7 +2923,7 @@ func TestCategoryMappingTranslateCategoriesFalse(t *testing.T) {
 
 	adapterBids[bidderName1] = &seatBid
 
-	bidCategory, adapterBids, rejections, err := applyCategoryMapping(context.TODO(), *requestExt.Prebid.Targeting, adapterBids, categoriesFetcher, targData, &randomDeduplicateBidBooleanGenerator{}, &SeatNonBidBuilder{}, config.Account{})
+	bidCategory, adapterBids, rejections, err := applyCategoryMapping(context.TODO(), *requestExt.Prebid.Targeting, adapterBids, categoriesFetcher, targData, &randomDeduplicateBidBooleanGenerator{}, &SeatNonBidBuilder{}, config.Account{}, nil)
 
 	assert.Equal(t, nil, err, "Category mapping error should be empty")
 	assert.Empty(t, rejections, "There should be no bid rejection messages")
@@ -3001,12 +3001,81 @@ func TestCategoryDedupe(t *testing.T) {
 				},
 			}
 			deduplicateGenerator := fakeBooleanGenerator{value: tt.dedupeGeneratorValue}
-			bidCategory, adapterBids, rejections, err := applyCategoryMapping(context.TODO(), *requestExt.Prebid.Targeting, adapterBids, categoriesFetcher, targData, &deduplicateGenerator, &SeatNonBidBuilder{}, config.Account{})
+			bidCategory, adapterBids, rejections, err := applyCategoryMapping(context.TODO(), *requestExt.Prebid.Targeting, adapterBids, categoriesFetcher, targData, &deduplicateGenerator, &SeatNonBidBuilder{}, config.Account{}, nil)
 
 			assert.Nil(t, err)
 			assert.Equal(t, 3, len(rejections))
 			assert.Equal(t, adapterBids[bidderName1].Bids, tt.expectedBids)
 			assert.Equal(t, bidCategory, tt.expectedCategories)
+		})
+	}
+}
+
+func TestCategoryDedupeDeal(t *testing.T) {
+	categoriesFetcher, err := newCategoryFetcher("./test/category-mapping")
+	require.NoError(t, err)
+	requestExt := newExtRequest()
+	targData := &targetData{
+		priceGranularity: *requestExt.Prebid.Targeting.PriceGranularity,
+		includeWinners:   true,
+	}
+	adServer := &openrtb_ext.ExtRequestPrebidAdServer{AllowPriority: true, AllowPriorityBidders: []string{"appnexus"}}
+
+	newBid := func(id string, price float64, deal *openrtb_ext.ExtBidPrebidDeal) *entities.PbsOrtbBid {
+		return &entities.PbsOrtbBid{
+			Bid:      &openrtb2.Bid{ID: id, ImpID: "imp_" + id, Price: price, Cat: []string{"IAB1-3"}, W: 1, H: 1},
+			BidType:  "video",
+			BidVideo: &openrtb_ext.ExtBidPrebidVideo{Duration: 30},
+			Deal:     deal,
+		}
+	}
+	sponsorship := &openrtb_ext.ExtBidPrebidDeal{Type: openrtb_ext.DealTypeSponsorship, Priority: ptrutil.ToPtr(4)}
+	reservation := &openrtb_ext.ExtBidPrebidDeal{Type: openrtb_ext.DealTypeReservation, Priority: ptrutil.ToPtr(6)}
+
+	tests := []struct {
+		name          string
+		givenAdServer *openrtb_ext.ExtRequestPrebidAdServer
+		givenBids     []*entities.PbsOrtbBid
+		expectedBidID string
+	}{
+		{
+			name:          "deal-after-higher-open-bid",
+			givenAdServer: adServer,
+			givenBids:     []*entities.PbsOrtbBid{newBid("open", 20, nil), newBid("deal", 5, sponsorship)},
+			expectedBidID: "deal",
+		},
+		{
+			name:          "deal-before-higher-open-bid",
+			givenAdServer: adServer,
+			givenBids:     []*entities.PbsOrtbBid{newBid("deal", 5, sponsorship), newBid("open", 20, nil)},
+			expectedBidID: "deal",
+		},
+		{
+			name:          "two-deals-lower-priority-value-wins",
+			givenAdServer: adServer,
+			givenBids:     []*entities.PbsOrtbBid{newBid("reservation", 20, reservation), newBid("sponsorship", 5, sponsorship)},
+			expectedBidID: "sponsorship",
+		},
+		{
+			name:          "ad-server-off-higher-price-wins",
+			givenAdServer: nil,
+			givenBids:     []*entities.PbsOrtbBid{newBid("open", 20, nil), newBid("deal", 5, sponsorship)},
+			expectedBidID: "open",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			adapterBids := map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid{
+				"appnexus": {Bids: tt.givenBids, Currency: "USD"},
+			}
+
+			_, adapterBids, rejections, err := applyCategoryMapping(context.TODO(), *requestExt.Prebid.Targeting, adapterBids, categoriesFetcher, targData, &fakeBooleanGenerator{}, &SeatNonBidBuilder{}, config.Account{}, tt.givenAdServer)
+
+			assert.NoError(t, err)
+			assert.Len(t, rejections, 1)
+			require.Len(t, adapterBids["appnexus"].Bids, 1)
+			assert.Equal(t, tt.expectedBidID, adapterBids["appnexus"].Bids[0].Bid.ID)
 		})
 	}
 }
@@ -3070,7 +3139,7 @@ func TestNoCategoryDedupe(t *testing.T) {
 
 		adapterBids[bidderName1] = &seatBid
 
-		bidCategory, adapterBids, rejections, err := applyCategoryMapping(context.TODO(), *requestExt.Prebid.Targeting, adapterBids, categoriesFetcher, targData, &randomDeduplicateBidBooleanGenerator{}, &SeatNonBidBuilder{}, config.Account{})
+		bidCategory, adapterBids, rejections, err := applyCategoryMapping(context.TODO(), *requestExt.Prebid.Targeting, adapterBids, categoriesFetcher, targData, &randomDeduplicateBidBooleanGenerator{}, &SeatNonBidBuilder{}, config.Account{}, nil)
 
 		assert.Equal(t, nil, err, "Category mapping error should be empty")
 		assert.Equal(t, 2, len(rejections), "There should be 2 bid rejection messages")
@@ -3135,7 +3204,7 @@ func TestCategoryMappingBidderName(t *testing.T) {
 	adapterBids[bidderName1] = &seatBid1
 	adapterBids[bidderName2] = &seatBid2
 
-	bidCategory, adapterBids, rejections, err := applyCategoryMapping(context.TODO(), *requestExt.Prebid.Targeting, adapterBids, categoriesFetcher, targData, &randomDeduplicateBidBooleanGenerator{}, &SeatNonBidBuilder{}, config.Account{})
+	bidCategory, adapterBids, rejections, err := applyCategoryMapping(context.TODO(), *requestExt.Prebid.Targeting, adapterBids, categoriesFetcher, targData, &randomDeduplicateBidBooleanGenerator{}, &SeatNonBidBuilder{}, config.Account{}, nil)
 
 	assert.NoError(t, err, "Category mapping error should be empty")
 	assert.Empty(t, rejections, "There should be 0 bid rejection messages")
@@ -3189,7 +3258,7 @@ func TestCategoryMappingBidderNameNoCategories(t *testing.T) {
 	adapterBids[bidderName1] = &seatBid1
 	adapterBids[bidderName2] = &seatBid2
 
-	bidCategory, adapterBids, rejections, err := applyCategoryMapping(context.TODO(), *requestExt.Prebid.Targeting, adapterBids, categoriesFetcher, targData, &randomDeduplicateBidBooleanGenerator{}, &SeatNonBidBuilder{}, config.Account{})
+	bidCategory, adapterBids, rejections, err := applyCategoryMapping(context.TODO(), *requestExt.Prebid.Targeting, adapterBids, categoriesFetcher, targData, &randomDeduplicateBidBooleanGenerator{}, &SeatNonBidBuilder{}, config.Account{}, nil)
 
 	assert.NoError(t, err, "Category mapping error should be empty")
 	assert.Empty(t, rejections, "There should be 0 bid rejection messages")
@@ -3290,7 +3359,7 @@ func TestBidRejectionErrors(t *testing.T) {
 
 		adapterBids[bidderName] = &seatBid
 
-		bidCategory, adapterBids, rejections, err := applyCategoryMapping(context.TODO(), *test.reqExt.Prebid.Targeting, adapterBids, categoriesFetcher, targData, &randomDeduplicateBidBooleanGenerator{}, &SeatNonBidBuilder{}, config.Account{})
+		bidCategory, adapterBids, rejections, err := applyCategoryMapping(context.TODO(), *test.reqExt.Prebid.Targeting, adapterBids, categoriesFetcher, targData, &randomDeduplicateBidBooleanGenerator{}, &SeatNonBidBuilder{}, config.Account{}, nil)
 
 		if len(test.expectedCatDur) > 0 {
 			// Bid deduplication case
@@ -3353,7 +3422,7 @@ func TestCategoryMappingTwoBiddersOneBidEachNoCategorySamePrice(t *testing.T) {
 		adapterBids[bidderNameApn1] = &seatBidApn1
 		adapterBids[bidderNameApn2] = &seatBidApn2
 
-		bidCategory, _, rejections, err := applyCategoryMapping(context.TODO(), *requestExt.Prebid.Targeting, adapterBids, categoriesFetcher, targData, &randomDeduplicateBidBooleanGenerator{}, &SeatNonBidBuilder{}, config.Account{})
+		bidCategory, _, rejections, err := applyCategoryMapping(context.TODO(), *requestExt.Prebid.Targeting, adapterBids, categoriesFetcher, targData, &randomDeduplicateBidBooleanGenerator{}, &SeatNonBidBuilder{}, config.Account{}, nil)
 
 		assert.NoError(t, err, "Category mapping error should be empty")
 		assert.Len(t, rejections, 1, "There should be 1 bid rejection message")
@@ -3437,7 +3506,7 @@ func TestCategoryMappingTwoBiddersManyBidsEachNoCategorySamePrice(t *testing.T) 
 	adapterBids[bidderNameApn1] = &seatBidApn1
 	adapterBids[bidderNameApn2] = &seatBidApn2
 
-	_, adapterBids, rejections, err := applyCategoryMapping(context.TODO(), *requestExt.Prebid.Targeting, adapterBids, categoriesFetcher, targData, &fakeBooleanGenerator{value: true}, &SeatNonBidBuilder{}, config.Account{})
+	_, adapterBids, rejections, err := applyCategoryMapping(context.TODO(), *requestExt.Prebid.Targeting, adapterBids, categoriesFetcher, targData, &fakeBooleanGenerator{value: true}, &SeatNonBidBuilder{}, config.Account{}, nil)
 
 	assert.NoError(t, err, "Category mapping error should be empty")
 
@@ -4391,8 +4460,13 @@ func TestStoredAuctionResponseAdServerDeal(t *testing.T) {
 	assert.Equal(t, &openrtb_ext.ExtResponseDebugAdServer{StrippedDeals: []openrtb_ext.ExtResponseDebugAdServerStrippedDeal{
 		{Seat: "rubicon", ImpID: "imp1", BidID: "bid2", Reason: "bidder rubicon is not in request.ext.prebid.as.apb"},
 	}}, responseExt.Debug.AdServer)
+	require.NotNil(t, responseExt.Prebid)
+	assert.Equal(t, &openrtb_ext.ExtResponsePrebidAdServer{Mode: openrtb_ext.AdServerModeParallel}, responseExt.Prebid.AdServer)
 
-	assert.Nil(t, holdAuction(0).Debug)
+	responseExt = holdAuction(0)
+	assert.Nil(t, responseExt.Debug)
+	require.NotNil(t, responseExt.Prebid)
+	assert.Equal(t, &openrtb_ext.ExtResponsePrebidAdServer{Mode: openrtb_ext.AdServerModeParallel}, responseExt.Prebid.AdServer)
 }
 
 func TestBuildStoredAuctionResponses(t *testing.T) {
@@ -5360,7 +5434,6 @@ func TestGetAllBids(t *testing.T) {
 		alternateBidderCodes           openrtb_ext.ExtAlternateBidderCodes
 		experiment                     *openrtb_ext.Experiment
 		hookExecutor                   hookexecution.StageExecutor
-		pbsRequestStartTime            time.Time
 		bidAdjustmentRules             map[string][]openrtb_ext.Adjustment
 		tmaxAdjustments                *TmaxAdjustmentsPreprocessed
 		adapterMap                     map[openrtb_ext.BidderName]AdaptedBidder
@@ -5391,9 +5464,8 @@ func TestGetAllBids(t *testing.T) {
 						},
 					},
 				},
-				conversions:         &currency.ConstantRates{},
-				hookExecutor:        hookexecution.EmptyHookExecutor{},
-				pbsRequestStartTime: time.Now(),
+				conversions:  &currency.ConstantRates{},
+				hookExecutor: hookexecution.EmptyHookExecutor{},
 				adapterMap: map[openrtb_ext.BidderName]AdaptedBidder{
 					openrtb_ext.BidderPubmatic: AdaptBidder(&goodSingleBidder{
 						httpRequest: &adapters.RequestData{
@@ -5466,8 +5538,7 @@ func TestGetAllBids(t *testing.T) {
 						},
 					},
 				},
-				hookExecutor:        hookexecution.EmptyHookExecutor{},
-				pbsRequestStartTime: time.Now(),
+				hookExecutor: hookexecution.EmptyHookExecutor{},
 				adapterMap: map[openrtb_ext.BidderName]AdaptedBidder{
 					openrtb_ext.BidderPubmatic: AdaptBidder(&goodSingleBidder{
 						httpRequest: &adapters.RequestData{
@@ -5549,8 +5620,7 @@ func TestGetAllBids(t *testing.T) {
 						},
 					},
 				},
-				hookExecutor:        hookexecution.EmptyHookExecutor{},
-				pbsRequestStartTime: time.Now(),
+				hookExecutor: hookexecution.EmptyHookExecutor{},
 				adapterMap: map[openrtb_ext.BidderName]AdaptedBidder{
 					openrtb_ext.BidderPubmatic: AdaptBidder(&goodSingleBidder{
 						httpRequest: &adapters.RequestData{
@@ -5617,8 +5687,7 @@ func TestGetAllBids(t *testing.T) {
 						},
 					},
 				},
-				hookExecutor:        hookexecution.EmptyHookExecutor{},
-				pbsRequestStartTime: time.Now(),
+				hookExecutor: hookexecution.EmptyHookExecutor{},
 				adapterMap: map[openrtb_ext.BidderName]AdaptedBidder{
 					openrtb_ext.BidderPubmatic: AdaptBidder(&goodSingleBidder{
 						httpRequest: &adapters.RequestData{
@@ -5657,7 +5726,7 @@ func TestGetAllBids(t *testing.T) {
 
 			adapterBids, adapterExtra, extraRespInfo := e.getAllBids(context.Background(), test.in.bidderRequests, test.in.bidAdjustments, nil,
 				test.in.conversions, test.in.accountDebugAllowed, test.in.globalPrivacyControlHeader, test.in.headerDebugAllowed, test.in.alternateBidderCodes, test.in.experiment,
-				test.in.hookExecutor, test.in.pbsRequestStartTime, test.in.bidAdjustmentRules, test.in.tmaxAdjustments, false, test.in.liveAdaptersPreferredMediaType)
+				test.in.hookExecutor, test.in.bidAdjustmentRules, test.in.tmaxAdjustments, false, test.in.liveAdaptersPreferredMediaType)
 
 			assert.Equalf(t, test.expected.extraRespInfo.bidsFound, extraRespInfo.bidsFound, "extraRespInfo.bidsFound mismatch")
 			assert.Equalf(t, test.expected.adapterBids, adapterBids, "adapterBids mismatch")
@@ -5730,7 +5799,7 @@ func TestGetAllBidsPassesAdServerConfig(t *testing.T) {
 	adServer := &openrtb_ext.ExtRequestPrebidAdServer{AllowPriority: true, AllowPriorityBidders: []string{"appnexus"}}
 
 	adapterBids, _, _ := e.getAllBids(context.Background(), bidderRequests, nil, adServer, &currency.ConstantRates{}, false, "", false,
-		openrtb_ext.ExtAlternateBidderCodes{}, nil, &hookexecution.EmptyHookExecutor{}, time.Now(), nil, nil, false, nil)
+		openrtb_ext.ExtAlternateBidderCodes{}, nil, &hookexecution.EmptyHookExecutor{}, nil, nil, false, nil)
 
 	require.Len(t, adapterBids[openrtb_ext.BidderAppnexus].Bids, 1)
 	assert.Equal(t, &openrtb_ext.ExtBidPrebidDeal{Type: openrtb_ext.DealTypeSponsorship, CPM: ptrutil.ToPtr(3.0), Source: openrtb_ext.DealSourceAdServer},
@@ -5839,6 +5908,8 @@ type bidderBid struct {
 	Type     string                         `json:"bidType,omitempty"`
 	BidVideo *openrtb_ext.ExtBidPrebidVideo `json:"bidVideo,omitempty"`
 	Meta     *openrtb_ext.ExtBidPrebidMeta  `json:"bidMeta,omitempty"`
+	// Deal is the deal metadata as the real bidder code leaves it after the trust check
+	Deal *openrtb_ext.ExtBidPrebidDeal `json:"deal,omitempty"`
 }
 
 type mockIdFetcher map[string]string
@@ -5888,6 +5959,7 @@ func (b *validatingBidder) requestBid(ctx context.Context, bidderRequest BidderR
 							BidVideo:       mockSeatBid.Bids[i].BidVideo,
 							BidType:        openrtb_ext.BidType(mockSeatBid.Bids[i].Type),
 							BidMeta:        mockSeatBid.Bids[i].Meta,
+							Deal:           mockSeatBid.Bids[i].Deal,
 						}
 					}
 				}
