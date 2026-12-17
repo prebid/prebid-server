@@ -1,7 +1,7 @@
 endpoint: "https://ads.theagenticx.ai/ads/rtb/prebid/server"
 endpointCompression: gzip
 maintainer:
-  email: prebid@aidigital.com
+  email: prebid@theagenticx.ai
 openrtb:
   version: 2.6
 capabilities:
