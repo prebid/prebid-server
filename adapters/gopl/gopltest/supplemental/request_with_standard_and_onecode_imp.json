@@ -1,0 +1,244 @@
+{
+    "mockBidRequest": {
+        "id": "test-request",
+        "imp": [
+            {
+                "id": "slot-standard",
+                "ext": {
+                    "bidder": {
+                        "siteId": "237503",
+                        "id": "005"
+                    }
+                },
+                "secure": 1,
+                "banner": {
+                    "format": [
+                        {
+                            "w": 300,
+                            "h": 250
+                        }
+                    ]
+                },
+                "tagid": "ad-slot-standard"
+            },
+            {
+                "id": "slot-onecode",
+                "ext": {},
+                "secure": 1,
+                "banner": {
+                    "format": [
+                        {
+                            "w": 300,
+                            "h": 600
+                        }
+                    ]
+                },
+                "tagid": "ad-slot-onecode"
+            }
+        ],
+        "site": {
+            "domain": "test.page",
+            "page": "https://test.page/",
+            "ref": "https://test.referer/"
+        },
+        "regs": {
+            "ext": {
+                "gdpr": 1
+            }
+        },
+        "user": {
+            "ext": {
+                "consent": "test_consent"
+            },
+            "buyeruid": "test_user"
+        }
+    },
+    "httpCalls": [
+        {
+            "expectedRequest": {
+                "uri": "http://ssp.wp.test/bidder/?bdver=7.0",
+                "body": {
+                    "bidRequest": {
+                        "id": "test-request",
+                        "imp": [
+                            {
+                                "id": "slot-standard",
+                                "banner": {
+                                    "format": [
+                                        {
+                                            "w": 300,
+                                            "h": 250
+                                        }
+                                    ]
+                                },
+                                "tagid": "ad-slot-standard",
+                                "secure": 1,
+                                "ext": {
+                                    "bidder": {
+                                        "siteId": "237503",
+                                        "id": "005"
+                                    }
+                                }
+                            },
+                            {
+                                "id": "slot-onecode",
+                                "banner": {
+                                    "format": [
+                                        {
+                                            "w": 300,
+                                            "h": 600
+                                        }
+                                    ]
+                                },
+                                "tagid": "ad-slot-onecode",
+                                "secure": 1,
+                                "ext": {}
+                            }
+                        ],
+                        "site": {
+                            "domain": "test.page",
+                            "page": "https://test.page/",
+                            "ref": "https://test.referer/"
+                        },
+                        "user": {
+                            "ext": {
+                                "consent": "test_consent"
+                            },
+                            "buyeruid": "test_user"
+                        },
+                        "regs": {
+                            "ext": {
+                                "gdpr": 1
+                            }
+                        }
+                    },
+                    "requestInfo": {
+                        "PbsEntryPoint": ""
+                    }
+                },
+                "impIDs":["slot-standard","slot-onecode"]
+            },
+            "mockResponse": {
+                "status": 200,
+                "body": {
+                    "cur": "USD",
+                    "id": "test-request",
+                    "seatbid": [
+                        {
+                            "bid": [
+                                {
+                                    "adm": "<!--preformatted-->test_ad_1",
+                                    "adomain": [
+                                        "gopl-test"
+                                    ],
+                                    "crid": "1234",
+                                    "ext": {
+                                        "external": "1",
+                                        "platform": "prebidserver",
+                                        "pricepl": 0.123,
+                                        "pubid": "431",
+                                        "siteid": "237503",
+                                        "slotid": "005",
+                                        "tagid": "slot-standard"
+                                    },
+                                    "w": 300,
+                                    "h": 250,
+                                    "id": "response-005",
+                                    "impid": "slot-standard",
+                                    "price": 20,
+                                    "mtype": 1
+                                }
+                            ],
+                            "seat": "gopl-test"
+                        },
+                        {
+                            "bid": [
+                                {
+                                    "adm": "<!--preformatted-->test_ad_2",
+                                    "adomain": [
+                                        "gopl-test"
+                                    ],
+                                    "crid": "5678",
+                                    "ext": {
+                                        "external": "1",
+                                        "platform": "prebidserver",
+                                        "pricepl": 0.123,
+                                        "pubid": "431",
+                                        "siteid": "237503",
+                                        "slotid": "037",
+                                        "tagid": "slot-onecode"
+                                    },
+                                    "w": 300,
+                                    "h": 600,
+                                    "id": "response-037",
+                                    "impid": "slot-onecode",
+                                    "price": 10,
+                                    "mtype": 1
+                                }
+                            ],
+                            "seat": "gopl-test"
+                        }
+                    ],
+                    "sn": "gopl-test"
+                }
+            }
+        }
+    ],
+    "expectedBidResponses": [
+        {
+            "currency": "USD",
+            "bids": [
+                {
+                    "bid": {
+                        "id": "response-005",
+                        "impid": "slot-standard",
+                        "price": 20,
+                        "adm": "<!--preformatted-->test_ad_1",
+                        "adomain": [
+                            "gopl-test"
+                        ],
+                        "crid": "1234",
+                        "w": 300,
+                        "h": 250,
+                        "ext": {
+                            "external": "1",
+                            "platform": "prebidserver",
+                            "pricepl": 0.123,
+                            "pubid": "431",
+                            "siteid": "237503",
+                            "slotid": "005",
+                            "tagid": "slot-standard"
+                        },
+                        "mtype": 1
+                    },
+                    "type": "banner"
+                },
+                {
+                    "bid": {
+                        "id": "response-037",
+                        "impid": "slot-onecode",
+                        "price": 10,
+                        "adm": "<!--preformatted-->test_ad_2",
+                        "adomain": [
+                            "gopl-test"
+                        ],
+                        "crid": "5678",
+                        "w": 300,
+                        "h": 600,
+                        "ext": {
+                            "external": "1",
+                            "platform": "prebidserver",
+                            "pricepl": 0.123,
+                            "pubid": "431",
+                            "siteid": "237503",
+                            "slotid": "037",
+                            "tagid": "slot-onecode"
+                        },
+                        "mtype": 1
+                    },
+                    "type": "banner"
+                }
+            ]
+        }
+    ]
+}
