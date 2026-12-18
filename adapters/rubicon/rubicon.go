@@ -150,6 +150,7 @@ type rubiconDeviceExtRP struct {
 type rubiconDeviceExt struct {
 	RP   rubiconDeviceExtRP                `json:"rp"`
 	ATTS *openrtb_ext.IOSAppTrackingStatus `json:"atts,omitempty"`
+	IFV  string                            `json:"ifv,omitempty"`
 }
 
 type rubiconBidResponse struct {
@@ -345,6 +346,7 @@ func (a *RubiconAdapter) MakeRequests(request *openrtb2.BidRequest, reqInfo *ada
 			deviceExt := rubiconDeviceExt{
 				RP:   rubiconDeviceExtRP{PixelRatio: request.Device.PxRatio},
 				ATTS: atts,
+				IFV:  parseDeviceExtIFV(request.Device.Ext),
 			}
 			deviceCopy.Ext, err = json.Marshal(&deviceExt)
 			rubiconRequest.Device = &deviceCopy
@@ -1130,4 +1132,13 @@ func updateBidExtWithMeta(bid rubiconBid, buyer int, seat string) json.RawMessag
 		return marshalledExt
 	}
 	return nil
+}
+
+// parseDeviceExtIFV returns device.ext.ifv when it is a non-blank string, else "".
+func parseDeviceExtIFV(deviceExt json.RawMessage) string {
+	ifv, err := jsonparser.GetString(deviceExt, "ifv")
+	if err != nil || strings.TrimSpace(ifv) == "" {
+		return ""
+	}
+	return ifv
 }
