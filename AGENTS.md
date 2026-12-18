@@ -1,23 +1,43 @@
 # AGENTS.md
 
-<!-- Generated from the Prebid Server maintainers' adapter review rules.
-Do not edit by hand: the maintainers regenerate it when the rules change. -->
-
 Guidance for contributors to Prebid Server, and for the coding agents they work
-with, on bid adapter pull requests: a new adapter, a new alias, or a change to
-an existing adapter. It lists every check in the maintainers' adapter review, so
-you can meet each one before you open the PR.
+with. This file lists what maintainers check in adapter and module reviews: a
+new adapter, a new alias, a change to an existing adapter, or a module, with a
+section for core PRs. Meet each item before you open the PR. Update this file in
+the same PR when a review expectation changes.
 
-It holds 90 review rules, 46 further checks made in review, and 45 requirements
-from the published docs that the rules do not already state, grouped by area.
-Each item has a stable id in backticks, says which PRs it applies to, and links
-the docs.prebid.org pages that state it; those pages are the canonical source.
+It covers the review rules, further checks made in review, requirements from the
+published docs, and recurring points from human reviewers' feedback, grouped by
+area. Each item has a stable id in backticks, says which PRs it applies to, and,
+where the published docs state it, links the docs.prebid.org pages, which are
+the canonical source.
 
 Read the published guide,
 [Adding a New Bidder](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html),
 first: it walks through building an adapter, and this file does not repeat it.
 This file covers the Go server; Prebid Server Java adapters follow their own
 guide.
+
+## Contents
+
+- [Which items apply](#which-items-apply)
+- [Pre-PR checklist](#pre-pr-checklist)
+- [Questions to answer in the PR description](#questions-to-answer-in-the-pr-description)
+- [Worked examples](#worked-examples)
+- [The pull request](#the-pull-request)
+- [Bidder code and registration](#bidder-code-and-registration)
+- [Bidder-info file (`static/bidder-info/<bidder>.yaml`)](#bidder-info-file-staticbidder-infobidderyaml)
+- [Aliases and white labels](#aliases-and-white-labels)
+- [Endpoint](#endpoint)
+- [Bidder params](#bidder-params)
+- [Building requests (`MakeRequests`)](#building-requests-makerequests)
+- [Handling responses (`MakeBids`)](#handling-responses-makebids)
+- [Go code](#go-code)
+- [Tests](#tests)
+- [User sync](#user-sync)
+- [Documentation (prebid.github.io)](#documentation-prebidgithubio)
+- [Core (non-adapter) PRs](#core-non-adapter-prs)
+- [Prebid Server modules](#prebid-server-modules)
 
 ## Which items apply
 
@@ -28,27 +48,52 @@ guide.
   capabilities, alias parent, bidder-info settings or keys, tests, registration
   lines, `go.mod` or `go.sum`, or core files.
 - **Every adapter PR**: the item applies whatever the PR changes.
+- **Core PRs**: the PR changes Prebid Server itself rather than an adapter (its own section).
 - **Module PRs**: the PR adds or changes a Prebid Server module (last section).
 
-## Before you open a PR
+## Pre-PR checklist
 
-Run the checks CI runs, and the adapter checks reviewers look at:
+**Files.** A new adapter adds or changes these, and nothing else:
+
+- `static/bidder-info/{bidder}.yaml`
+- `static/bidder-params/{bidder}.json`
+- `openrtb_ext/imp_{bidder}.go`
+- `adapters/{bidder}/{bidder}.go`, `{bidder}_test.go` and `params_test.go`
+- `adapters/{bidder}/{bidder}test/exemplary/*.json` and `supplemental/*.json`
+- its lines in `openrtb_ext/bidders.go` and `exchange/adapter_builders.go`
+
+An alias adds only `static/bidder-info/{alias}.yaml` with `aliasOf`, plus its
+own docs page.
+
+**Checks.** Run what CI runs, and the adapter checks reviewers look at:
 
 ```sh
 make format                                # gofmt -s -w over the source tree
 make formatcheck                           # gofmt -s check, without changes
-go vet ./adapters/<bidder>/...
-staticcheck ./adapters/<bidder>/...        # honnef.co/go/tools/cmd/staticcheck
-go test -race -cover ./adapters/<bidder>/...
-go test -cover -run '<JSON test func>' ./adapters/<bidder>/  # JSON tests' own coverage
+go vet ./adapters/{bidder}/...
+staticcheck ./adapters/{bidder}/...        # honnef.co/go/tools/cmd/staticcheck
+go test -race -cover ./adapters/{bidder}/...
+go test -cover -run TestJsonSamples ./adapters/{bidder}/   # the JSON tests' own coverage
 ./validate.sh --nofmt --cov --race 10      # what CI runs
 ```
 
-`make test adapter=<bidder>` runs one adapter's tests after `make deps`. To
-check the running server, build and start it (`go build . && ./prebid-server`),
-then check `/info/bidders/<bidder>`, `/bidders/params`, an auction at
-`/openrtb2/auction` with `test: 1` built from one of your exemplary fixtures,
-and, if you declare user sync, `/cookie_sync` naming your bidder.
+`make test adapter={bidder}` runs one adapter's tests after `make deps`.
+
+**Running server.** Build and start Prebid Server (`go build . &&
+./prebid-server`), then check `/info/bidders/{bidder}`, `/bidders/params`, an
+auction at `/openrtb2/auction` with `test: 1` built from one of your exemplary
+fixtures, and, if you declare user sync, `/cookie_sync` naming your bidder,
+followed through to `/setuid` in a browser.
+
+**PR description.** Title a new adapter "New Adapter: {Bidder}", and include:
+
+- for each endpoint you declare, `curl -i --location --request POST <endpoint>`
+  and the status line it got (an error status such as 400 is an answer; an
+  unresolved host or a 404 is not);
+- a link to the docs PR in prebid/prebid.github.io;
+- the answers to the questions in the next section that apply to your bidder;
+- if the code is largely the same as another adapter's, why the bidder is not
+  an alias of it.
 
 ## Questions to answer in the PR description
 
@@ -83,6 +128,1021 @@ saves a review round.
   maintained and widely used?
 - `same-code-as-prebidjs`: Does your bidder also have a Prebid.js adapter, and
   under which bidder code?
+
+## Worked examples
+
+These examples follow the items below for a made-up bidder. The Go code builds
+and its JSON tests pass against Prebid Server's `adapters`, `errortypes`,
+`macros`, `openrtb_ext` and `util/jsonutil` packages. Replace `example` with
+your bidder code throughout.
+
+### Bidder-info file
+
+`static/bidder-info/example.yaml`: a fixed host with the publisher id in the
+path, a shared maintainer mailbox, the company's own GVL id, the OpenRTB
+version the endpoint reads, only the platforms and media types the adapter
+handles, and both sync types with every privacy macro.
+
+```yaml
+endpoint: "https://bid.example.com/openrtb/{{.PublisherID}}"
+endpointCompression: gzip
+geoscope:
+  - global
+maintainer:
+  email: "prebid@example.com"
+gvlVendorID: 42
+openrtb:
+  version: 2.6
+modifyingVastXmlAllowed: true
+capabilities:
+  app:
+    mediaTypes:
+      - banner
+      - video
+  site:
+    mediaTypes:
+      - banner
+      - video
+userSync:
+  iframe:
+    url: "https://sync.example.com/iframe?gdpr={{.GDPR}}&gdpr_consent={{.GDPRConsent}}&us_privacy={{.USPrivacy}}&gpp={{.GPP}}&gpp_sid={{.GPPSID}}&redirect={{.RedirectURL}}"
+    userMacro: "$UID"
+  redirect:
+    url: "https://sync.example.com/redirect?gdpr={{.GDPR}}&gdpr_consent={{.GDPRConsent}}&us_privacy={{.USPrivacy}}&gpp={{.GPP}}&gpp_sid={{.GPPSID}}&redirect={{.RedirectURL}}"
+    userMacro: "$UID"
+```
+
+Leave out `gvlVendorID` if you are not on the IAB Global Vendor List,
+`openrtb.version` if the endpoint reads OpenRTB 2.5 locations, and
+`endpointCompression` if the endpoint does not accept gzip. Declare `geoscope`
+narrower than `global` if you only bid in some regions.
+
+### Params schema
+
+`static/bidder-params/example.json`: `minLength` on required strings, a
+`pattern` for a value with a known shape (it also keeps the value safe in a
+URL), `oneOf` for "one of these two", and an `enum` for a closed set.
+
+```json
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "Example Adapter Params",
+  "description": "A schema which validates params accepted by the Example adapter",
+  "type": "object",
+  "properties": {
+    "publisherId": {
+      "type": "string",
+      "description": "Publisher ID",
+      "minLength": 1,
+      "pattern": "^[0-9A-Za-z-]+$"
+    },
+    "placementId": {
+      "type": "string",
+      "description": "Placement ID",
+      "minLength": 1
+    },
+    "tagId": {
+      "type": "string",
+      "description": "Tag ID, used instead of placementId",
+      "minLength": 1
+    },
+    "inventoryType": {
+      "type": "string",
+      "description": "Inventory type",
+      "enum": ["display", "instream"]
+    }
+  },
+  "required": ["publisherId"],
+  "oneOf": [
+    { "required": ["placementId"] },
+    { "required": ["tagId"] }
+  ]
+}
+```
+
+The params struct in `openrtb_ext/imp_example.go` names the same properties,
+with `json` tags that match exactly:
+
+```go
+type ExtImpExample struct {
+	PublisherID   string `json:"publisherId"`
+	PlacementID   string `json:"placementId"`
+	TagID         string `json:"tagId"`
+	InventoryType string `json:"inventoryType"`
+}
+```
+
+`adapters/example/params_test.go` lists valid and invalid cases, including an
+empty string, a value the `pattern` refuses, a wrong type, neither and both
+`oneOf` members, and a value outside the `enum`:
+
+```go
+func TestValidParams(t *testing.T) {
+	validator, err := openrtb_ext.NewBidderParamsValidator("../../static/bidder-params")
+	if err != nil {
+		t.Fatalf("Failed to fetch the json-schemas. %v", err)
+	}
+
+	for _, validParam := range validParams {
+		if err := validator.Validate(openrtb_ext.BidderExample, json.RawMessage(validParam)); err != nil {
+			t.Errorf("Schema rejected example params: %s", validParam)
+		}
+	}
+}
+
+func TestInvalidParams(t *testing.T) {
+	validator, err := openrtb_ext.NewBidderParamsValidator("../../static/bidder-params")
+	if err != nil {
+		t.Fatalf("Failed to fetch the json-schemas. %v", err)
+	}
+
+	for _, invalidParam := range invalidParams {
+		if err := validator.Validate(openrtb_ext.BidderExample, json.RawMessage(invalidParam)); err == nil {
+			t.Errorf("Schema allowed unexpected params: %s", invalidParam)
+		}
+	}
+}
+
+var validParams = []string{
+	`{"publisherId": "pub-1", "placementId": "123"}`,
+	`{"publisherId": "pub-1", "tagId": "abc", "inventoryType": "instream"}`,
+}
+
+var invalidParams = []string{
+	``,
+	`null`,
+	`[]`,
+	`{}`,
+	`{"publisherId": ""}`,
+	`{"publisherId": "pub 1", "placementId": "123"}`,
+	`{"publisherId": 123, "placementId": "123"}`,
+	`{"publisherId": "pub-1"}`,
+	`{"publisherId": "pub-1", "placementId": ""}`,
+	`{"publisherId": "pub-1", "placementId": "123", "tagId": "abc"}`,
+	`{"publisherId": "pub-1", "placementId": "123", "inventoryType": "banner"}`,
+}
+```
+
+`openrtb_ext.BidderExample` is the constant you add to
+`openrtb_ext/bidders.go` when you register the bidder.
+
+### Adapter code
+
+`adapters/example/example.go`. The `Builder` parses the endpoint template once;
+its error line is the guide's sample.
+
+```go
+type adapter struct {
+	endpoint *template.Template
+}
+
+// Builder builds a new instance of the adapter for the given bidder with the given config.
+func Builder(bidderName openrtb_ext.BidderName, config config.Adapter, server config.Server) (adapters.Bidder, error) {
+	endpoint, err := template.New("endpointTemplate").Parse(config.Endpoint)
+	if err != nil {
+		return nil, fmt.Errorf("unable to parse endpoint url template: %v", err)
+	}
+	return &adapter{endpoint: endpoint}, nil
+}
+```
+
+`MakeRequests` decodes each imp's ext once, converts floors, and groups imps by
+the param that goes into the URL, so imps for different publishers are never
+sent with one publisher's id. Headers are built once and cloned for each
+request; the request is copied shallowly, and only its `Imp` slice is
+replaced.
+
+```go
+func (a *adapter) MakeRequests(request *openrtb2.BidRequest, reqInfo *adapters.ExtraRequestInfo) ([]*adapters.RequestData, []error) {
+	var errs []error
+	impsByPublisher := make(map[string][]openrtb2.Imp)
+	var publishers []string // keeps the request order of the groups
+
+	for i := range request.Imp {
+		imp := &request.Imp[i] // the adapter owns its imp slice, so changing the imp's own fields is safe
+		params, err := parseImpExt(imp)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if err := convertFloor(imp, reqInfo); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if _, ok := impsByPublisher[params.PublisherID]; !ok {
+			publishers = append(publishers, params.PublisherID)
+		}
+		impsByPublisher[params.PublisherID] = append(impsByPublisher[params.PublisherID], *imp)
+	}
+
+	headers := buildHeaders(request) // once per auction; cloned for each request below
+	var requests []*adapters.RequestData
+	for _, publisherID := range publishers {
+		reqCopy := *request // shallow copy; only Imp is replaced
+		reqCopy.Imp = impsByPublisher[publisherID]
+
+		body, err := jsonutil.Marshal(&reqCopy)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		uri, err := a.buildEndpoint(publisherID)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		requests = append(requests, &adapters.RequestData{
+			Method:  http.MethodPost,
+			Uri:     uri,
+			Body:    body,
+			Headers: headers.Clone(),
+			ImpIDs:  openrtb_ext.GetImpIDs(reqCopy.Imp),
+		})
+	}
+	return requests, errs
+}
+```
+
+Decode `imp.ext` once with `jsonutil`, return `BadInput` for a problem in the
+incoming imp, and remove only `imp.ext.bidder`:
+
+```go
+// parseImpExt decodes imp.ext once, returns the bidder params, and removes
+// only imp.ext.bidder, keeping gpid, tid, data and the other fields.
+func parseImpExt(imp *openrtb2.Imp) (extImpExample, error) {
+	var ext map[string]json.RawMessage
+	if err := jsonutil.Unmarshal(imp.Ext, &ext); err != nil {
+		return extImpExample{}, &errortypes.BadInput{
+			Message: fmt.Sprintf("imp %s: invalid imp.ext: %v", imp.ID, err),
+		}
+	}
+	var params extImpExample
+	if err := jsonutil.Unmarshal(ext["bidder"], &params); err != nil {
+		return extImpExample{}, &errortypes.BadInput{
+			Message: fmt.Sprintf("imp %s: invalid imp.ext.bidder: %v", imp.ID, err),
+		}
+	}
+
+	delete(ext, "bidder")
+	if len(ext) == 0 {
+		imp.Ext = nil
+		return params, nil
+	}
+	newExt, err := jsonutil.Marshal(ext)
+	if err != nil {
+		return extImpExample{}, err // an internal failure, not BadInput
+	}
+	imp.Ext = newExt
+	return params, nil
+}
+```
+
+Convert floors for an endpoint that takes them in one currency, and keep
+`bidfloorcur` in step:
+
+```go
+// convertFloor converts the imp's floor to USD, for an endpoint that takes
+// floors in USD only.
+func convertFloor(imp *openrtb2.Imp, reqInfo *adapters.ExtraRequestInfo) error {
+	if imp.BidFloor <= 0 || imp.BidFloorCur == "" || strings.EqualFold(imp.BidFloorCur, "USD") {
+		return nil
+	}
+	floor, err := reqInfo.ConvertCurrency(imp.BidFloor, imp.BidFloorCur, "USD")
+	if err != nil {
+		return err
+	}
+	imp.BidFloor = floor
+	imp.BidFloorCur = "USD"
+	return nil
+}
+```
+
+Set `Content-Type` (Prebid Server does not add it), the OpenRTB version header
+only when the bidder-info declares that version, and the device's User-Agent
+and IP, which app traffic needs:
+
+```go
+func buildHeaders(request *openrtb2.BidRequest) http.Header {
+	headers := http.Header{}
+	headers.Set("Content-Type", "application/json;charset=utf-8")
+	headers.Set("Accept", "application/json")
+	headers.Set("X-Openrtb-Version", "2.6") // only with `openrtb: version: 2.6` in the bidder-info
+
+	if request.Device != nil {
+		if request.Device.UA != "" {
+			headers.Set("User-Agent", request.Device.UA)
+		}
+		if request.Device.IP != "" {
+			headers.Set("X-Forwarded-For", request.Device.IP)
+		} else if request.Device.IPv6 != "" {
+			headers.Set("X-Forwarded-For", request.Device.IPv6)
+		}
+	}
+	return headers
+}
+```
+
+Escape param values before they go into the endpoint template (Go's
+`text/template` does not escape them), and add query parameters with
+`url.Values`:
+
+```go
+// buildEndpoint fills the endpoint template, for example
+// "https://bid.example.com/openrtb/{{.PublisherID}}", escaping the value
+// first, and adds an optional query parameter with url.Values.
+func (a *adapter) buildEndpoint(publisherID string) (string, error) {
+	endpoint, err := macros.ResolveMacros(a.endpoint, macros.EndpointTemplateParams{
+		PublisherID: url.PathEscape(publisherID),
+	})
+	if err != nil {
+		return "", err
+	}
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return "", err
+	}
+	query := u.Query()
+	query.Set("src", "prebid-server")
+	u.RawQuery = query.Encode()
+	return u.String(), nil
+}
+```
+
+`MakeBids` uses the core status helpers and returns their typed errors as they
+are, unmarshals with `jsonutil`, keeps the USD default unless the response sets
+`cur`, ranges over every seatbid, takes each bid's type from `mtype`, and
+reports a bad bid without dropping the others:
+
+```go
+func (a *adapter) MakeBids(request *openrtb2.BidRequest, requestData *adapters.RequestData, responseData *adapters.ResponseData) (*adapters.BidderResponse, []error) {
+	if adapters.IsResponseStatusCodeNoContent(responseData) {
+		return nil, nil
+	}
+	if err := adapters.CheckResponseStatusCodeForErrors(responseData); err != nil {
+		return nil, []error{err} // already a BadInput (400) or BadServerResponse
+	}
+
+	var response openrtb2.BidResponse
+	if err := jsonutil.Unmarshal(responseData.Body, &response); err != nil {
+		return nil, []error{&errortypes.BadServerResponse{
+			Message: fmt.Sprintf("invalid response body: %v", err),
+		}}
+	}
+
+	bidResponse := adapters.NewBidderResponseWithBidsCapacity(len(request.Imp))
+	if response.Cur != "" {
+		bidResponse.Currency = response.Cur // the default is USD
+	}
+
+	var errs []error
+	for i := range response.SeatBid {
+		seatBid := &response.SeatBid[i]
+		for j := range seatBid.Bid {
+			bid := &seatBid.Bid[j]
+			bidType, err := getBidType(bid)
+			if err != nil {
+				errs = append(errs, err) // report it, keep the other bids
+				continue
+			}
+			bidResponse.Bids = append(bidResponse.Bids, &adapters.TypedBid{
+				Bid:     bid,
+				BidType: bidType,
+			})
+		}
+	}
+	return bidResponse, errs
+}
+
+func getBidType(bid *openrtb2.Bid) (openrtb_ext.BidType, error) {
+	switch bid.MType {
+	case openrtb2.MarkupBanner:
+		return openrtb_ext.BidTypeBanner, nil
+	case openrtb2.MarkupVideo:
+		return openrtb_ext.BidTypeVideo, nil
+	case openrtb2.MarkupAudio:
+		return openrtb_ext.BidTypeAudio, nil
+	case openrtb2.MarkupNative:
+		return openrtb_ext.BidTypeNative, nil
+	default:
+		return "", &errortypes.BadServerResponse{
+			Message: fmt.Sprintf("bid %s for imp %s: unsupported mtype %d", bid.ID, bid.ImpID, bid.MType),
+		}
+	}
+}
+```
+
+### Tests and fixtures
+
+`adapters/example/example_test.go` builds the adapter through `Builder` with an
+obviously fake endpoint, runs the JSON tests, and checks a malformed template:
+
+```go
+func TestJsonSamples(t *testing.T) {
+	bidder, buildErr := Builder(openrtb_ext.BidderExample, config.Adapter{
+		Endpoint: "https://test.endpoint.example/openrtb/{{.PublisherID}}",
+	}, config.Server{ExternalUrl: "http://hosturl.com", GvlID: 1, DataCenter: "2"})
+	if buildErr != nil {
+		t.Fatalf("Builder returned unexpected error %v", buildErr)
+	}
+
+	adapterstest.RunJSONBidderTest(t, "exampletest", bidder)
+}
+
+func TestEndpointTemplateMalformed(t *testing.T) {
+	_, buildErr := Builder(openrtb_ext.BidderExample, config.Adapter{
+		Endpoint: "{{Malformed}}",
+	}, config.Server{ExternalUrl: "http://hosturl.com", GvlID: 1, DataCenter: "2"})
+
+	assert.Error(t, buildErr)
+}
+```
+
+Fixture layout. Each exemplary file covers one declared platform and media
+type, and each supplemental file covers one path, named for it:
+
+```text
+adapters/example/exampletest/
+  exemplary/
+    banner-site.json                 one per declared platform and media type:
+    banner-app.json                  banner, video, audio and native on site,
+    video-site.json                  app and dooh, as the bidder-info declares
+    video-app.json
+    multi-imp-two-publishers.json    two imps with different ids and params
+  supplemental/
+    mixed-valid-and-invalid-bids.json   one bid kept, one refused; non-USD cur
+    floor-converted-to-usd.json
+    invalid-imp-ext.json             imp.ext that is not an object
+    invalid-imp-ext-bidder.json      imp.ext.bidder that is not an object
+    invalid-response-body.json
+    status-204.json
+    status-400.json
+    status-500.json
+```
+
+`exemplary/banner-site.json`: the request as Prebid Server sends it, the
+request the adapter builds (URI, headers, body and imp ids), the mock response
+with `mtype` and `cur` as the live endpoint sends them, and the expected bids.
+
+```json
+{
+  "mockBidRequest": {
+    "id": "test-request-id",
+    "site": {
+      "page": "https://publisher.example/page",
+      "publisher": {
+        "id": "site-publisher"
+      }
+    },
+    "device": {
+      "ua": "test-user-agent",
+      "ip": "123.123.123.123"
+    },
+    "imp": [
+      {
+        "id": "test-imp-id",
+        "banner": {
+          "format": [
+            {
+              "w": 300,
+              "h": 250
+            }
+          ]
+        },
+        "ext": {
+          "bidder": {
+            "publisherId": "pub-1",
+            "placementId": "placement-1"
+          }
+        }
+      }
+    ]
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://test.endpoint.example/openrtb/pub-1?src=prebid-server",
+        "headers": {
+          "Content-Type": [
+            "application/json;charset=utf-8"
+          ],
+          "Accept": [
+            "application/json"
+          ],
+          "X-Openrtb-Version": [
+            "2.6"
+          ],
+          "User-Agent": [
+            "test-user-agent"
+          ],
+          "X-Forwarded-For": [
+            "123.123.123.123"
+          ]
+        },
+        "body": {
+          "id": "test-request-id",
+          "site": {
+            "page": "https://publisher.example/page",
+            "publisher": {
+              "id": "site-publisher"
+            }
+          },
+          "device": {
+            "ua": "test-user-agent",
+            "ip": "123.123.123.123"
+          },
+          "imp": [
+            {
+              "id": "test-imp-id",
+              "banner": {
+                "format": [
+                  {
+                    "w": 300,
+                    "h": 250
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "impIDs": [
+          "test-imp-id"
+        ]
+      },
+      "mockResponse": {
+        "status": 200,
+        "body": {
+          "id": "test-request-id",
+          "cur": "USD",
+          "seatbid": [
+            {
+              "bid": [
+                {
+                  "id": "bid-1",
+                  "impid": "test-imp-id",
+                  "price": 0.5,
+                  "adm": "<div>ad</div>",
+                  "crid": "creative-1",
+                  "w": 300,
+                  "h": 250,
+                  "mtype": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expectedBidResponses": [
+    {
+      "currency": "USD",
+      "bids": [
+        {
+          "bid": {
+            "id": "bid-1",
+            "impid": "test-imp-id",
+            "price": 0.5,
+            "adm": "<div>ad</div>",
+            "crid": "creative-1",
+            "w": 300,
+            "h": 250,
+            "mtype": 1
+          },
+          "type": "banner"
+        }
+      ]
+    }
+  ]
+}
+```
+
+`exemplary/multi-imp-two-publishers.json`: an app request whose two imps name
+different publishers, so the adapter makes two requests; the second answers
+204.
+
+```json
+{
+  "mockBidRequest": {
+    "id": "test-request-id",
+    "app": {
+      "bundle": "com.example.app",
+      "publisher": {
+        "id": "app-publisher"
+      }
+    },
+    "imp": [
+      {
+        "id": "imp-1",
+        "video": {
+          "mimes": [
+            "video/mp4"
+          ],
+          "w": 640,
+          "h": 480
+        },
+        "ext": {
+          "bidder": {
+            "publisherId": "pub-1"
+          }
+        }
+      },
+      {
+        "id": "imp-2",
+        "video": {
+          "mimes": [
+            "video/mp4"
+          ],
+          "w": 640,
+          "h": 480
+        },
+        "ext": {
+          "bidder": {
+            "publisherId": "pub-2"
+          }
+        }
+      }
+    ]
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://test.endpoint.example/openrtb/pub-1?src=prebid-server",
+        "body": {
+          "id": "test-request-id",
+          "app": {
+            "bundle": "com.example.app",
+            "publisher": {
+              "id": "app-publisher"
+            }
+          },
+          "imp": [
+            {
+              "id": "imp-1",
+              "video": {
+                "mimes": [
+                  "video/mp4"
+                ],
+                "w": 640,
+                "h": 480
+              }
+            }
+          ]
+        },
+        "impIDs": [
+          "imp-1"
+        ]
+      },
+      "mockResponse": {
+        "status": 200,
+        "body": {
+          "id": "test-request-id",
+          "seatbid": [
+            {
+              "bid": [
+                {
+                  "id": "bid-1",
+                  "impid": "imp-1",
+                  "price": 1.25,
+                  "adm": "<VAST version=\"4.0\"></VAST>",
+                  "crid": "creative-1",
+                  "mtype": 2
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expectedRequest": {
+        "uri": "https://test.endpoint.example/openrtb/pub-2?src=prebid-server",
+        "body": {
+          "id": "test-request-id",
+          "app": {
+            "bundle": "com.example.app",
+            "publisher": {
+              "id": "app-publisher"
+            }
+          },
+          "imp": [
+            {
+              "id": "imp-2",
+              "video": {
+                "mimes": [
+                  "video/mp4"
+                ],
+                "w": 640,
+                "h": 480
+              }
+            }
+          ]
+        },
+        "impIDs": [
+          "imp-2"
+        ]
+      },
+      "mockResponse": {
+        "status": 204,
+        "body": {}
+      }
+    }
+  ],
+  "expectedBidResponses": [
+    {
+      "currency": "USD",
+      "bids": [
+        {
+          "bid": {
+            "id": "bid-1",
+            "impid": "imp-1",
+            "price": 1.25,
+            "adm": "<VAST version=\"4.0\"></VAST>",
+            "crid": "creative-1",
+            "mtype": 2
+          },
+          "type": "video"
+        }
+      ]
+    }
+  ]
+}
+```
+
+`supplemental/mixed-valid-and-invalid-bids.json`: a response in EUR with one
+bid the adapter keeps and one with an unknown `mtype`, which it reports and
+drops.
+
+```json
+{
+  "mockBidRequest": {
+    "id": "test-request-id",
+    "site": {
+      "page": "https://publisher.example/page"
+    },
+    "imp": [
+      {
+        "id": "imp-1",
+        "banner": {
+          "format": [
+            {
+              "w": 300,
+              "h": 250
+            }
+          ]
+        },
+        "ext": {
+          "bidder": {
+            "publisherId": "pub-1"
+          }
+        }
+      },
+      {
+        "id": "imp-2",
+        "banner": {
+          "format": [
+            {
+              "w": 728,
+              "h": 90
+            }
+          ]
+        },
+        "ext": {
+          "bidder": {
+            "publisherId": "pub-1"
+          }
+        }
+      }
+    ]
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://test.endpoint.example/openrtb/pub-1?src=prebid-server",
+        "body": {
+          "id": "test-request-id",
+          "site": {
+            "page": "https://publisher.example/page"
+          },
+          "imp": [
+            {
+              "id": "imp-1",
+              "banner": {
+                "format": [
+                  {
+                    "w": 300,
+                    "h": 250
+                  }
+                ]
+              }
+            },
+            {
+              "id": "imp-2",
+              "banner": {
+                "format": [
+                  {
+                    "w": 728,
+                    "h": 90
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "impIDs": [
+          "imp-1",
+          "imp-2"
+        ]
+      },
+      "mockResponse": {
+        "status": 200,
+        "body": {
+          "id": "test-request-id",
+          "cur": "EUR",
+          "seatbid": [
+            {
+              "bid": [
+                {
+                  "id": "bid-1",
+                  "impid": "imp-1",
+                  "price": 0.5,
+                  "adm": "<div>ad</div>",
+                  "crid": "creative-1",
+                  "mtype": 1
+                }
+              ]
+            },
+            {
+              "bid": [
+                {
+                  "id": "bid-2",
+                  "impid": "imp-2",
+                  "price": 0.7,
+                  "adm": "<div>ad</div>",
+                  "crid": "creative-2",
+                  "mtype": 7
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expectedBidResponses": [
+    {
+      "currency": "EUR",
+      "bids": [
+        {
+          "bid": {
+            "id": "bid-1",
+            "impid": "imp-1",
+            "price": 0.5,
+            "adm": "<div>ad</div>",
+            "crid": "creative-1",
+            "mtype": 1
+          },
+          "type": "banner"
+        }
+      ]
+    }
+  ],
+  "expectedMakeBidsErrors": [
+    {
+      "value": "bid bid-2 for imp imp-2: unsupported mtype 7",
+      "comparison": "literal"
+    }
+  ]
+}
+```
+
+`supplemental/floor-converted-to-usd.json`: the request carries its own
+conversion rates in `ext.prebid.currency`, which the JSON test framework hands
+to the adapter.
+
+```json
+{
+  "mockBidRequest": {
+    "id": "test-request-id",
+    "site": {
+      "page": "https://publisher.example/page"
+    },
+    "imp": [
+      {
+        "id": "imp-1",
+        "banner": {
+          "format": [
+            {
+              "w": 300,
+              "h": 250
+            }
+          ]
+        },
+        "bidfloor": 2,
+        "bidfloorcur": "EUR",
+        "ext": {
+          "bidder": {
+            "publisherId": "pub-1"
+          }
+        }
+      }
+    ],
+    "ext": {
+      "prebid": {
+        "currency": {
+          "rates": {
+            "EUR": {
+              "USD": 1.5
+            }
+          },
+          "usepbsrates": false
+        }
+      }
+    }
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://test.endpoint.example/openrtb/pub-1?src=prebid-server",
+        "body": {
+          "id": "test-request-id",
+          "site": {
+            "page": "https://publisher.example/page"
+          },
+          "imp": [
+            {
+              "id": "imp-1",
+              "banner": {
+                "format": [
+                  {
+                    "w": 300,
+                    "h": 250
+                  }
+                ]
+              },
+              "bidfloor": 3,
+              "bidfloorcur": "USD"
+            }
+          ],
+          "ext": {
+            "prebid": {
+              "currency": {
+                "rates": {
+                  "EUR": {
+                    "USD": 1.5
+                  }
+                },
+                "usepbsrates": false
+              }
+            }
+          }
+        },
+        "impIDs": [
+          "imp-1"
+        ]
+      },
+      "mockResponse": {
+        "status": 204,
+        "body": {}
+      }
+    }
+  ],
+  "expectedBidResponses": []
+}
+```
+
+`supplemental/invalid-imp-ext.json`: an error path, matched with a regular
+expression because the decoder's text is not the adapter's.
+
+```json
+{
+  "mockBidRequest": {
+    "id": "test-request-id",
+    "site": {
+      "page": "https://publisher.example/page"
+    },
+    "imp": [
+      {
+        "id": "imp-1",
+        "banner": {
+          "format": [
+            {
+              "w": 300,
+              "h": 250
+            }
+          ]
+        },
+        "ext": "not-an-object"
+      }
+    ]
+  },
+  "expectedMakeRequestsErrors": [
+    {
+      "value": "imp imp-1: invalid imp.ext: .*",
+      "comparison": "regex"
+    }
+  ]
+}
+```
 
 ## The pull request
 
@@ -152,6 +1212,17 @@ What the published docs also require:
   change your adapter's files. Docs:
   [bidder guide, optional code update notification](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#optional-code-update-notification).
 
+What reviewers also ask for:
+
+- `review-java-parity` (new adapters, changes to request code or response code):
+  If the bidder also has a Prebid Server Java adapter, say in the PR whether a
+  matching Java PR is planned, and keep the two adapters' behaviour the same.
+- `review-bidder-removal` (changes to registration lines or an alias's parent):
+  Removing or renaming a bidder, or turning a standalone bidder into an alias,
+  is a breaking change and waits for a major release. A removal also adds the
+  bidder to the map of removed bidders in `exchange/adapter_util.go` and deletes
+  its bidder-info file.
+
 ## Bidder code and registration
 
 - `bidder-code-six-char-unique` (new adapters, aliases, changes to registration
@@ -219,7 +1290,8 @@ What the published docs also require:
 - `maintainer-email-verified` (new adapters, aliases, changes to the
   maintainer): Make sure the maintainer mailbox receives mail from outside your
   company and that someone answers it: the maintainers write to it to confirm it
-  works, and expect a reply. Docs:
+  works, and expect a reply. An unanswered maintainer mailbox is one of the most
+  common causes of long review waits. Docs:
   [module rules, global module rules](https://docs.prebid.org/dev-docs/module-rules.html#global-module-rules),
   [bidder guide, support and maintenance](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#support-and-maintenance).
 - `gvl-id-listed` (new adapters, aliases, changes to the GVL id): If you declare
@@ -287,6 +1359,19 @@ What the published docs also require:
   [Java bidder guide, multiformat](https://docs.prebid.org/prebid-server/developers/add-new-bidder-java.html#multiformat),
   [bidder guide, user documentation](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#user-documentation).
 
+What reviewers also ask for:
+
+- `review-capabilities-consistent` (new adapters, changes to capabilities or
+  request code): Declare exactly the media types and platforms the adapter
+  handles: handle none it does not declare, and make every declared one work in
+  code (for app, read `App.Publisher` and the other app fields as well as
+  `Site.Publisher`) and have an exemplary test (an app fixture has no `site`
+  object). Prebid Server removes undeclared media types before calling the
+  adapter, so supporting a new media type needs its bidder-info entry.
+- `review-alias-gvl-own` (aliases, changes to the GVL id): Prebid Server does
+  not give an alias its parent's GVL id. If an alias needs one, declare
+  `gvlVendorID` in the alias's own bidder-info.
+
 ## Aliases and white labels
 
 - `white-label-is-alias` (new adapters): If your adapter is essentially a copy
@@ -316,7 +1401,9 @@ Also checked in review:
 - `endpoint-reachable` (new adapters, aliases, changes to the endpoint): Make
   every endpoint you declare live: it answers a plain POST (`curl -i --location
   --request POST <endpoint>`). An error status such as 400 counts as an answer;
-  an unresolvable host or a 404 does not.
+  an unresolvable host or a 404 does not. Check this before asking for review:
+  an endpoint that does not answer is one of the most common causes of long
+  review waits.
 - `auction-reaches-bidder` (new adapters, aliases, changes to the endpoint,
   request code or an alias's parent): Make sure a simple auction sent through
   Prebid Server reaches your bidder's server. An error status or a 204 with no
@@ -415,6 +1502,14 @@ What the published docs also require:
   service that cannot bid belongs in another kind of module. Docs:
   [module rules, bidder adapter rules](https://docs.prebid.org/dev-docs/module-rules.html#bidder-adapter-rules).
 
+What reviewers also ask for:
+
+- `review-url-escaping` (new adapters, changes to the endpoint, request code or
+  params): Do not concatenate param values into a URL. Use the endpoint
+  template's macros for fixed slots and `url.Values` for query parameters,
+  escape anything publishers supply or constrain it with a schema `pattern`, and
+  keep conditional logic out of endpoint templates (build those parts in code).
+
 ## Bidder params
 
 - `params-schema-matches-struct` (new adapters, changes to params): Make the
@@ -472,6 +1567,20 @@ What the published docs also require:
   [module rules, bidder adapter rules](https://docs.prebid.org/dev-docs/module-rules.html#bidder-adapter-rules),
   [bidder guide, respect the rules](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#respect-the-rules).
 
+What reviewers also ask for:
+
+- `review-params-schema-design` (new adapters, changes to params): Make the
+  params schema the one place params are validated: `minLength: 1` on required
+  strings, `enum` for closed sets, a correct `pattern` for known formats, and
+  `oneOf` or `anyOf` when one of several params is required. Make `required`
+  match what the code needs, keep types and names the same as the Prebid.js
+  adapter and the docs page (a schema failure rejects the whole request), and
+  keep descriptions accurate.
+- `review-request-ext` (new adapters, changes to request code): Take
+  bidder-specific inputs from `imp.ext.bidder` params, not from new
+  bidder-specific fields in `request.ext`, and reuse the `openrtb_ext` request
+  and user ext types rather than declaring your own.
+
 ## Building requests (`MakeRequests`)
 
 - `no-redundant-param-checks` (new adapters, changes to request code): Do not
@@ -499,7 +1608,8 @@ What the published docs also require:
   code): Do not modify data shared with other adapters. Your adapter receives a
   shallow copy of the request with its own copy of the imp slice, so the objects
   reached through them (such as `imp.Banner` or `request.Site`) are shared: copy
-  one before you change it. Docs:
+  one before you change it. The usual cases are `request.Site`, `request.App`,
+  their `Publisher`, and `imp.Banner` with its formats. Docs:
   [bidder guide, makerequests](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#makerequests).
 - `request-content-type` (new adapters, changes to request code): Set
   `Content-Type` on your requests (`application/json;charset=utf-8` for an
@@ -545,6 +1655,31 @@ What the published docs also require:
   [bidder guide, respect the rules](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#respect-the-rules),
   [module rules, bidder adapter rules](https://docs.prebid.org/dev-docs/module-rules.html#bidder-adapter-rules).
 
+What reviewers also ask for:
+
+- `review-core-guarantees` (new adapters, changes to request code or response
+  code): Why the `no-check-*` and `no-redundant-param-checks` items hold: before
+  calling the adapter, Prebid Server validates params against the schema,
+  guarantees at least one valid imp, removes undeclared media types and
+  platforms, validates the endpoint at startup and handles empty responses, and
+  `range` already handles nil and empty slices. So do not guard `Imp[0]`,
+  re-validate params at run time or check for empty seatbids, even when a
+  generic code review suggests it; range over imps and seatbids instead of
+  indexing them.
+- `review-multi-imp-params` (new adapters, changes to request code or params):
+  When a bidder param ends up in the URL or at request level, decide what
+  happens when imps disagree: group imps by that value and send one request per
+  group, or return `BadInput` for the imps that do not match. Never silently use
+  the first or last imp's value. When splitting per imp, copy the request inside
+  the loop.
+- `review-headers` (new adapters, changes to request code): Build a fresh
+  `http.Header` for every `RequestData`. If you send `X-Openrtb-Version`, make
+  it match `openrtb.version` in the bidder-info.
+- `review-imp-ext-passthrough` (new adapters, changes to request code): If your
+  endpoint should not receive `imp.ext.bidder`, delete only that key. Keep the
+  other `imp.ext` fields (`gpid`, `tid`, `data` and the allowed `prebid`
+  fields), and do not overwrite `imp.ext` wholesale.
+
 ## Handling responses (`MakeBids`)
 
 - `no-check-empty-response` (new adapters, changes to request code or response
@@ -552,7 +1687,8 @@ What the published docs also require:
   Server core handles that case.
 - `makebids-every-seatbid` (new adapters, changes to response code): Read every
   seatbid in your server's response. Reading only the first, or refusing a
-  response with more than one, drops or refuses bids.
+  response with more than one, drops or refuses bids. Range over the seatbids
+  rather than indexing `SeatBid[0]`.
 - `burl-auction-price` (new adapters, changes to request code or response code):
   If you substitute `${AUCTION_PRICE}` in `adm` and `nurl`, substitute it in
   `burl` too. Docs:
@@ -608,6 +1744,24 @@ What the published docs also require:
   [bidder guide, metadata](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#metadata),
   [module rules, bidder adapter rules](https://docs.prebid.org/dev-docs/module-rules.html#bidder-adapter-rules).
 
+What reviewers also ask for:
+
+- `review-bid-type-mtype` (new adapters, changes to response code): Set each
+  bid's type from `bid.MType` (1 banner, 2 video, 3 audio, 4 native), and return
+  a `BadServerResponse` for a missing or unsupported value while keeping the
+  other bids. Do not hard-code a type or default to banner. If the endpoint
+  cannot send `mtype`, fall back to the imp's media type only when the imp has
+  exactly one format, and validate any `ext.prebid.type` you read with
+  `openrtb_ext.ParseBidType`. Add supplemental fixtures for a missing `mtype`,
+  an unsupported one, and a mixed valid and invalid response.
+- `review-currency-floors` (new adapters, changes to request code or response
+  code): `adapters.NewBidderResponse` and its variants already set the currency
+  to USD: copy the response's `cur` only when it is not empty. If the adapter
+  changes floors, convert them with `reqInfo.ConvertCurrency`, set `bidfloorcur`
+  to match, and on a conversion error skip that imp with an error rather than
+  failing the request. Include at least one fixture with a response currency
+  other than USD.
+
 ## Go code
 
 - `use-jsonutil` (new adapters, changes to request code or response code):
@@ -621,7 +1775,8 @@ What the published docs also require:
   [bidder guide, create your adapter](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#create-your-adapter).
 - `errors-returned-with-bids` (new adapters, changes to request code or response
   code): Return your errors together with the bids you could build; drop
-  neither.
+  neither. One bad bid or imp must not discard the rest: skip it with an error
+  and keep the others.
 - `error-construction` (new adapters, changes to request code or response code):
   Build errors with `errors.New` for fixed text and `fmt.Errorf` for formatted
   text, using `%w` when wrapping another error. The error lines of the guide's
@@ -631,7 +1786,9 @@ What the published docs also require:
 - `use-core-helpers` (new adapters, changes to request code or response code):
   Use the helpers Prebid Server provides instead of your own versions, such as
   `adapters.CheckResponseStatusCodeForErrors`,
-  `adapters.IsResponseStatusCodeNoContent` and `openrtb_ext.GetImpIDs`.
+  `adapters.IsResponseStatusCodeNoContent` and `openrtb_ext.GetImpIDs`. Return
+  the error `adapters.CheckResponseStatusCodeForErrors` gives as it is, rather
+  than replacing it with your own.
 - `current-major-imports` (new adapters, changes to request code or response
   code): Import Prebid Server packages from the module's current major version
   path, as `go.mod` names it (`github.com/prebid/prebid-server/vN/...`).
@@ -645,6 +1802,31 @@ Also checked in review:
   tests): Make your adapter's tests pass under `-race`, with no network and with
   only a temporary folder writable.
 
+What reviewers also ask for:
+
+- `review-error-types` (new adapters, changes to request code or response code):
+  Return errors as `errortypes` values: `BadInput` for a problem with the
+  incoming request or imp, `BadServerResponse` for a response the adapter cannot
+  use (a bad body, an unknown `mtype`, an unknown imp id). Do not label marshal
+  failures or other internal errors `BadInput`.
+- `review-error-messages` (new adapters, changes to request code or response
+  code): Start error strings in lower case with no trailing punctuation, include
+  the underlying error's text and the imp id (not a loop index) where relevant,
+  say what actually failed, and give each failure its own message.
+- `review-go-style` (new adapters, changes to request code, response code or
+  tests): Follow standard Go conventions: lower-case unexported names and
+  package names, short receivers (`a *adapter`), `_` for unused params, the `ID`
+  initialism, no shadowing of parameters or packages, no `else` after a
+  `return`, `http.MethodPost` and named constants instead of literals, single
+  pointers, and `ptrutil.ToPtr`. Remove commented-out code, debug output, TODOs,
+  stray files and comments that restate the code, and end files with a newline.
+- `review-go-performance` (new adapters, changes to request code or response
+  code): Do not copy `openrtb2.Imp`, `SeatBid` or `Bid` values in loops: take
+  pointers (`&s[i]` or `iterutil.SlicePointerValues`). Do work that does not
+  depend on the imp (headers, request-level fields) once, decode `imp.ext` once,
+  preallocate result slices of known size, look bids up by imp id with a map,
+  and do not allocate error slices up front.
+
 ## Tests
 
 - `json-tests-pass` (new adapters, changes to request code, response code or
@@ -657,7 +1839,10 @@ Also checked in review:
 - `json-framework-coverage` (new adapters, changes to tests, request code or
   response code): Get your coverage from JSON framework tests
   (`adapterstest.RunJSONBidderTest`) wherever possible. Lines that only Go unit
-  tests reach do not count as covered, though the unit tests may stay. Docs:
+  tests reach do not count as covered, though the unit tests may stay. For each
+  uncovered path, add a supplemental fixture named for it (such as
+  `status-204.json` or `invalid-imp-ext.json`); the framework also checks that
+  the adapter leaves shared memory unchanged. Docs:
   [bidder guide, adapter code tests](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#adapter-code-tests).
 - `paths-covered-except-marshal` (new adapters, changes to tests, request code
   or response code): Give your adapter's normal paths sensible coverage in JSON
@@ -676,7 +1861,7 @@ Also checked in review:
 - `consistent-fixtures` (new adapters, changes to tests): Make each JSON fixture
   match what it claims to test: its name says what it tests, an app request has
   no site object, a multi-imp test has several imps, currencies agree, and no
-  test duplicates another. Docs:
+  test duplicates another. Remove unused fixture folders. Docs:
   [bidder guide, adapter code tests](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#adapter-code-tests).
 - `fixtures-run` (new adapters, changes to tests): Make every JSON file under
   your adapter's test folder a fixture the JSON framework runs, or one a Go test
@@ -752,6 +1937,19 @@ What the published docs also require:
   contributing guide, `docs/developers/contributing.md`, asks for 90% of changed
   code); check it with `./scripts/coverage.sh --html`. Docs:
   [bidder guide, adapter code tests](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#adapter-code-tests).
+
+What reviewers also ask for:
+
+- `review-multi-imp-exemplary` (new adapters, changes to tests): Include an
+  exemplary fixture with at least two imps that have different ids, and
+  different param values where params affect the request, so the expected
+  requests differ.
+- `review-go-test-style` (new adapters, changes to tests): Keep the adapter's
+  `_test.go` to the builder check and `RunJSONBidderTest` (given the
+  `<bidder>test` folder), plus unit tests only for what fixtures cannot reach.
+  Use testify assertions. Use synthetic data in fixtures, never captured
+  production responses or tokens, and add no benchmark or extra doc files to the
+  adapter folder.
 
 ## User sync
 
@@ -892,6 +2090,39 @@ What the published docs also require:
   GDPR support lists its parent's GVL id on its page, with the company name in
   parentheses (for example `gvl_id: 14 (adkernel)`). Docs:
   [bidder guide, aliasing an adapter](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#aliasing-an-adapter).
+
+## Core (non-adapter) PRs
+
+- `core-tests-every-branch` (core PRs): Test every new branch: nil, empty and
+  malformed input, each error return, and boundaries such as limits and refresh
+  intervals. Use the time mock rather than the real clock.
+- `core-config-defaults` (core PRs): Set defaults for new config in
+  `SetupViper`, and update `TestDefaults` and `TestFullConfig`. Make behaviour
+  host-configurable, with environment-variable support, rather than hard-coded.
+- `core-metrics` (core PRs): Keep metric label cardinality low, let hosts
+  disable new metrics, follow the existing Prometheus naming, and make failures
+  alertable.
+- `core-concurrency` (core PRs): Read shared state only under its lock, do not
+  export methods that hold a lock while calling out, shut goroutines down
+  cleanly, and set timeouts on outbound HTTP using the shared transport from the
+  dependencies.
+- `core-reuse-utilities` (core PRs): Reuse the project's utilities (`ptrutil`,
+  `timeutil`, `iterutil`, `jsonutil`, existing transports and caches) instead of
+  writing new helpers; iterate by pointer and avoid unmarshalling and
+  re-marshalling.
+- `core-backwards-compat` (core PRs): A default that changes behaviour is a
+  breaking change and waits for a major release; prefer optional (pointer)
+  config so hosts are not broken.
+- `core-go-version` (core PRs): Support the two latest Go releases, and keep the
+  Dockerfile, the workflows and `go.mod` in step.
+- `core-naming-and-tests` (core PRs): Follow existing names (`Nil…` for no-op
+  implementations, `Name()` not `GetName()`, units in names such as `…Seconds`).
+  Write table tests with kebab-case `name` fields, obviously fake bidder names
+  such as `bidder1`, and testify assertions. Godoc comments start with the name;
+  remove comments that restate the code.
+- `core-errors-and-scope` (core PRs): Do not ignore errors, do not treat absent
+  optional data as an error, make config construction errors fatal, and keep
+  runtime or tooling upgrades apart from unrelated refactors.
 
 ## Prebid Server modules
 
