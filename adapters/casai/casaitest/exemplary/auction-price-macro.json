@@ -1,0 +1,127 @@
+{
+  "mockBidRequest": {
+    "id": "test-request-id",
+    "device": {
+      "ua": "test-user-agent",
+      "ip": "123.123.123.123"
+    },
+    "site": {
+      "domain": "example.com",
+      "page": "https://example.com/article"
+    },
+    "imp": [
+      {
+        "id": "imp-1",
+        "banner": {
+          "format": [
+            {
+              "w": 300,
+              "h": 250
+            }
+          ]
+        },
+        "ext": {
+          "bidder": {
+            "supplyId": "test-supply-id",
+            "region": "us"
+          }
+        }
+      }
+    ]
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://us-test-supply-id.test.endpoint.com/?supplyId=test-supply-id",
+        "headers": {
+          "Content-Type": [
+            "application/json;charset=utf-8"
+          ],
+          "Accept": [
+            "application/json"
+          ]
+        },
+        "impIDs": [
+          "imp-1"
+        ],
+        "body": {
+          "id": "test-request-id",
+          "device": {
+            "ua": "test-user-agent",
+            "ip": "123.123.123.123"
+          },
+          "site": {
+            "domain": "example.com",
+            "page": "https://example.com/article"
+          },
+          "imp": [
+            {
+              "id": "imp-1",
+              "banner": {
+                "format": [
+                  {
+                    "w": 300,
+                    "h": 250
+                  }
+                ]
+              }
+            }
+          ],
+          "cur": [
+            "USD"
+          ]
+        }
+      },
+      "mockResponse": {
+        "status": 200,
+        "body": {
+          "id": "test-request-id",
+          "cur": "USD",
+          "seatbid": [
+            {
+              "seat": "MTAw",
+              "bid": [
+                {
+                  "id": "bid-imp-1",
+                  "impid": "imp-1",
+                  "price": 1.23456,
+                  "adm": "https://t.example.com/eventTracker?sp=${AUCTION_PRICE}&h=1%3Cimg%20src%3D%22t%3Fsp%3D%24%7BAUCTION_PRICE%7D%22%3E",
+                  "crid": "crid-1",
+                  "adomain": [
+                    "advertiser.com"
+                  ],
+                  "mtype": 1,
+                  "nurl": "https://t.example.com/eventTracker?sp=${AUCTION_PRICE}&h=1",
+                  "burl": "https://t.example.com/eventTracker?sp=${AUCTION_PRICE}&h=1"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expectedBidResponses": [
+    {
+      "currency": "USD",
+      "bids": [
+        {
+          "bid": {
+            "id": "bid-imp-1",
+            "impid": "imp-1",
+            "price": 1.23456,
+            "adm": "https://t.example.com/eventTracker?sp=1.23456&h=1%3Cimg%20src%3D%22t%3Fsp%3D1.23456%22%3E",
+            "crid": "crid-1",
+            "adomain": [
+              "advertiser.com"
+            ],
+            "mtype": 1,
+            "nurl": "https://t.example.com/eventTracker?sp=1.23456&h=1",
+            "burl": "https://t.example.com/eventTracker?sp=1.23456&h=1"
+          },
+          "type": "banner"
+        }
+      ]
+    }
+  ]
+}

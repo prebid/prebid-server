@@ -1,0 +1,172 @@
+{
+  "mockBidRequest": {
+    "id": "test-request-id",
+    "device": {
+      "ua": "test-user-agent",
+      "ip": "123.123.123.123"
+    },
+    "site": {
+      "domain": "example.com",
+      "page": "https://example.com/article"
+    },
+    "imp": [
+      {
+        "id": "imp-1",
+        "banner": {
+          "format": [
+            {
+              "w": 300,
+              "h": 250
+            }
+          ]
+        },
+        "bidfloor": 1.5,
+        "bidfloorcur": "EUR",
+        "ext": {
+          "bidder": {
+            "supplyId": "test-supply-id",
+            "region": "us"
+          }
+        }
+      },
+      {
+        "id": "imp-2",
+        "banner": {
+          "format": [
+            {
+              "w": 300,
+              "h": 250
+            }
+          ]
+        },
+        "ext": {
+          "bidder": {
+            "supplyId": "test-supply-id",
+            "region": "us"
+          }
+        }
+      }
+    ],
+    "ext": {
+      "prebid": {
+        "currency": {
+          "rates": {
+            "GBP": {
+              "USD": 2
+            }
+          },
+          "usepbsrates": false
+        }
+      }
+    }
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://us-test-supply-id.test.endpoint.com/?supplyId=test-supply-id",
+        "headers": {
+          "Content-Type": [
+            "application/json;charset=utf-8"
+          ],
+          "Accept": [
+            "application/json"
+          ]
+        },
+        "impIDs": [
+          "imp-2"
+        ],
+        "body": {
+          "id": "test-request-id",
+          "device": {
+            "ua": "test-user-agent",
+            "ip": "123.123.123.123"
+          },
+          "site": {
+            "domain": "example.com",
+            "page": "https://example.com/article"
+          },
+          "imp": [
+            {
+              "id": "imp-2",
+              "banner": {
+                "format": [
+                  {
+                    "w": 300,
+                    "h": 250
+                  }
+                ]
+              }
+            }
+          ],
+          "ext": {
+            "prebid": {
+              "currency": {
+                "rates": {
+                  "GBP": {
+                    "USD": 2
+                  }
+                },
+                "usepbsrates": false
+              }
+            }
+          },
+          "cur": [
+            "USD"
+          ]
+        }
+      },
+      "mockResponse": {
+        "status": 200,
+        "body": {
+          "id": "test-request-id",
+          "cur": "USD",
+          "seatbid": [
+            {
+              "seat": "MTAw",
+              "bid": [
+                {
+                  "id": "bid-imp-2",
+                  "impid": "imp-2",
+                  "price": 1.5,
+                  "adm": "<div>ad</div>",
+                  "crid": "crid-1",
+                  "adomain": [
+                    "advertiser.com"
+                  ],
+                  "mtype": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expectedBidResponses": [
+    {
+      "currency": "USD",
+      "bids": [
+        {
+          "bid": {
+            "id": "bid-imp-2",
+            "impid": "imp-2",
+            "price": 1.5,
+            "adm": "<div>ad</div>",
+            "crid": "crid-1",
+            "adomain": [
+              "advertiser.com"
+            ],
+            "mtype": 1
+          },
+          "type": "banner"
+        }
+      ]
+    }
+  ],
+  "expectedMakeRequestsErrors": [
+    {
+      "value": "imp imp-1: unable to convert bidfloor from EUR to USD: Currency conversion rate not found: 'EUR' => 'USD'",
+      "comparison": "literal"
+    }
+  ]
+}

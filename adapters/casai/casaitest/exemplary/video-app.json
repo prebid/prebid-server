@@ -1,0 +1,133 @@
+{
+  "mockBidRequest": {
+    "id": "test-request-id",
+    "device": {
+      "ua": "test-user-agent",
+      "ip": "123.123.123.123"
+    },
+    "app": {
+      "bundle": "com.example.app",
+      "storeurl": "https://play.google.com/store/apps/details?id=com.example.app"
+    },
+    "imp": [
+      {
+        "id": "imp-1",
+        "video": {
+          "mimes": [
+            "video/mp4"
+          ],
+          "protocols": [
+            2,
+            3
+          ],
+          "w": 640,
+          "h": 480
+        },
+        "ext": {
+          "bidder": {
+            "supplyId": "test-supply-id",
+            "region": "us"
+          }
+        }
+      }
+    ]
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://us-test-supply-id.test.endpoint.com/?supplyId=test-supply-id",
+        "headers": {
+          "Content-Type": [
+            "application/json;charset=utf-8"
+          ],
+          "Accept": [
+            "application/json"
+          ]
+        },
+        "impIDs": [
+          "imp-1"
+        ],
+        "body": {
+          "id": "test-request-id",
+          "device": {
+            "ua": "test-user-agent",
+            "ip": "123.123.123.123"
+          },
+          "app": {
+            "bundle": "com.example.app",
+            "storeurl": "https://play.google.com/store/apps/details?id=com.example.app"
+          },
+          "imp": [
+            {
+              "id": "imp-1",
+              "video": {
+                "mimes": [
+                  "video/mp4"
+                ],
+                "protocols": [
+                  2,
+                  3
+                ],
+                "w": 640,
+                "h": 480
+              }
+            }
+          ],
+          "cur": [
+            "USD"
+          ]
+        }
+      },
+      "mockResponse": {
+        "status": 200,
+        "body": {
+          "id": "test-request-id",
+          "cur": "USD",
+          "seatbid": [
+            {
+              "seat": "MTAw",
+              "bid": [
+                {
+                  "id": "bid-imp-1",
+                  "impid": "imp-1",
+                  "price": 1.5,
+                  "adm": "<VAST></VAST>",
+                  "crid": "crid-1",
+                  "adomain": [
+                    "advertiser.com"
+                  ],
+                  "mtype": 2,
+                  "w": 640,
+                  "h": 480
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expectedBidResponses": [
+    {
+      "currency": "USD",
+      "bids": [
+        {
+          "bid": {
+            "id": "bid-imp-1",
+            "impid": "imp-1",
+            "price": 1.5,
+            "adm": "<VAST></VAST>",
+            "crid": "crid-1",
+            "adomain": [
+              "advertiser.com"
+            ],
+            "mtype": 2,
+            "w": 640,
+            "h": 480
+          },
+          "type": "video"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "CAS.AI Adapter Params",
+  "description": "A schema which validates params accepted by the CAS.AI adapter",
+  "type": "object",
+  "properties": {
+    "supplyId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,63}$",
+      "description": "Supply ID provided by CAS.AI"
+    },
+    "region": {
+      "type": "string",
+      "enum": ["us", "eu", "sgp"],
+      "description": "CAS.AI data center to send the requests to, provided by CAS.AI with the supply ID"
+    }
+  },
+  "required": ["supplyId", "region"]
+}
