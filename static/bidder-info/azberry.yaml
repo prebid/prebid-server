@@ -28,5 +28,5 @@ openrtb:
   multiformat-supported: true
 userSync:
   iframe:
-    url: "https://us1rtb-user-sync.oneadtag.com/api/v1/sync/start?sid=prebid&gdpr={{.GDPR}}&consent={{.GDPRConsent}}&redirect={{.RedirectURL}}"
+    url: "https://us1rtb-user-sync.oneadtag.com/api/v1/sync/start?sid=prebidaz&gdpr={{.GDPR}}&consent={{.GDPRConsent}}&redirect={{.RedirectURL}}"
     userMacro: "$USER_ID"
