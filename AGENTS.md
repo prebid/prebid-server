@@ -8,11 +8,10 @@ with, on bid adapter pull requests: a new adapter, a new alias, or a change to
 an existing adapter. It lists every check in the maintainers' adapter review, so
 you can meet each one before you open the PR.
 
-It holds 90 review rules, 46 further checks the review measures, and 45
-requirements from the published docs that the rules do not already state,
-grouped by area. Each item has a stable id in backticks, says which PRs it
-applies to, and links the docs.prebid.org pages that state it; those pages are
-the canonical source.
+It holds 90 review rules, 46 further checks made in review, and 45 requirements
+from the published docs that the rules do not already state, grouped by area.
+Each item has a stable id in backticks, says which PRs it applies to, and links
+the docs.prebid.org pages that state it; those pages are the canonical source.
 
 Read the published guide,
 [Adding a New Bidder](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html),
@@ -122,16 +121,14 @@ saves a review round.
   is closed. Docs:
   [bidder guide, support and maintenance](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#support-and-maintenance).
 
-What the review also measures:
+Also checked in review:
 
-- `pr-description-read` (every adapter PR): Write the facts reviewers would
+- `pr-description-read` (every adapter PR): Put the facts reviewers would
   otherwise ask for (gzip support, OpenRTB version, white-label status, why a
-  setting is needed) in the PR description or a PR comment: the review reads the
-  description, comments and review threads, and answers found there close the
-  question.
-- `other-prs-same-files` (every adapter PR): Expect the review to list other
-  open PRs that change the same bidder files, and to ask how yours relates to
-  them.
+  setting is needed) in the PR description or a PR comment, so those questions
+  are answered before they are asked.
+- `other-prs-same-files` (every adapter PR): If other open PRs change the same
+  bidder files, say in your PR how yours relates to them.
 
 What the published docs also require:
 
@@ -174,7 +171,7 @@ What the published docs also require:
   Keep the entries in those registration lists in alphabetical order. Docs:
   [bidder guide, register with the core](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#register-with-the-core).
 
-What the review also measures:
+Also checked in review:
 
 - `registration-order-case-insensitive` (new adapters, changes to registration
   lines): Place your entry in `coreBidderNames`, in the `BidderName` constants
@@ -246,21 +243,21 @@ What the published docs also require:
   you do mean it, say why in the PR. Docs:
   [bidder guide, bidder info](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#bidder-info).
 
-What the review also measures:
+Also checked in review:
 
 - `bidder-info-parses` (new adapters, aliases, changes to bidder-info settings):
   Make the file parse as a YAML mapping, and write booleans such as
   `whiteLabelOnly` as `true` or `false`, not as strings.
 - `alias-copied-keys` (aliases, changes to an alias's parent): In an alias's
-  file, leave out keys Prebid Server copies from the parent anyway; the review
-  lists each key an alias sets to its parent's value.
+  file, leave out the keys Prebid Server copies from the parent anyway: set no
+  key to the parent's value.
 - `vast-tracking-in-effect` (new adapters, aliases, changes to bidder-info
   settings or capabilities): Know what `modifyingVastXmlAllowed` is in effect
   for your bidder: an alias that leaves it out takes its parent's value, and any
   other bidder that leaves it out has `false`.
 - `gvl-id-current` (new adapters, aliases, changes to the GVL id): Use a GVL id
-  that the current IAB TCF Global Vendor List has and has not deleted; the
-  review reads the company name the list gives for it.
+  that the current IAB TCF Global Vendor List has, has not deleted, and lists
+  under your company's name.
 
 What the published docs also require:
 
@@ -307,13 +304,12 @@ What the published docs also require:
   is a breaking change when its effective params change. Such a change is merged
   only in a major release.
 
-What the review also measures:
+Also checked in review:
 
-- `similarity-to-other-adapters` (new adapters): Expect the review to measure
-  how much of your adapter's code is found in other adapters (string contents
-  and renamed identifiers aside). If most of it matches one adapter, or a
-  `whiteLabelOnly` provider, you will be asked whether your bidder should be its
-  alias.
+- `similarity-to-other-adapters` (new adapters): If most of your adapter's code
+  matches another adapter, or a `whiteLabelOnly` provider (string contents and
+  renamed identifiers aside), say in the PR why your bidder is not an alias of
+  it.
 
 ## Endpoint
 
@@ -354,7 +350,7 @@ What the review also measures:
   Docs:
   [bidder guide, bidder info](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#bidder-info).
 
-What the review also measures:
+Also checked in review:
 
 - `endpoint-startup-valid` (new adapters, aliases, changes to the endpoint):
   Make your endpoint, macros included, pass Prebid Server's startup check of
@@ -362,13 +358,11 @@ What the review also measures:
 - `endpoint-answers-pbs-requests` (new adapters, aliases, changes to the
   endpoint, request code or params): Make your endpoint answer the requests
   Prebid Server sends: each exemplary fixture's request body (with `test: 1`)
-  and headers, sent to the URL your adapter builds for it, with any path or
-  query your adapter adds. The review sends them several times, some seconds
-  apart.
+  and headers, at the URL your adapter builds for it, including any path or
+  query your adapter adds, and answer them the same way on repeated calls.
 - `endpoint-reads-body` (new adapters, aliases, changes to the endpoint or
-  request code): Expect the review to compare your endpoint's answer to a valid
-  request with its answer to a body that is not JSON. An endpoint that answers
-  both alike shows nothing about how it handles your adapter's requests.
+  request code): Make your endpoint's answer depend on the request: a valid
+  OpenRTB request and a body that is not JSON get different answers.
 - `endpoint-gzip-consistent` (new adapters, aliases, changes to the endpoint):
   If you declare `endpointCompression: gzip`, make your endpoint decompress gzip
   bodies and answer them as it answers the same request uncompressed, not with a
@@ -377,9 +371,9 @@ What the review also measures:
   with a certificate that a standard public CA list (Mozilla's) trusts and whose
   names cover your endpoint host.
 - `endpoint-test-values` (new adapters, aliases, changes to the endpoint or
-  request code): Expect your endpoint to be called with your fixtures' test
-  values, and with path and query placeholders left out. A 204 for an unknown
-  account is an answer; say in the PR if a live account id is needed for a bid.
+  request code): Make your endpoint answer requests built from your fixtures'
+  test values, also with path and query placeholders left out. A 204 for an
+  unknown account is an answer; say in the PR if a bid needs a live account id.
 - `extra-info-urls` (new adapters, aliases, changes to the endpoint): If your
   adapter sends requests to URLs in `extra_info`, make those URLs answer the
   fixtures' requests as the main endpoint does.
@@ -389,10 +383,10 @@ What the review also measures:
   can be checked.
 - `posted-curl-requests` (new adapters, aliases, changes to the endpoint): If
   you post curl examples in the PR, put each in a fenced code block with an
-  inline JSON body sent to your declared endpoint, and the status it got after
-  it. Leave out credentials; write any secret value as a placeholder such as
-  `<publisherId>`. The review sends these requests again and compares the
-  answers.
+  inline JSON body sent to your declared endpoint, followed by the status it
+  got. Leave out credentials, and write secret values as placeholders such as
+  `<publisherId>`. Your curl example gets the same answer from the endpoint that
+  your adapter's request would.
 
 What the published docs also require:
 
@@ -439,22 +433,21 @@ What the published docs also require:
 - `breaking-param-type-change` (changes to params): Changing an existing param's
   type is a breaking change, merged only in a major release.
 
-What the review also measures:
+Also checked in review:
 
 - `params-struct-decodes-schema` (new adapters, changes to params): Give each
   schema property a struct field with exactly that JSON name (the `json` tag),
   and a Go type that decodes every value the schema allows: an `integer` can
   arrive as `1.0`, and a number does not decode into a Go `string`.
-- `params-change-diff` (changes to params or an alias's parent): Expect the
-  review to list every params change against the base: added or removed
-  properties, names added to `required`, changed types and enums. Keep existing
-  publishers' params valid.
+- `params-change-diff` (changes to params or an alias's parent): Keep existing
+  publishers' params valid when you change params, and say in the PR which
+  properties you add or remove, which names join `required`, and which types or
+  enums change.
 - `params-blank-values` (new adapters, changes to params or tests): Make the
-  schema refuse the empty and whitespace-only values your adapter would treat as
-  blank. The review tries each string param with `""` and single whitespace
-  characters; in Prebid Server's validator `\s` and `\S` cover only ASCII
-  whitespace, so `minLength: 1` with pattern `\S` still accepts a non-breaking
-  space.
+  schema refuse, for every string param, the empty and whitespace-only values
+  your adapter would treat as blank. In Prebid Server's validator `\s` and `\S`
+  cover only ASCII whitespace, so `minLength: 1` with pattern `\S` still accepts
+  a non-breaking space.
 
 What the published docs also require:
 
@@ -515,15 +508,15 @@ What the published docs also require:
   capabilities): If you declare app support, forward the device's User-Agent and
   IP (as `X-Forwarded-For`) to your endpoint as headers.
 
-What the review also measures:
+Also checked in review:
 
 - `code-sites-read` (new adapters, changes to request code, response code or
-  capabilities): Expect reviewers to read each of these in your adapter:
-  `encoding/json` calls, discarded marshal errors, `len(request.Imp) == 0`, nil
-  checks on `Banner`/`Video`/`Native`/`Audio` and on `Site`/`App`/`DOOH`, empty
-  seatbid checks, `SeatBid[0]`, status-code comparisons, reads of
-  `imp.ext.prebid.bidder`, `url.Parse`, empty-param checks, writes through
-  shared objects, and every `return` in `MakeRequests` and `MakeBids`.
+  capabilities): Check your adapter for each of these, and keep only those the
+  items in this file allow: `encoding/json` calls, discarded marshal errors,
+  `len(request.Imp) == 0`, nil checks on `Banner`/`Video`/`Native`/`Audio` and
+  on `Site`/`App`/`DOOH`, empty seatbid checks, `SeatBid[0]`, status-code
+  comparisons, reads of `imp.ext.prebid.bidder`, `url.Parse`, empty-param
+  checks, and writes through shared objects.
 
 What the published docs also require:
 
@@ -570,7 +563,7 @@ What the published docs also require:
   [bidder guide, response](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#response),
   [bidder guide, object model](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#object-model).
 
-What the review also measures:
+Also checked in review:
 
 - `undeclared-bid-types` (new adapters, changes to response code or
   capabilities): Do not give a bid a media type your bidder-info declares on no
@@ -643,7 +636,7 @@ What the published docs also require:
   code): Import Prebid Server packages from the module's current major version
   path, as `go.mod` names it (`github.com/prebid/prebid-server/vN/...`).
 
-What the review also measures:
+Also checked in review:
 
 - `vet-and-staticcheck` (new adapters, changes to request code, response code or
   tests): Make `go vet` and staticcheck (default checks) clean on your adapter
@@ -709,7 +702,7 @@ What the review also measures:
   write it so that each valid case must be accepted and each invalid case
   rejected.
 
-What the review also measures:
+Also checked in review:
 
 - `fixture-folders` (new adapters, changes to tests): Put JSON tests only in the
   folders the framework runs: `exemplary`, `supplemental`, `amp`, `video` and
@@ -732,14 +725,14 @@ What the review also measures:
   them with your own bidder's constant, failing the test when a valid case is
   rejected or an invalid one accepted.
 - `first-fixture-is-realistic` (new adapters, aliases, changes to tests or
-  params): Make the first exemplary fixture for a platform and media type you
-  declare carry params your endpoint recognises: the review's sample auction
-  uses that fixture's first imp.
+  params): Make the first exemplary fixture for each platform and media type you
+  declare carry params your endpoint recognises, so an auction built from it
+  reaches your server as a real request would.
 - `coverage-split` (new adapters, changes to request code, response code or
-  tests): Expect coverage to be measured twice, for all tests and for the JSON
-  tests alone, with each uncovered error branch classed by the call it handles
-  (marshal, unmarshal, template, `url.Parse`, other) and by whether it is in
-  `Builder`.
+  tests): Make the JSON tests alone cover your adapter's error branches, other
+  than those the guide exempts (marshal, `url.Parse`, and templates outside
+  `Builder`), and check the JSON tests' coverage separately from the unit
+  tests'.
 
 What the published docs also require:
 
@@ -788,26 +781,26 @@ What the published docs also require:
   `{{.GDPR}}`, `{{.GDPRConsent}}`, `{{.USPrivacy}}`, `{{.GPP}}` and
   `{{.GPPSID}}`.
 
-What the review also measures:
+Also checked in review:
 
 - `sync-entry-macros` (new adapters, aliases, changes to user sync): Make your
-  sync URL carry the setuid URL Prebid Server supplies (in its query) and the
-  privacy macros; the review calls `/cookie_sync` with GDPR off and recognisable
-  `gpp`, `gpp_sid` and `us_privacy` values, and checks they reach your URL.
+  sync URL carry the setuid URL Prebid Server supplies (in its query), and pass
+  on the `gdpr`, `gpp`, `gpp_sid` and `us_privacy` values a `/cookie_sync`
+  request gives.
 - `sync-both-types` (new adapters, aliases, changes to user sync): If you
   declare both iframe and redirect syncs, make both work: Prebid Server gives
-  the iframe sync by default, and the review also follows the redirect sync it
-  gives when iframes are excluded.
+  the iframe sync by default, and the redirect sync when the request excludes
+  iframes.
 - `sync-follow-hops` (new adapters, aliases, changes to user sync): Make a
   redirect sync reach setuid in at most 10 redirects, with no cookies set
   beforehand, each `Location` a plain absolute URL, and the user id in place of
   the macro (not `[UID]`, `${UID}`, `{UID}` or empty).
 - `sync-iframe-markup` (new adapters, aliases, changes to user sync): Serve the
-  iframe sync page as HTML that names the setuid URL's host and path; the review
-  lists the scripts, images and iframes it loads.
-- `sync-browser` (new adapters, aliases, changes to user sync): Expect the sync
-  to be run in a real browser: the page must call Prebid Server's `/setuid` with
-  a real user id, and the `uids` cookie entry that call sets is read.
+  iframe sync page as HTML that names the setuid URL's host and path, and keep
+  the scripts, images and iframes it loads to what the sync needs.
+- `sync-browser` (new adapters, aliases, changes to user sync): Make the sync
+  work in a real browser: the page calls Prebid Server's `/setuid` with a real
+  user id, and that call sets your entry in the `uids` cookie.
 
 What the published docs also require:
 
@@ -855,7 +848,7 @@ What the published docs also require:
   alias's docs page match what it inherits from its parent, bidder params in
   particular, plus its own overrides.
 
-What the review also measures:
+Also checked in review:
 
 - `docs-page-location` (new adapters, aliases, changes to params, capabilities
   or the GVL id): Name the page `dev-docs/bidders/<bidder code>.md` in
@@ -865,8 +858,7 @@ What the review also measures:
   the schema names it, `required` in the Scope of each required property, and a
   type that matches the schema.
 - `docs-price-wording` (new adapters, aliases): Describe bid prices on the page
-  as net, not gross; the review lists every line on the page that names a price
-  basis or a currency.
+  as net, not gross, wherever it names a price basis.
 - `docs-media-types-template` (new adapters, aliases, changes to capabilities):
   Write `media_types` as the docs site reads it: banner unless it says
   `no-display`, then each of `video`, `native` and `audio` it names.
