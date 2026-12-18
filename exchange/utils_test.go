@@ -1642,6 +1642,82 @@ func TestCleanOpenRTBRequestsSChain(t *testing.T) {
 	}
 }
 
+func TestCleanOpenRTBRequestsRequestAliasORTBVersion(t *testing.T) {
+	const aliasSChain string = `"schain":{"complete":1,"nodes":[{"asi":"directseller1.com","sid":"00001","rid":"BidRequest1","hp":1}],"ver":"1.0"}`
+
+	testCases := []struct {
+		description    string
+		bidderInfo     config.BidderInfos
+		expectDownConv bool
+	}{
+		{
+			description:    "core bidder declares 2.6, request alias keeps 2.6",
+			bidderInfo:     config.BidderInfos{"appnexus": config.BidderInfo{OpenRTB: &config.OpenRTBInfo{Version: "2.6"}}},
+			expectDownConv: false,
+		},
+		{
+			description:    "core bidder declares 2.5, request alias is down converted",
+			bidderInfo:     config.BidderInfos{"appnexus": config.BidderInfo{OpenRTB: &config.OpenRTBInfo{Version: "2.5"}}},
+			expectDownConv: true,
+		},
+		{
+			description:    "core bidder declares no OpenRTB, request alias is down converted",
+			bidderInfo:     config.BidderInfos{"appnexus": config.BidderInfo{}},
+			expectDownConv: true,
+		},
+	}
+
+	for _, test := range testCases {
+		t.Run(test.description, func(t *testing.T) {
+			req := newBidRequest()
+			req.Imp[0].Ext = json.RawMessage(`{"prebid":{"tid":"1234567", "bidder":{"appnexus-alias": {"placementId": 1}}}}`)
+			req.Ext = json.RawMessage(`{"prebid":{"aliases":{"appnexus-alias":"appnexus"},"schains":[{"bidders":["appnexus-alias"],` + aliasSChain + `}]}}`)
+
+			extRequest := &openrtb_ext.ExtRequest{}
+			err := jsonutil.UnmarshalValid(req.Ext, extRequest)
+			assert.NoError(t, err, "Error unmarshaling request ext")
+
+			auctionReq := AuctionRequest{
+				BidRequestWrapper: &openrtb_ext.RequestWrapper{BidRequest: req},
+				UserSyncs:         &emptyUsersync{},
+				TCF2Config:        gdpr.NewTCF2Config(config.TCF2{}, config.AccountGDPR{}),
+			}
+
+			gdprPermissionsBuilder := fakePermissionsBuilder{
+				permissions: &permissionsMock{
+					allowAllBidders: true,
+				},
+			}.Builder
+
+			reqSplitter := &requestSplitter{
+				bidderToSyncerKey: map[string]string{},
+				me:                &metrics.MetricsEngineMock{},
+				privacyConfig:     config.Privacy{},
+				gdprPermsBuilder:  gdprPermissionsBuilder,
+				hostSChainNode:    nil,
+				bidderInfo:        test.bidderInfo,
+			}
+
+			bidderRequests, _, errs := reqSplitter.cleanOpenRTBRequests(context.Background(), auctionReq, extRequest, map[string]float64{})
+			assert.Nil(t, errs)
+			if !assert.Len(t, bidderRequests, 1) {
+				return
+			}
+
+			result := bidderRequests[0].BidRequest
+			if test.expectDownConv {
+				assert.Nil(t, result.Source.SChain, "source.schain")
+				assert.Contains(t, string(result.Source.Ext), `"schain"`, "source.ext.schain")
+				assert.Empty(t, result.User.EIDs, "user.eids")
+			} else {
+				assert.NotNil(t, result.Source.SChain, "source.schain")
+				assert.NotContains(t, string(result.Source.Ext), `"schain"`, "source.ext.schain")
+				assert.NotEmpty(t, result.User.EIDs, "user.eids")
+			}
+		})
+	}
+}
+
 func TestCleanOpenRTBRequestsBidderParams(t *testing.T) {
 	testCases := []struct {
 		description string
