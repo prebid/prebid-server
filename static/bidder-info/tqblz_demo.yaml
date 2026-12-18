@@ -1,0 +1,4 @@
+aliasOf: "teqblaze"
+endpoint: "https://test-ssp-node-1.teqblaze.com/pserver"
+maintainer:
+  email: "support@teqblaze.com"
