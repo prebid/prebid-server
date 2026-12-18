@@ -1321,8 +1321,8 @@ Also checked in review:
   Make the file parse as a YAML mapping, and write booleans such as
   `whiteLabelOnly` as `true` or `false`, not as strings.
 - `alias-copied-keys` (aliases, changes to an alias's parent): In an alias's
-  file, leave out the keys Prebid Server copies from the parent anyway: set no
-  key to the parent's value.
+  file, set no key that Prebid Server copies from the parent to the parent's own
+  value. This does not apply to `gvlVendorID`, which is never copied.
 - `vast-tracking-in-effect` (new adapters, aliases, changes to bidder-info
   settings or capabilities): Know what `modifyingVastXmlAllowed` is in effect
   for your bidder: an alias that leaves it out takes its parent's value, and any
@@ -1383,7 +1383,11 @@ What reviewers also ask for:
   your adapter exists only to be aliased by white labels, set `whiteLabelOnly:
   true` in its bidder-info.
 - `alias-no-repeated-parent-values` (aliases, changes to an alias's parent): In
-  an alias's bidder-info, set only the values that differ from its parent's.
+  an alias's bidder-info, leave out the keys Prebid Server copies from the
+  parent (such as `endpoint`, `maintainer`, `capabilities`, `openrtb`,
+  `userSync` and `modifyingVastXmlAllowed`) unless the alias needs a different
+  value. Prebid Server never copies `gvlVendorID`, so an alias that needs a GVL
+  id declares it, even when it is the parent's.
 - `breaking-alias-parent-switch` (changes to an alias's parent or params):
   Switching a bidder code between alias and standalone, or changing its parent,
   is a breaking change when its effective params change. Such a change is merged
