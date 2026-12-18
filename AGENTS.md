@@ -8,8 +8,11 @@ with, on bid adapter pull requests: a new adapter, a new alias, or a change to
 an existing adapter. It lists every check in the maintainers' adapter review, so
 you can meet each one before you open the PR.
 
-It holds 90 review rules and 46 further checks the review measures, grouped by
-area. Each item has a stable id in backticks, and says which PRs it applies to.
+It holds 90 review rules, 46 further checks the review measures, and 45
+requirements from the published docs that the rules do not already state,
+grouped by area. Each item has a stable id in backticks, says which PRs it
+applies to, and links the docs.prebid.org pages that state it; those pages are
+the canonical source.
 
 Read the published guide,
 [Adding a New Bidder](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html),
@@ -26,6 +29,7 @@ guide.
   capabilities, alias parent, bidder-info settings or keys, tests, registration
   lines, `go.mod` or `go.sum`, or core files.
 - **Every adapter PR**: the item applies whatever the PR changes.
+- **Module PRs**: the PR adds or changes a Prebid Server module (last section).
 
 ## Before you open a PR
 
@@ -96,7 +100,8 @@ saves a review round.
   `go.sum` in an adapter PR.
 - `no-duplicate-library` (new adapters, changes to request code or
   `go.mod`/`go.sum`): Do not add a dependency that duplicates a library the
-  project already uses for the same purpose, such as logging.
+  project already uses for the same purpose, such as logging. Docs:
+  [module rules, global module rules](https://docs.prebid.org/dev-docs/module-rules.html#global-module-rules).
 - `new-packages-maintained` (new adapters, changes to request code or
   `go.mod`/`go.sum`): Make any new dependency a maintained and widely adopted
   package, and say in the PR why it is needed.
@@ -110,10 +115,12 @@ saves a review round.
   bidder-info settings or an alias's parent): Make sure Prebid Server builds and
   starts with your change.
 - `ci-passes` (every adapter PR): Make the PR's CI checks pass, `gofmt`
-  formatting included.
+  formatting included. Docs:
+  [bidder guide, test your adapter](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#test-your-adapter).
 - `author-responsive` (every adapter PR): Respond when reviewers contact you on
   the PR or by email. A PR whose author cannot be reached after several attempts
-  is closed.
+  is closed. Docs:
+  [bidder guide, support and maintenance](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#support-and-maintenance).
 
 What the review also measures:
 
@@ -126,17 +133,46 @@ What the review also measures:
   open PRs that change the same bidder files, and to ask how yours relates to
   them.
 
+What the published docs also require:
+
+- `pr-title-new-adapter` (new adapters): Title a new-adapter PR "New Adapter:
+  {Bidder}". You need not ask permission or open an issue first. Docs:
+  [bidder guide, contribute](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#contribute).
+- `maintain-your-adapter` (every adapter PR): Maintain your adapter: update it
+  when your bidding server adds features or makes breaking changes, and answer
+  email and GitHub issues from publishers, hosts and maintainers. An adapter
+  whose owners do not respond may be disabled by default or removed. Docs:
+  [bidder guide, support and maintenance](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#support-and-maintenance),
+  [module rules, global module rules](https://docs.prebid.org/dev-docs/module-rules.html#global-module-rules).
+- `code-of-conduct` (every adapter PR): Follow the Prebid code of conduct and
+  the module rules in the PR, in issues and in reviews. Docs:
+  [bidder guide, respect the rules](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#respect-the-rules).
+- `no-dead-code` (new adapters, changes to request code or response code):
+  Remove dead code, and resolve TODO comments before you ask for review. Docs:
+  [code reviews, priorities](https://docs.prebid.org/prebid-server/developers/code-reviews.html#priorities).
+- `codepath-notification` (new adapters): Optionally, add your bidder to
+  `.github/workflows/scripts/codepath-notification` to be emailed when others
+  change your adapter's files. Docs:
+  [bidder guide, optional code update notification](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#optional-code-update-notification).
+
 ## Bidder code and registration
 
 - `bidder-code-six-char-unique` (new adapters, aliases, changes to registration
   lines): Choose a bidder code whose first six characters differ from those of
-  every other bidder code, aliases included.
+  every other bidder code, aliases included. Docs:
+  [bidder guide, choose a name](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#choose-a-name),
+  [bidder guide, aliasing an adapter](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#aliasing-an-adapter).
 - `same-code-as-prebidjs` (new adapters): If your bidder also has a Prebid.js
-  adapter, use the same bidder code in both.
+  adapter, use the same bidder code in both. Docs:
+  [bidder guide, respect the rules](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#respect-the-rules),
+  [module rules, bidder adapter rules](https://docs.prebid.org/dev-docs/module-rules.html#bidder-adapter-rules),
+  [bidder guide, choose a name](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#choose-a-name).
 - `adapter-registered` (new adapters): Register a new adapter in
-  `openrtb_ext/bidders.go` and `exchange/adapter_builders.go`.
+  `openrtb_ext/bidders.go` and `exchange/adapter_builders.go`. Docs:
+  [bidder guide, register with the core](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#register-with-the-core).
 - `registration-alphabetical` (new adapters, changes to registration lines):
-  Keep the entries in those registration lists in alphabetical order.
+  Keep the entries in those registration lists in alphabetical order. Docs:
+  [bidder guide, register with the core](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#register-with-the-core).
 
 What the review also measures:
 
@@ -156,10 +192,21 @@ What the review also measures:
   `/info/bidders/<bidder>` with the capabilities you declare, and serves its
   params schema at `/bidders/params`.
 
+What the published docs also require:
+
+- `bidder-name-format` (new adapters, aliases): Write the bidder code in lower
+  case, with no special characters or emoji, and do not use a reserved name:
+  `ae`, `all`, `context`, `data`, `general`, `gpid`, `prebid`, `skadn` or `tid`.
+  Choose a name that does not collide with another Prebid module, such as
+  another company's RTD module. Docs:
+  [bidder guide, choose a name](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#choose-a-name),
+  [module rules, global module rules](https://docs.prebid.org/dev-docs/module-rules.html#global-module-rules).
+
 ## Bidder-info file (`static/bidder-info/<bidder>.yaml`)
 
 - `bidder-info-yaml-extension` (every adapter PR): Give the file a `.yaml`
-  extension, not `.yml`.
+  extension, not `.yml`. Docs:
+  [bidder guide, bidder info](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#bidder-info).
 - `bidder-info-file-name-case` (new adapters, aliases): Use the same case in the
   file name as in the bidder code.
 - `bidder-info-no-blank-lines` (new adapters, aliases, changes to bidder-info
@@ -169,27 +216,35 @@ What the review also measures:
   keys included.
 - `maintainer-shared-mailbox` (new adapters, aliases, changes to the
   maintainer): Set `maintainer.email` to a shared team mailbox (a group
-  distribution list) that someone monitors, not one person's address.
+  distribution list) that someone monitors, not one person's address. Docs:
+  [bidder guide, bidder info](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#bidder-info),
+  [module rules, global module rules](https://docs.prebid.org/dev-docs/module-rules.html#global-module-rules).
 - `maintainer-email-verified` (new adapters, aliases, changes to the
   maintainer): Make sure the maintainer mailbox receives mail from outside your
   company and that someone answers it: the maintainers write to it to confirm it
-  works, and expect a reply.
+  works, and expect a reply. Docs:
+  [module rules, global module rules](https://docs.prebid.org/dev-docs/module-rules.html#global-module-rules),
+  [bidder guide, support and maintenance](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#support-and-maintenance).
 - `gvl-id-listed` (new adapters, aliases, changes to the GVL id): If you declare
   `gvlVendorID`, make it an id that names a vendor in the current IAB Global
-  Vendor List.
+  Vendor List. Docs:
+  [bidder guide, bidder info](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#bidder-info).
 - `gvl-id-own-company` (new adapters, aliases, changes to the GVL id): Use your
   own company's GVL id (or your umbrella company's), never that of a partner or
-  another company you work with.
+  another company you work with. Docs:
+  [bidder guide, bidder info](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#bidder-info).
 - `openrtb-version-declared` (new adapters, changes to bidder-info settings or
   request code): If your endpoint takes OpenRTB 2.6 requests (for example, your
   adapter sends a 2.6 version header), declare `openrtb: version: 2.6`. Without
   it, Prebid Server moves GDPR, consent, US privacy, schain, eids and the
-  rewarded flag to their 2.5 `ext` locations before calling your adapter.
+  rewarded flag to their 2.5 `ext` locations before calling your adapter. Docs:
+  [bidder guide, bidder info](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#bidder-info).
 - `vast-tracking-allowed` (new adapters, aliases, changes to bidder-info
   settings or capabilities): If you declare video, do not set
   `modifyingVastXmlAllowed: false` unless you mean to opt your video bids out of
   Prebid Server's video impression tracking, which host companies depend on. If
-  you do mean it, say why in the PR.
+  you do mean it, say why in the PR. Docs:
+  [bidder guide, bidder info](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#bidder-info).
 
 What the review also measures:
 
@@ -207,12 +262,41 @@ What the review also measures:
   that the current IAB TCF Global Vendor List has and has not deleted; the
   review reads the company name the list gives for it.
 
+What the published docs also require:
+
+- `bidder-info-template` (new adapters, aliases): Start from the guide's
+  template and remove what you do not support: the `capabilities` platforms and
+  `mediaTypes` combinations, and `userSync`. Set `disabled: true` only if the
+  adapter should be off by default. Docs:
+  [bidder guide, bidder info](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#bidder-info).
+- `geoscope` (new adapters, aliases, changes to bidder-info settings): Declare
+  where you do business in `geoscope`, so hosts can disable you where you do not
+  bid: a YAML array of 3-letter country codes, `EEA` or `global`, each of which
+  can be negated (`!EEA`). Docs:
+  [bidder guide, bidder info](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#bidder-info),
+  [bidder guide, consider your geography](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#consider-your-geography).
+- `default-config-not-host-specific` (new adapters, aliases, changes to the
+  endpoint or bidder-info settings): Make the default endpoint and `extra_info`
+  work for any host, with no ids specific to one host company. If the adapter
+  needs host-specific values such as a token or account to work, leave it
+  disabled by default. Docs:
+  [bidder guide, set adapter defaults](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#set-adapter-defaults).
+- `multiformat` (new adapters, changes to bidder-info settings or capabilities):
+  Handle imps with more than one media type. If your endpoint cannot take them,
+  set `openrtb: multiformat-supported: false` (Prebid Server then keeps one
+  media type per imp, the publisher's preferred one, or drops the imp), or have
+  your adapter choose one format or make one call per format. Say which on the
+  docs page in `multiformat_supported`. Docs:
+  [Java bidder guide, multiformat](https://docs.prebid.org/prebid-server/developers/add-new-bidder-java.html#multiformat),
+  [bidder guide, user documentation](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#user-documentation).
+
 ## Aliases and white labels
 
 - `white-label-is-alias` (new adapters): If your adapter is essentially a copy
   of another adapter, or of a provider marked `whiteLabelOnly`, add it as an
   alias of that adapter (`aliasOf` in its bidder-info) instead of copying the
-  code.
+  code. Docs:
+  [bidder guide, aliasing an adapter](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#aliasing-an-adapter).
 - `white-label-only-flag` (new adapters, changes to bidder-info settings): If
   your adapter exists only to be aliased by white labels, set `whiteLabelOnly:
   true` in its bidder-info.
@@ -244,23 +328,31 @@ What the review also measures:
 - `endpoint-host-fixed` (new adapters, aliases, changes to the endpoint or
   params): Keep the endpoint host fixed. Put macros and bidder params in the URL
   path or query string, not the host; the only exception is a subdomain from a
-  closed set (next item).
+  closed set (next item). Docs:
+  [module rules, global module rules](https://docs.prebid.org/dev-docs/module-rules.html#global-module-rules),
+  [bidder guide, respect the rules](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#respect-the-rules),
+  [bidder guide, bidder parameters](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#bidder-parameters).
 - `endpoint-subdomain-closed-set` (new adapters, aliases, changes to the
   endpoint or params): If a subdomain varies per request, take its value from a
-  small closed set, chosen through a bidder param declared as an enum.
+  small closed set, chosen through a bidder param declared as an enum. Docs:
+  [bidder guide, bidder parameters](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#bidder-parameters).
 - `endpoint-https` (new adapters, aliases, changes to the endpoint): Prefer an
   https endpoint, as the guide asks of bidding servers. Prebid Server also
-  accepts http.
+  accepts http. Docs:
+  [bidder guide, respect the rules](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#respect-the-rules).
 - `gzip-support-known` (new adapters, aliases, changes to the endpoint): Say
   whether your endpoint accepts gzip-compressed request bodies
   (`Content-Encoding: gzip`). If it does, you can declare `endpointCompression:
-  gzip` in the bidder-info.
+  gzip` in the bidder-info. Docs:
+  [bidder guide, bidder info](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#bidder-info).
 - `openrtb-fields-where-endpoint-reads` (new adapters, changes to bidder-info
   settings): Make sure your endpoint reads the privacy fields (GDPR, consent, US
   privacy), schain and eids where your declared OpenRTB version puts them:
   top-level under 2.6 (`regs.gdpr`, `user.consent`, `source.schain`,
   `user.eids`), their `ext` locations otherwise (`regs.ext.gdpr`,
   `source.ext.schain`, `user.ext.eids`). GPP stays at `regs.gpp` either way.
+  Docs:
+  [bidder guide, bidder info](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#bidder-info).
 
 What the review also measures:
 
@@ -302,11 +394,39 @@ What the review also measures:
   `<publisherId>`. The review sends these requests again and compares the
   answers.
 
+What the published docs also require:
+
+- `core-network-only` (new adapters, changes to request code): Make every call
+  to your servers through the requests `MakeRequests` returns: open no network
+  connections yourself, and call no endpoint for anything but the auction
+  (Prebid Server allows no exceptions). Docs:
+  [bidder guide, respect the rules](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#respect-the-rules),
+  [bidder guide, makerequests](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#makerequests),
+  [module rules, bidder adapter rules](https://docs.prebid.org/dev-docs/module-rules.html#bidder-adapter-rules).
+- `no-regional-params` (new adapters, aliases, changes to the endpoint or
+  params): Do not ask publishers for a region or data-center param. Use one
+  global hostname (a global load balancer), or list your regional endpoints in
+  comments in the bidder-info so hosts can map their regions to yours. Docs:
+  [bidder guide, consider your geography](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#consider-your-geography),
+  [bidder guide, respect the rules](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#respect-the-rules).
+- `keepalive` (new adapters, aliases, changes to the endpoint): Allow keep-alive
+  connections on your endpoint, preferably over HTTP/2. Docs:
+  [bidder guide, respect the rules](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#respect-the-rules),
+  [module rules, bidder adapter rules](https://docs.prebid.org/dev-docs/module-rules.html#bidder-adapter-rules).
+- `test-bids` (new adapters, aliases): Provide a way to get test bids for each
+  media type you support: answer the OpenRTB `test: 1` flag with bids, or
+  document a set of test params. Docs:
+  [bidder guide, bidder parameters](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#bidder-parameters).
+- `able-to-bid` (new adapters): Make the adapter able to return auction bids. A
+  service that cannot bid belongs in another kind of module. Docs:
+  [module rules, bidder adapter rules](https://docs.prebid.org/dev-docs/module-rules.html#bidder-adapter-rules).
+
 ## Bidder params
 
 - `params-schema-matches-struct` (new adapters, changes to params): Make the
   bidder-params JSON schema (`static/bidder-params/<bidder>.json`) and the imp
-  struct in `openrtb_ext/` describe the same params.
+  struct in `openrtb_ext/` describe the same params. Docs:
+  [bidder guide, bidder parameters code](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#bidder-parameters-code).
 - `params-schema-required-are-properties` (new adapters, changes to params):
   Make every name in the schema's `required` list one of its `properties`.
 - `params-closed-set-enum` (new adapters, changes to params): Declare a param
@@ -336,16 +456,41 @@ What the review also measures:
   whitespace, so `minLength: 1` with pattern `\S` still accepts a non-breaking
   space.
 
+What the published docs also require:
+
+- `params-schema-file` (new adapters): Create
+  `static/bidder-params/{bidder}.json` even if you take no params, with a
+  `title` and `description` that name your bidder. Docs:
+  [bidder guide, defining the parameters](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#defining-the-parameters).
+- `params-no-openrtb-duplicates` (new adapters, changes to params): Do not take
+  as params what OpenRTB or a Prebid convention already carries: first party
+  data, floors, schain, video settings (read `imp.video`), referrer, or consent
+  (COPPA, CCPA, GDPR TCF). Read those from their standard locations. Docs:
+  [bidder guide, bidder parameters](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#bidder-parameters),
+  [module rules, bidder adapter rules](https://docs.prebid.org/dev-docs/module-rules.html#bidder-adapter-rules).
+- `params-naming` (new adapters, changes to params): Consider OpenRTB-style
+  param names: lower case, without camel case or special characters. If two
+  properties differ only by case, put the word "preferred" in the description of
+  the one to use. Docs:
+  [bidder guide, defining the parameters](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#defining-the-parameters).
+- `params-consistent-with-prebidjs` (new adapters, aliases, changes to params):
+  If you also have a Prebid.js adapter, keep the params (and aliases) consistent
+  between the two, so publishers can test client against server side. Docs:
+  [module rules, bidder adapter rules](https://docs.prebid.org/dev-docs/module-rules.html#bidder-adapter-rules),
+  [bidder guide, respect the rules](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#respect-the-rules).
+
 ## Building requests (`MakeRequests`)
 
 - `no-redundant-param-checks` (new adapters, changes to request code): Do not
   re-check bidder params that the schema already enforces, such as an empty
-  value for a required param with `minLength`.
+  value for a required param with `minLength`. Docs:
+  [bidder guide, makerequests](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#makerequests).
 - `no-repeat-core-work` (new adapters, changes to request code): Do not repeat
   validation or mapping that Prebid Server core does before calling your
   adapter, such as validating the endpoint URL, validating banner and video
   objects, or reading params from `imp.ext.prebid.bidder` as well as
-  `imp.ext.bidder`.
+  `imp.ext.bidder`. Docs:
+  [bidder guide, bidder parameters](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#bidder-parameters).
 - `no-check-undeclared-media-types` (new adapters, changes to request code or
   capabilities): Do not check for media types your bidder-info does not declare:
   Prebid Server removes them before calling your adapter.
@@ -355,12 +500,14 @@ What the review also measures:
   declared platform.
 - `no-check-empty-imps` (new adapters, changes to request code): Do not check
   for a request with no impressions: Prebid Server calls your adapter only with
-  at least one valid impression.
+  at least one valid impression. Docs:
+  [bidder guide, makerequests](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#makerequests).
 - `shared-memory-not-mutated` (new adapters, changes to request code or response
   code): Do not modify data shared with other adapters. Your adapter receives a
   shallow copy of the request with its own copy of the imp slice, so the objects
   reached through them (such as `imp.Banner` or `request.Site`) are shared: copy
-  one before you change it.
+  one before you change it. Docs:
+  [bidder guide, makerequests](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#makerequests).
 - `request-content-type` (new adapters, changes to request code): Set
   `Content-Type` on your requests (`application/json;charset=utf-8` for an
   OpenRTB body). Prebid Server does not add it.
@@ -378,6 +525,33 @@ What the review also measures:
   `imp.ext.prebid.bidder`, `url.Parse`, empty-param checks, writes through
   shared objects, and every `return` in `MakeRequests` and `MakeBids`.
 
+What the published docs also require:
+
+- `request-currency` (new adapters, changes to request code): If your endpoint
+  bids in only one currency, set `request.cur` to it instead of forwarding the
+  publisher's, and convert floors with `requestInfo.ConvertCurrency` before you
+  send `imp.bidfloor` and `imp.bidfloorcur`. Docs:
+  [bidder guide, currency](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#currency).
+- `no-compression-headers` (new adapters, changes to request code): Do not set
+  gzip headers yourself or decompress responses: Prebid Server handles
+  compression of its calls to your server. Docs:
+  [bidder guide, makerequests](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#makerequests).
+- `exports-and-state` (new adapters, changes to request code or response code):
+  Export only `Builder`, `MakeRequests` and `MakeBids`, and keep everything else
+  private. Keep no mutable global or package-level state: one adapter instance
+  serves every request, and Prebid Server can build several. Docs:
+  [bidder guide, adapter code](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#adapter-code),
+  [module rules, global module rules](https://docs.prebid.org/dev-docs/module-rules.html#global-module-rules),
+  [code reviews, priorities](https://docs.prebid.org/prebid-server/developers/code-reviews.html#priorities).
+- `nil-results` (new adapters, changes to request code): Return `nil`, not an
+  empty slice, when there are no requests or no errors, and put no `nil` items
+  in either slice. Docs:
+  [bidder guide, makerequests](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#makerequests).
+- `no-own-tids` (new adapters, changes to request code): Do not create your own
+  transaction ids or overwrite the `tid`s Prebid supplies. Docs:
+  [bidder guide, respect the rules](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#respect-the-rules),
+  [module rules, bidder adapter rules](https://docs.prebid.org/dev-docs/module-rules.html#bidder-adapter-rules).
+
 ## Handling responses (`MakeBids`)
 
 - `no-check-empty-response` (new adapters, changes to request code or response
@@ -388,10 +562,13 @@ What the review also measures:
   response with more than one, drops or refuses bids.
 - `burl-auction-price` (new adapters, changes to request code or response code):
   If you substitute `${AUCTION_PRICE}` in `adm` and `nurl`, substitute it in
-  `burl` too.
+  `burl` too. Docs:
+  [bidder guide, object model](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#object-model).
 - `bid-prices-net` (new adapters, aliases): Return net prices. Neither your docs
   page nor your PR should say that the bids your endpoint returns carry gross
-  prices.
+  prices. Docs:
+  [bidder guide, response](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#response),
+  [bidder guide, object model](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#object-model).
 
 What the review also measures:
 
@@ -404,15 +581,51 @@ What the review also measures:
   and body of the request: a branch that needs `RequestData.ImpIDs`, or an empty
   `Uri`, is reached only by Go unit tests.
 
+What the published docs also require:
+
+- `response-currency` (new adapters, changes to response code): Set the response
+  currency to the currency of your bids (an ISO 4217 code); Prebid Server
+  converts to the publisher's currency. Docs:
+  [bidder guide, currency](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#currency),
+  [bidder guide, object model](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#object-model).
+- `required-bid-fields` (new adapters, changes to response code): Give every bid
+  a creative id (`crid`), an `id`, the `impid` of an imp in the request, a net
+  price, and a bid type mapped from your server's response (`mtype`, for
+  example), not guessed from the imp. Docs:
+  [bidder guide, object model](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#object-model),
+  [bidder guide, respect the rules](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#respect-the-rules).
+- `no-bid-modification` (new adapters, changes to response code): Do not change
+  your demand partners' bids, except to convert a gross price to net or one
+  currency to another. Do not cache bids from earlier auctions, or read
+  information about other bidders in the auction. Docs:
+  [bidder guide, respect the rules](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#respect-the-rules),
+  [module rules, bidder adapter rules](https://docs.prebid.org/dev-docs/module-rules.html#bidder-adapter-rules).
+- `resolve-creative-macros` (new adapters, changes to response code): Resolve
+  OpenRTB creative macros such as `${AUCTION_PRICE}` in your adapter; resolved
+  later, the price is in the ad server currency and rounded to the price
+  granularity. Docs:
+  [bidder guide, object model](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#object-model).
+- `bid-category` (new adapters, changes to response code): Provide a category
+  for each bid: `BidVideo.PrimaryCategory` or `bid.cat`. Docs:
+  [bidder guide, object model](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#object-model).
+- `bid-metadata` (new adapters, changes to response code): Fill the bid metadata
+  (`BidMeta`), advertiser domains and the demand chain in particular, and its
+  media type when you answer with a different type than the imp asked for. Keep
+  creatives on https. Docs:
+  [bidder guide, metadata](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#metadata),
+  [module rules, bidder adapter rules](https://docs.prebid.org/dev-docs/module-rules.html#bidder-adapter-rules).
+
 ## Go code
 
 - `use-jsonutil` (new adapters, changes to request code or response code):
   Marshal and unmarshal JSON with `jsonutil.Marshal` and `jsonutil.Unmarshal`,
-  not the `encoding/json` functions.
+  not the `encoding/json` functions. Docs:
+  [bidder guide, adapter code](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#adapter-code).
 - `no-needless-json-roundtrips` (new adapters, changes to request code or
   response code): Do not marshal or unmarshal JSON more often than you need to.
 - `marshal-errors-returned` (new adapters, changes to request code or response
-  code): Return every marshal error instead of discarding it.
+  code): Return every marshal error instead of discarding it. Docs:
+  [bidder guide, create your adapter](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#create-your-adapter).
 - `errors-returned-with-bids` (new adapters, changes to request code or response
   code): Return your errors together with the bids you could build; drop
   neither.
@@ -446,26 +659,32 @@ What the review also measures:
 - `test-endpoint-fake` (new adapters): Build the adapter in your tests with an
   obviously fake endpoint, not one of your real hosts (your endpoint or an
   `extra_info` URL), so the tests need no change when the real endpoint does.
+  Docs:
+  [bidder guide, adapter code tests](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#adapter-code-tests).
 - `json-framework-coverage` (new adapters, changes to tests, request code or
   response code): Get your coverage from JSON framework tests
   (`adapterstest.RunJSONBidderTest`) wherever possible. Lines that only Go unit
-  tests reach do not count as covered, though the unit tests may stay.
+  tests reach do not count as covered, though the unit tests may stay. Docs:
+  [bidder guide, adapter code tests](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#adapter-code-tests).
 - `paths-covered-except-marshal` (new adapters, changes to tests, request code
   or response code): Give your adapter's normal paths sensible coverage in JSON
   tests. You need not test the errors the guide exempts: from encoding JSON
   (`Marshal`), from `url.Parse`, and from templates within `MakeRequests` or
-  `MakeBids`.
+  `MakeBids`. Docs:
+  [bidder guide, adapter code tests](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#adapter-code-tests).
 - `unmarshal-errors-covered` (new adapters, changes to tests, request code or
   response code): Cover unmarshal error paths in JSON tests, for example with
   `imp.ext` or `imp.ext.bidder` set to something other than an object.
 - `exemplary-per-media-type` (new adapters, changes to capabilities or tests):
   Add an exemplary JSON test for each media type and each platform your
   bidder-info declares, DOOH included, covering each declared combination of the
-  two.
+  two. Docs:
+  [bidder guide, adapter code tests](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#adapter-code-tests).
 - `consistent-fixtures` (new adapters, changes to tests): Make each JSON fixture
   match what it claims to test: its name says what it tests, an app request has
   no site object, a multi-imp test has several imps, currencies agree, and no
-  test duplicates another.
+  test duplicates another. Docs:
+  [bidder guide, adapter code tests](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#adapter-code-tests).
 - `fixtures-run` (new adapters, changes to tests): Make every JSON file under
   your adapter's test folder a fixture the JSON framework runs, or one a Go test
   reads by path.
@@ -483,7 +702,8 @@ What the review also measures:
   bids, showing the valid bids are still returned.
 - `params-test-coverage` (new adapters, changes to params or tests): Add
   `params_test.go`, covering every enum value, an invalid value, the empty
-  string and `minLength`.
+  string and `minLength`. Docs:
+  [bidder guide, bidder parameter tests](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#bidder-parameter-tests).
 - `params-test-validates-own-schema` (new adapters, changes to params or tests):
   In `params_test.go`, validate against your bidder's own params schema, and
   write it so that each valid case must be accepted and each invalid case
@@ -521,6 +741,25 @@ What the review also measures:
   (marshal, unmarshal, template, `url.Parse`, other) and by whether it is in
   `Builder`.
 
+What the published docs also require:
+
+- `pretty-fixtures` (new adapters, changes to tests): Format JSON test files
+  with a JSON prettifier. Docs:
+  [bidder guide, adapter code tests](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#adapter-code-tests).
+- `builder-tests` (new adapters, changes to tests): If the adapter parses an
+  endpoint template, add a test for a template that fails to parse; if it reads
+  `extra_info`, test the defaults it uses with an empty config. Docs:
+  [bidder guide, builder tests](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#builder-tests).
+- `params-test-cases` (new adapters, changes to params or tests): In
+  `params_test.go`, include required fields, optional fields, conditional fields
+  such as `oneOf`, pattern filters, and a wrong data type for each field. Docs:
+  [bidder guide, bidder parameter tests](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#bidder-parameter-tests).
+- `changed-code-coverage` (new adapters, changes to request code, response code
+  or tests): Aim for around 90% coverage of the adapter (the project's
+  contributing guide, `docs/developers/contributing.md`, asks for 90% of changed
+  code); check it with `./scripts/coverage.sh --html`. Docs:
+  [bidder guide, adapter code tests](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#adapter-code-tests).
+
 ## User sync
 
 - `usersync-cookie-sync-entry` (new adapters, aliases, changes to user sync): If
@@ -530,7 +769,8 @@ What the review also measures:
   sync): Make a redirect sync URL answer promptly with a 302 (not a hang, a 200
   or a 204), with redirects that end at the setuid URL exactly as Prebid Server
   supplied it, scheme and host included, and the user id macro replaced by your
-  real user id.
+  real user id. Docs:
+  [bidder guide, user sync configuration](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#user-sync-configuration).
 - `usersync-cookie-entry` (new adapters, aliases, changes to user sync): After
   the sync reaches setuid, the `uids` cookie holds an entry for your bidder with
   the user id you sent.
@@ -538,7 +778,8 @@ What the review also measures:
   Make an iframe sync URL answer promptly (not a hang or a 404) with markup that
   calls the setuid URL exactly as Prebid Server supplied it, with your user id.
   If the browser reports that call as a CORS error, opening the same setuid URL
-  directly still sets your cookie entry.
+  directly still sets your cookie entry. Docs:
+  [bidder guide, user sync configuration](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#user-sync-configuration).
 - `usersync-iframe-page-cost` (new adapters, aliases, changes to user sync):
   Keep any extra syncing inside your iframe page light, so it does not slow the
   page.
@@ -568,17 +809,34 @@ What the review also measures:
   to be run in a real browser: the page must call Prebid Server's `/setuid` with
   a real user id, and the `uids` cookie entry that call sets is read.
 
+What the published docs also require:
+
+- `sync-key-and-supports` (new adapters, aliases, changes to user sync): Keep
+  the sync `key` your bidder code unless several bidders share one bidding
+  server; with a shared key, only one bidder declares endpoints. If you support
+  sync but have no default endpoint, declare `supports: [iframe, redirect]`
+  (whichever apply) so hosts know to configure it. Docs:
+  [bidder guide, user sync configuration](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#user-sync-configuration).
+- `sync-through-prebid` (new adapters, changes to user sync or request code):
+  Set cookies and fire pixels or iframes only through Prebid Server's user sync,
+  never directly. Docs:
+  [module rules, global module rules](https://docs.prebid.org/dev-docs/module-rules.html#global-module-rules).
+
 ## Documentation (prebid.github.io)
 
 - `docs-pr-linked` (new adapters, aliases, changes to capabilities or the GVL
   id): For a new bidder or alias, or a change to media types, app support or GVL
   id that leaves the docs page out of date, open a docs PR in
   prebid/prebid.github.io and link it from the PR description or a comment on
-  the PR.
+  the PR. Docs:
+  [bidder guide, user documentation](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#user-documentation).
 - `docs-pbs-true` (new adapters, aliases): Set `pbs: true` on your bidder's docs
-  page.
+  page. Docs:
+  [bidder guide, user documentation](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#user-documentation).
 - `docs-list-pbs-params` (new adapters, aliases, changes to params): List the
   Prebid Server bidder params on the docs page, not only the Prebid.js ones.
+  Docs:
+  [bidder guide, user documentation](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#user-documentation).
 - `docs-param-case` (new adapters, changes to params): Write param names on the
   docs page in the same case as the params schema.
 - `docs-params-agree` (new adapters, aliases, changes to params): Mark the same
@@ -590,7 +848,8 @@ What the review also measures:
   `pbs_app_supported: true` when you support app, and your GVL id in `gvl_id`.
   Take out a media type, app support or GVL id you remove, unless the page also
   documents a Prebid.js adapter that still has it. A new bidder or alias adds
-  everything its bidder-info declares.
+  everything its bidder-info declares. Docs:
+  [bidder guide, user documentation](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#user-documentation).
 - `alias-docs-page` (aliases): Give an alias its own docs page.
 - `alias-docs-inherited` (aliases, changes to an alias's parent): Make an
   alias's docs page match what it inherits from its parent, bidder params in
@@ -614,3 +873,55 @@ What the review also measures:
 - `docs-pr-cross-links` (new adapters, aliases, changes to capabilities or the
   GVL id): Link the docs PR from your Prebid Server PR, or name the Prebid
   Server PR in the docs PR, so the two can be matched.
+
+What the published docs also require:
+
+- `docs-front-matter-fields` (new adapters, aliases, changes to capabilities):
+  Fill the bidder page front matter from the guide's template: `biddercode`,
+  `pbs: true` (and `pbjs: true` with a Prebid.js adapter), `gvl_id`,
+  `media_types`, `pbs_app_supported`, `tcfeu_supported`, `usp_supported`,
+  `coppa_supported`, `gpp_sids`, `schain_supported`, `dchain_supported`,
+  `userIds`, `safeframes_ok`, `deals_supported`, `floors_supported`,
+  `multiformat_supported` (`will-bid-on-any`, `will-bid-on-one` or
+  `will-not-bid`) and `prebid_member`, as they apply. The site's template reads
+  `userIds`. Docs:
+  [bidder guide, user documentation](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#user-documentation).
+- `docs-fpd-and-blocking` (new adapters, aliases, changes to capabilities): Set
+  `fpd_supported` or `ortb_blocking_supported` only after documenting on the
+  page exactly what you support. `ortb_blocking_supported: true` requires
+  `bcat`, `badv`, `battr` and `bapp`; otherwise use `partial` or `false`. Docs:
+  [bidder guide, user documentation](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#user-documentation).
+- `docs-pbs-param-differences` (new adapters, changes to params): If your Prebid
+  Server params differ from your Prebid.js ones, document the differences on the
+  page, and add a Registration section if publishers must set something up with
+  you first. Docs:
+  [bidder guide, user documentation](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#user-documentation).
+- `docs-alias-gvl` (aliases): An alias that has no GVL id of its own but claims
+  GDPR support lists its parent's GVL id on its page, with the company name in
+  parentheses (for example `gvl_id: 14 (adkernel)`). Docs:
+  [bidder guide, aliasing an adapter](https://docs.prebid.org/prebid-server/developers/add-new-bidder-go.html#aliasing-an-adapter).
+
+## Prebid Server modules
+
+- `module-readme` (module PRs): Add a `README.md` at the module's root
+  describing what it does, with links to external documentation and maintainer
+  contact details, and add its page under `prebid-server/pbs-modules` in
+  prebid/prebid.github.io. Docs:
+  [module guide, adding module documentation](https://docs.prebid.org/prebid-server/developers/add-a-module-go.html#adding-module-documentation).
+- `module-builder-generated` (module PRs): Do not edit `modules/builder.go` by
+  hand: it is generated (`make build-modules`). Name module directories with
+  valid Go identifiers. Docs:
+  [module guide, expose your module to pbs](https://docs.prebid.org/prebid-server/developers/add-a-module-go.html#expose-your-module-to-pbs).
+- `module-hook-coverage` (module PRs): Cover each hook the module implements at
+  least 90% with unit tests. Docs:
+  [module guide, testing](https://docs.prebid.org/prebid-server/developers/add-a-module-go.html#testing).
+- `module-context-sync` (module PRs): A module that writes the module context in
+  the `BidderRequest` or `RawBidderResponse` stages supplies an `Entrypoint`
+  hook returning a context with a `sync.Map`, since those stages run in
+  parallel. Docs:
+  [module guide, hook interfaces](https://docs.prebid.org/prebid-server/developers/add-a-module-go.html#hook-interfaces).
+- `module-rules-apply` (module PRs): Follow the global module rules: load no
+  outside code, use Prebid Server's functions for external communication,
+  support several concurrent instances, and give a group maintainer mailbox.
+  Docs:
+  [module rules, global module rules](https://docs.prebid.org/dev-docs/module-rules.html#global-module-rules).
