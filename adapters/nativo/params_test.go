@@ -36,9 +36,14 @@ func TestInvalidParams(t *testing.T) {
 var validParams = []string{
 	`{"placementId": "12345678"}`,
 	`{"placementId": 12345678}`,
+	`{"publisherId": "5583"}`,
+	`{"publisherId": 5583}`,
+	`{"placementId": 12345678, "publisherId": "5583"}`,
 	`{}`,
 }
 
 var invalidParams = []string{
 	`{"placementId": false}`,
+	`{"publisherId": false}`,
+	`{"publisherId": ["5583"]}`,
 }

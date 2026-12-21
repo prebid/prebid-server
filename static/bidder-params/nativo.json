@@ -7,6 +7,10 @@
         "placementId": {
             "type": ["integer", "string"],
             "description": "Placement ID"
+        },
+        "publisherId": {
+            "type": ["integer", "string"],
+            "description": "Nativo publisher ID"
         }
     }
 }
