@@ -42,7 +42,7 @@ type AuctionLifecycle struct {
 
 	requestBodyBidders map[string]struct{}
 	subscriptions      map[string]map[string]struct{}
-	// bidIndex links a decoded bid to its entry in Bids, because bid IDs are not always unique.
+	// bidIndex links a decoded bid to its entry in Bids, because bid IDs are not always unique. It is nil after the auction.
 	bidIndex map[*openrtb2.Bid]int
 }
 
@@ -223,7 +223,8 @@ func (l *AuctionLifecycle) RecordBid(bid *openrtb2.Bid, result BidResult) {
 	l.Bids = append(l.Bids, result)
 }
 
-// BidResultOf returns the result recorded for bid, or nil. The pointer is valid only until the next bid is recorded.
+// BidResultOf returns the result recorded for bid, or nil. A bid that is not linked, such as a copy, is found by its ID
+// and impression ID. The pointer is valid only until the next bid is recorded.
 func (l *AuctionLifecycle) BidResultOf(bid *openrtb2.Bid) *BidResult {
 	if l == nil {
 		return nil
@@ -231,7 +232,19 @@ func (l *AuctionLifecycle) BidResultOf(bid *openrtb2.Bid) *BidResult {
 	if i, ok := l.bidIndex[bid]; ok {
 		return &l.Bids[i]
 	}
+	for i := range l.Bids {
+		if l.Bids[i].BidID == bid.ID && l.Bids[i].ImpID == bid.ImpID {
+			return &l.Bids[i]
+		}
+	}
 	return nil
+}
+
+// UnlinkBids releases the bids linked by RecordBid. It is a no-op on a nil lifecycle.
+func (l *AuctionLifecycle) UnlinkBids() {
+	if l != nil {
+		l.bidIndex = nil
+	}
 }
 
 func (l *AuctionLifecycle) linkBid(bid *openrtb2.Bid, i int) {

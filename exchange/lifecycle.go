@@ -23,6 +23,7 @@ const (
 	filterDetailRequestPreparationError = "requestPreparationError"
 	filterDetailNoRequestBuilt          = "noRequestBuilt"
 	filterDetailTimeout                 = "timeout"
+	filterDetailFiltered                = "filtered"
 	filterDetailAdServerShortCircuit    = "adserver_short_circuit"
 )
 
@@ -339,7 +340,7 @@ func reconcileFinalBids(lifecycle *analytics.AuctionLifecycle, finalResponse *op
 			lifecycle.Bids[i].IsFiltered = true
 			if lifecycle.Bids[i].ReasonCode == 0 {
 				lifecycle.Bids[i].ReasonCode = analytics.ResponseRejectedGeneral
-				lifecycle.Bids[i].ReasonDetail = "filtered"
+				lifecycle.Bids[i].ReasonDetail = filterDetailFiltered
 			}
 		}
 	}
@@ -347,7 +348,7 @@ func reconcileFinalBids(lifecycle *analytics.AuctionLifecycle, finalResponse *op
 
 // markFilteredBid records a specific post-call filter reason on a decoded bid.
 func markFilteredBid(lifecycle *analytics.AuctionLifecycle, bid *entities.PbsOrtbBid, reasonCode int, reasonDetail string) {
-	if bid == nil {
+	if bid == nil || bid.Bid == nil {
 		return
 	}
 	if result := lifecycle.BidResultOf(bid.Bid); result != nil {

@@ -481,6 +481,38 @@ func TestReconcileFinalBidsMarksFilteredBids(t *testing.T) {
 	}, lifecycle.Bids)
 }
 
+// bidCopyingExecutor replaces the bids of a bidder with copies, as a raw bidder response hook can do
+type bidCopyingExecutor struct {
+	hookexecution.EmptyHookExecutor
+}
+
+func (bidCopyingExecutor) ExecuteRawBidderResponseStage(response *adapters.BidderResponse, _ string) *hookexecution.RejectError {
+	for i, typedBid := range response.Bids {
+		copied, bid := *typedBid, *typedBid.Bid
+		copied.Bid = &bid
+		response.Bids[i] = &copied
+	}
+	return nil
+}
+
+func TestRecordSkippedBidder(t *testing.T) {
+	lifecycle := recordedLifecycle()
+	request := BidderRequest{
+		BidderName:            "ssp",
+		BidRequest:            &openrtb2.BidRequest{Imp: []openrtb2.Imp{{ID: "imp-3"}, {ID: "imp-1"}}},
+		BidderStoredResponses: map[string]json.RawMessage{"imp-2": json.RawMessage(`{}`), "imp-4": json.RawMessage(`{}`)},
+	}
+
+	recordSkippedBidder(lifecycle, request)
+
+	skipped := make([]string, 0, len(lifecycle.FilteredBidderImpDetails))
+	for _, detail := range lifecycle.FilteredBidderImpDetails {
+		skipped = append(skipped, detail.ImpID)
+	}
+	assert.Equal(t, []string{"imp-1", "imp-2", "imp-3", "imp-4"}, skipped)
+	assert.NotPanics(t, func() { recordSkippedBidder(nil, request) })
+}
+
 func TestRecordStoppedBidders(t *testing.T) {
 	validBid := &openrtb2.Bid{ID: "valid", ImpID: "imp"}
 	answered := &analytics.AuctionLifecycle{

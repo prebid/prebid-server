@@ -68,7 +68,11 @@ func TestAuctionLifecycleBidResultOf(t *testing.T) {
 		{BidderRequestID: "appnexus-0", BidID: "bid-1", ImpID: "imp"},
 		{BidderRequestID: "rubicon-0", BidID: "bid-1", ImpID: "imp", IsFiltered: true},
 	}, lifecycle.Bids)
-	assert.Nil(t, lifecycle.BidResultOf(&openrtb2.Bid{ID: "bid-1", ImpID: "imp"}))
+	assert.Same(t, &lifecycle.Bids[0], lifecycle.BidResultOf(&openrtb2.Bid{ID: "bid-1", ImpID: "imp"}), "a copy is found by its IDs")
+	assert.Nil(t, lifecycle.BidResultOf(&openrtb2.Bid{ID: "bid-1", ImpID: "imp2"}))
+
+	lifecycle.UnlinkBids()
+	assert.Same(t, &lifecycle.Bids[0], lifecycle.BidResultOf(second), "an unlinked bid is found by its IDs")
 }
 
 func TestAuctionLifecycleForModule(t *testing.T) {

@@ -509,14 +509,18 @@ func (a adServerAuction) recordDroppedBids(bids, kept map[openrtb_ext.BidderName
 			keptBids = keptSeat.Bids
 		}
 		for _, bid := range seatBid.Bids {
-			// a bid that fails bid validation is not dropped because of the short-circuit
-			if slices.Contains(keptBids, bid) || (a.rejects != nil && a.rejects(bid)) {
+			if slices.Contains(keptBids, bid) {
 				continue
+			}
+			detail := filterDetailAdServerShortCircuit
+			// a bid that fails bid validation is not dropped because of the short-circuit
+			if a.rejects != nil && a.rejects(bid) {
+				detail = filterDetailFiltered
 			}
 			// the seat can be an alternate bidder code, extra has the bidder that was called
 			for _, bidderExtra := range extra {
 				if bidderExtra != nil {
-					markFilteredBid(bidderExtra.lifecycle, bid, analytics.ResponseRejectedGeneral, filterDetailAdServerShortCircuit)
+					markFilteredBid(bidderExtra.lifecycle, bid, analytics.ResponseRejectedGeneral, detail)
 				}
 			}
 		}
