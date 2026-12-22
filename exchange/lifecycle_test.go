@@ -482,19 +482,18 @@ func TestReconcileFinalBidsMarksFilteredBids(t *testing.T) {
 }
 
 func TestRecordStoppedBidders(t *testing.T) {
+	validBid := &openrtb2.Bid{ID: "valid", ImpID: "imp"}
 	answered := &analytics.AuctionLifecycle{
 		BidderRequestDetails: []analytics.BidderRequestDetail{{BidderRequestID: "ssp-0", Bidder: "ssp", HTTPStatus: 200}},
-		Bids: []analytics.BidResult{
-			{BidderRequestID: "ssp-0", BidID: "valid", ImpID: "imp"},
-			{BidderRequestID: "ssp-0", BidID: "invalid", ImpID: "imp"},
-		},
 	}
+	answered.RecordBid(validBid, analytics.BidResult{BidderRequestID: "ssp-0", BidID: "valid", ImpID: "imp"})
+	answered.RecordBid(&openrtb2.Bid{ID: "invalid", ImpID: "imp"}, analytics.BidResult{BidderRequestID: "ssp-0", BidID: "invalid", ImpID: "imp"})
 	timedOut := &analytics.AuctionLifecycle{
 		BidderRequestDetails: []analytics.BidderRequestDetail{{BidderRequestID: "late-0", Bidder: "late", ErrorCode: analytics.ErrorTimeout, ErrorReason: "timeout", Err: &errortypes.Timeout{}}},
 	}
 	result := bidderCallResult{
 		bids: map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid{
-			"ssp": {Bids: []*entities.PbsOrtbBid{{Bid: &openrtb2.Bid{ID: "valid", ImpID: "imp"}}}},
+			"ssp": {Bids: []*entities.PbsOrtbBid{{Bid: validBid}}},
 		},
 		extra: map[openrtb_ext.BidderName]*seatResponseExtra{"ssp": {lifecycle: answered}, "late": {lifecycle: timedOut}, "empty": nil},
 	}

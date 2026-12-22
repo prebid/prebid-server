@@ -3,6 +3,7 @@ package analytics_test
 import (
 	"testing"
 
+	"github.com/prebid/openrtb/v20/openrtb2"
 	"github.com/prebid/prebid-server/v4/analytics"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -52,6 +53,22 @@ func TestAuctionLifecycleRecordFilteredAndMerge(t *testing.T) {
 	}, lifecycle.FilteredBidderImpDetails)
 	assert.Equal(t, []analytics.BidderRequestDetail{{BidderRequestID: "rubicon-0", Bidder: "rubicon"}}, lifecycle.BidderRequestDetails)
 	assert.Equal(t, []analytics.BidResult{{BidderRequestID: "rubicon-0", BidID: "bid-1", ImpID: "imp2"}}, lifecycle.Bids)
+}
+
+func TestAuctionLifecycleBidResultOf(t *testing.T) {
+	first, second := &openrtb2.Bid{ID: "bid-1", ImpID: "imp"}, &openrtb2.Bid{ID: "bid-1", ImpID: "imp"}
+	lifecycle, bidder := &analytics.AuctionLifecycle{}, &analytics.AuctionLifecycle{}
+	lifecycle.RecordBid(first, analytics.BidResult{BidderRequestID: "appnexus-0", BidID: "bid-1", ImpID: "imp"})
+	bidder.RecordBid(second, analytics.BidResult{BidderRequestID: "rubicon-0", BidID: "bid-1", ImpID: "imp"})
+
+	lifecycle.Merge(bidder)
+	lifecycle.BidResultOf(second).IsFiltered = true
+
+	assert.Equal(t, []analytics.BidResult{
+		{BidderRequestID: "appnexus-0", BidID: "bid-1", ImpID: "imp"},
+		{BidderRequestID: "rubicon-0", BidID: "bid-1", ImpID: "imp", IsFiltered: true},
+	}, lifecycle.Bids)
+	assert.Nil(t, lifecycle.BidResultOf(&openrtb2.Bid{ID: "bid-1", ImpID: "imp"}))
 }
 
 func TestAuctionLifecycleForModule(t *testing.T) {

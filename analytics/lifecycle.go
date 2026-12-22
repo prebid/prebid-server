@@ -3,6 +3,8 @@ package analytics
 import (
 	"encoding/json"
 	"time"
+
+	"github.com/prebid/openrtb/v20/openrtb2"
 )
 
 // LifecycleModule is an optional interface implemented by analytics modules that record auction lifecycles.
@@ -40,6 +42,8 @@ type AuctionLifecycle struct {
 
 	requestBodyBidders map[string]struct{}
 	subscriptions      map[string]map[string]struct{}
+	// bidIndex links a decoded bid to its entry in Bids, because bid IDs are not always unique.
+	bidIndex map[*openrtb2.Bid]int
 }
 
 // FilteredBidderImpDetail is a bidder x impression pair removed before it was placed in a bidder request.
@@ -210,6 +214,33 @@ func defaultFilterScope(code int) string {
 	}
 }
 
+// RecordBid appends result and links it to bid. It is a no-op on a nil lifecycle.
+func (l *AuctionLifecycle) RecordBid(bid *openrtb2.Bid, result BidResult) {
+	if l == nil {
+		return
+	}
+	l.linkBid(bid, len(l.Bids))
+	l.Bids = append(l.Bids, result)
+}
+
+// BidResultOf returns the result recorded for bid, or nil. The pointer is valid only until the next bid is recorded.
+func (l *AuctionLifecycle) BidResultOf(bid *openrtb2.Bid) *BidResult {
+	if l == nil {
+		return nil
+	}
+	if i, ok := l.bidIndex[bid]; ok {
+		return &l.Bids[i]
+	}
+	return nil
+}
+
+func (l *AuctionLifecycle) linkBid(bid *openrtb2.Bid, i int) {
+	if l.bidIndex == nil {
+		l.bidIndex = make(map[*openrtb2.Bid]int)
+	}
+	l.bidIndex[bid] = i
+}
+
 // Merge appends other's entries to l. It is not safe for concurrent use.
 func (l *AuctionLifecycle) Merge(other *AuctionLifecycle) {
 	if l == nil || other == nil {
@@ -217,6 +248,9 @@ func (l *AuctionLifecycle) Merge(other *AuctionLifecycle) {
 	}
 	l.FilteredBidderImpDetails = append(l.FilteredBidderImpDetails, other.FilteredBidderImpDetails...)
 	l.BidderRequestDetails = append(l.BidderRequestDetails, other.BidderRequestDetails...)
+	for bid, i := range other.bidIndex {
+		l.linkBid(bid, len(l.Bids)+i)
+	}
 	l.Bids = append(l.Bids, other.Bids...)
 }
 

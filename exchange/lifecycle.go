@@ -3,6 +3,7 @@ package exchange
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 
 	"github.com/prebid/openrtb/v20/openrtb2"
@@ -256,7 +257,7 @@ func callErrorCodeAndReason(info *httpCallInfo, notSent string) (int, string) {
 	}
 	if info.err != nil {
 		if errortypes.ReadCode(info.err) == errortypes.TimeoutErrorCode {
-			return analytics.ErrorTimeout, "timeout"
+			return analytics.ErrorTimeout, filterDetailTimeout
 		}
 		return analytics.ErrorGeneral, info.err.Error()
 	}
@@ -298,13 +299,11 @@ func recordDecodedBids(lifecycle *analytics.AuctionLifecycle, call *analytics.Bi
 		}
 		imp := callImp(call, bid.Bid.ImpID)
 		imp.BidIDs = append(imp.BidIDs, bid.Bid.ID)
-		if lifecycle != nil {
-			lifecycle.Bids = append(lifecycle.Bids, analytics.BidResult{
-				BidderRequestID: call.BidderRequestID,
-				BidID:           bid.Bid.ID,
-				ImpID:           bid.Bid.ImpID,
-			})
-		}
+		lifecycle.RecordBid(bid.Bid, analytics.BidResult{
+			BidderRequestID: call.BidderRequestID,
+			BidID:           bid.Bid.ID,
+			ImpID:           bid.Bid.ImpID,
+		})
 	}
 }
 
@@ -348,32 +347,40 @@ func reconcileFinalBids(lifecycle *analytics.AuctionLifecycle, finalResponse *op
 
 // markFilteredBid records a specific post-call filter reason on a decoded bid.
 func markFilteredBid(lifecycle *analytics.AuctionLifecycle, bid *entities.PbsOrtbBid, reasonCode int, reasonDetail string) {
-	if lifecycle == nil || bid == nil || bid.Bid == nil {
+	if bid == nil {
 		return
 	}
-	for i := range lifecycle.Bids {
-		if lifecycle.Bids[i].BidID == bid.Bid.ID && lifecycle.Bids[i].ImpID == bid.Bid.ImpID {
-			lifecycle.Bids[i].IsFiltered = true
-			lifecycle.Bids[i].ReasonCode = reasonCode
-			lifecycle.Bids[i].ReasonDetail = reasonDetail
-		}
+	if result := lifecycle.BidResultOf(bid.Bid); result != nil {
+		result.IsFiltered = true
+		result.ReasonCode = reasonCode
+		result.ReasonDetail = reasonDetail
 	}
 }
 
 // recordRemovedDeal records why ext.prebid.deal was removed from a decoded bid.
 func recordRemovedDeal(lifecycle *analytics.AuctionLifecycle, bid *openrtb2.Bid, reason string) {
+	if result := lifecycle.BidResultOf(bid); result != nil {
+		result.DealRemovedReason = reason
+	}
+}
+
+// recordSkippedBidder records a bidder that was not called, with its live imps and its imps with stored responses.
+func recordSkippedBidder(lifecycle *analytics.AuctionLifecycle, request BidderRequest) {
 	if lifecycle == nil {
 		return
 	}
-	for i := range lifecycle.Bids {
-		if lifecycle.Bids[i].BidID == bid.ID && lifecycle.Bids[i].ImpID == bid.ImpID {
-			lifecycle.Bids[i].DealRemovedReason = reason
-		}
+	ids := impIDs(request.BidRequest.Imp)
+	for impID := range request.BidderStoredResponses {
+		ids = append(ids, impID)
+	}
+	slices.Sort(ids)
+	for _, impID := range ids {
+		lifecycle.RecordFiltered(string(request.BidderName), impID, analytics.RequestBlockedOptimized, filterDetailAdServerShortCircuit)
 	}
 }
 
 // recordStoppedBidders merges the records of the bidders that were called at the same time as the ad servers
-// and marks the calls and bids a short-circuit left out. It is a no-op on a nil lifecycle.
+// and marks the calls and bids a short-circuit left out. A call that ended before the short-circuit keeps its result.
 func recordStoppedBidders(lifecycle *analytics.AuctionLifecycle, result bidderCallResult) {
 	if lifecycle == nil {
 		return

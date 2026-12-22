@@ -276,7 +276,7 @@ func (a adServerAuction) getBidsPreAuction(ctx context.Context, adServers, other
 			info.seatNonBidBuilder = rejectRequests(others, RequestBlockedOptimized, info.seatNonBidBuilder)
 			a.recordDroppedBids(bids, kept, extra)
 			for _, request := range others {
-				filterImps(a.lifecycle, string(request.BidderName), request.BidRequest.Imp, analytics.RequestBlockedOptimized, filterDetailAdServerShortCircuit)
+				recordSkippedBidder(a.lifecycle, request)
 			}
 			return kept, extra, info, outcome
 		}
@@ -501,7 +501,7 @@ func (a adServerAuction) recordDroppedBids(bids, kept map[openrtb_ext.BidderName
 		return
 	}
 	for seat, seatBid := range bids {
-		if seatBid == nil || extra[seat] == nil {
+		if seatBid == nil {
 			continue
 		}
 		var keptBids []*entities.PbsOrtbBid
@@ -513,7 +513,12 @@ func (a adServerAuction) recordDroppedBids(bids, kept map[openrtb_ext.BidderName
 			if slices.Contains(keptBids, bid) || (a.rejects != nil && a.rejects(bid)) {
 				continue
 			}
-			markFilteredBid(extra[seat].lifecycle, bid, analytics.ResponseRejectedGeneral, filterDetailAdServerShortCircuit)
+			// the seat can be an alternate bidder code, extra has the bidder that was called
+			for _, bidderExtra := range extra {
+				if bidderExtra != nil {
+					markFilteredBid(bidderExtra.lifecycle, bid, analytics.ResponseRejectedGeneral, filterDetailAdServerShortCircuit)
+				}
+			}
 		}
 	}
 }
