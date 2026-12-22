@@ -15,6 +15,7 @@ import (
 	"github.com/prebid/prebid-server/v4/config"
 	"github.com/prebid/prebid-server/v4/currency"
 	"github.com/prebid/prebid-server/v4/errortypes"
+	"github.com/prebid/prebid-server/v4/exchange/entities"
 	"github.com/prebid/prebid-server/v4/experiment/adscert"
 	"github.com/prebid/prebid-server/v4/gdpr"
 	"github.com/prebid/prebid-server/v4/hooks"
@@ -478,4 +479,34 @@ func TestReconcileFinalBidsMarksFilteredBids(t *testing.T) {
 		{BidderRequestID: "appnexus-0", BidID: "bid-floor", ImpID: "imp1", IsFiltered: true, ReasonCode: analytics.ResponseRejectedBelowFloor, ReasonDetail: "belowFloor"},
 		{BidderRequestID: "appnexus-0", BidID: "bid-dropped", ImpID: "imp1", IsFiltered: true, ReasonCode: analytics.ResponseRejectedGeneral, ReasonDetail: "filtered"},
 	}, lifecycle.Bids)
+}
+
+func TestRecordStoppedBidders(t *testing.T) {
+	answered := &analytics.AuctionLifecycle{
+		BidderRequestDetails: []analytics.BidderRequestDetail{{BidderRequestID: "ssp-0", Bidder: "ssp", HTTPStatus: 200}},
+		Bids: []analytics.BidResult{
+			{BidderRequestID: "ssp-0", BidID: "valid", ImpID: "imp"},
+			{BidderRequestID: "ssp-0", BidID: "invalid", ImpID: "imp"},
+		},
+	}
+	timedOut := &analytics.AuctionLifecycle{
+		BidderRequestDetails: []analytics.BidderRequestDetail{{BidderRequestID: "late-0", Bidder: "late", ErrorCode: analytics.ErrorTimeout, ErrorReason: "timeout", Err: &errortypes.Timeout{}}},
+	}
+	result := bidderCallResult{
+		bids: map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid{
+			"ssp": {Bids: []*entities.PbsOrtbBid{{Bid: &openrtb2.Bid{ID: "valid", ImpID: "imp"}}}},
+		},
+		extra: map[openrtb_ext.BidderName]*seatResponseExtra{"ssp": {lifecycle: answered}, "late": {lifecycle: timedOut}, "empty": nil},
+	}
+	lifecycle := recordedLifecycle()
+
+	recordStoppedBidders(lifecycle, result)
+
+	assert.Equal(t, []analytics.BidResult{
+		{BidderRequestID: "ssp-0", BidID: "valid", ImpID: "imp", IsFiltered: true, ReasonCode: analytics.ResponseRejectedGeneral, ReasonDetail: filterDetailAdServerShortCircuit},
+		{BidderRequestID: "ssp-0", BidID: "invalid", ImpID: "imp"},
+	}, lifecycle.Bids)
+	assert.ElementsMatch(t, append(answered.BidderRequestDetails, timedOut.BidderRequestDetails...), lifecycle.BidderRequestDetails)
+	assert.Equal(t, analytics.ErrorTimeout, timedOut.BidderRequestDetails[0].ErrorCode)
+	assert.NotPanics(t, func() { recordStoppedBidders(nil, result) })
 }

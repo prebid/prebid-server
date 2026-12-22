@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"math"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/prebid/prebid-server/v4/analytics"
 	"github.com/prebid/prebid-server/v4/config"
 	"github.com/prebid/prebid-server/v4/currency"
 	"github.com/prebid/prebid-server/v4/dsa"
@@ -141,6 +143,8 @@ type adServerAuction struct {
 	// nil when price floors are disabled
 	enforce floorEnforcer
 	call    bidderCaller
+	// nil unless an analytics module records this auction
+	lifecycle *analytics.AuctionLifecycle
 }
 
 // adServerOutcome holds the result of adServerAuction for the response. It is nil unless ap is true.
@@ -222,6 +226,8 @@ func (a adServerAuction) getBidsWithShortCircuit(ctx context.Context, adServers,
 		outcome.stripped = strippedDeals(bids)
 		outcome.skip(others)
 		info.seatNonBidBuilder = rejectResponses(others, result.bids, info.seatNonBidBuilder)
+		a.recordDroppedBids(bids, kept, extra)
+		recordStoppedBidders(a.lifecycle, result)
 		return kept, extra, info, outcome
 	}
 	result := <-othersDone
@@ -268,6 +274,10 @@ func (a adServerAuction) getBidsPreAuction(ctx context.Context, adServers, other
 			outcome.stripped = strippedDeals(bids)
 			outcome.skip(others)
 			info.seatNonBidBuilder = rejectRequests(others, RequestBlockedOptimized, info.seatNonBidBuilder)
+			a.recordDroppedBids(bids, kept, extra)
+			for _, request := range others {
+				filterImps(a.lifecycle, string(request.BidderName), request.BidRequest.Imp, analytics.RequestBlockedOptimized, filterDetailAdServerShortCircuit)
+			}
 			return kept, extra, info, outcome
 		}
 	}
@@ -307,6 +317,9 @@ func (a adServerAuction) getBidsWithoutTime(ctx context.Context, others []Bidder
 		}
 	}
 	info.seatNonBidBuilder = rejectRequests(notCalled, ErrorTimeout, info.seatNonBidBuilder)
+	for _, request := range notCalled {
+		filterImps(a.lifecycle, string(request.BidderName), request.BidRequest.Imp, analytics.ErrorTimeout, filterDetailTimeout)
+	}
 	if len(stored) > 0 {
 		// without imps the bidder makes no HTTP call
 		for _, request := range stored {
@@ -480,6 +493,29 @@ func (a adServerAuction) shortCircuit(bids map[openrtb_ext.BidderName]*entities.
 		}
 	}
 	return kept, true
+}
+
+// recordDroppedBids records the ad server bids that a short-circuit leaves out of the response
+func (a adServerAuction) recordDroppedBids(bids, kept map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, extra map[openrtb_ext.BidderName]*seatResponseExtra) {
+	if a.lifecycle == nil {
+		return
+	}
+	for seat, seatBid := range bids {
+		if seatBid == nil || extra[seat] == nil {
+			continue
+		}
+		var keptBids []*entities.PbsOrtbBid
+		if keptSeat, ok := kept[seat]; ok {
+			keptBids = keptSeat.Bids
+		}
+		for _, bid := range seatBid.Bids {
+			// a bid that fails bid validation is not dropped because of the short-circuit
+			if slices.Contains(keptBids, bid) || (a.rejects != nil && a.rejects(bid)) {
+				continue
+			}
+			markFilteredBid(extra[seat].lifecycle, bid, analytics.ResponseRejectedGeneral, filterDetailAdServerShortCircuit)
+		}
+	}
 }
 
 // qualifies returns true for a sponsorship and for a deal with a priority at or below max_priority

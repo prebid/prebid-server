@@ -1,6 +1,8 @@
 package exchange
 
 import (
+	"context"
+	"errors"
 	"strconv"
 
 	"github.com/prebid/openrtb/v20/openrtb2"
@@ -19,6 +21,8 @@ const (
 	filterDetailGDPR                    = "gdpr"
 	filterDetailRequestPreparationError = "requestPreparationError"
 	filterDetailNoRequestBuilt          = "noRequestBuilt"
+	filterDetailTimeout                 = "timeout"
+	filterDetailAdServerShortCircuit    = "adserver_short_circuit"
 )
 
 // startProcessedAuctionCapture records bidders removed by processed-auction-request hook mutations.
@@ -352,6 +356,44 @@ func markFilteredBid(lifecycle *analytics.AuctionLifecycle, bid *entities.PbsOrt
 			lifecycle.Bids[i].IsFiltered = true
 			lifecycle.Bids[i].ReasonCode = reasonCode
 			lifecycle.Bids[i].ReasonDetail = reasonDetail
+		}
+	}
+}
+
+// recordRemovedDeal records why ext.prebid.deal was removed from a decoded bid.
+func recordRemovedDeal(lifecycle *analytics.AuctionLifecycle, bid *openrtb2.Bid, reason string) {
+	if lifecycle == nil {
+		return
+	}
+	for i := range lifecycle.Bids {
+		if lifecycle.Bids[i].BidID == bid.ID && lifecycle.Bids[i].ImpID == bid.ImpID {
+			lifecycle.Bids[i].DealRemovedReason = reason
+		}
+	}
+}
+
+// recordStoppedBidders merges the records of the bidders that were called at the same time as the ad servers
+// and marks the calls and bids a short-circuit left out. It is a no-op on a nil lifecycle.
+func recordStoppedBidders(lifecycle *analytics.AuctionLifecycle, result bidderCallResult) {
+	if lifecycle == nil {
+		return
+	}
+	for _, extra := range result.extra {
+		if extra == nil || extra.lifecycle == nil {
+			continue
+		}
+		for i := range extra.lifecycle.BidderRequestDetails {
+			call := &extra.lifecycle.BidderRequestDetails[i]
+			if errors.Is(call.Err, context.Canceled) {
+				call.ErrorCode = analytics.ResponseRejectedGeneral
+				call.ErrorReason = filterDetailAdServerShortCircuit
+			}
+		}
+		lifecycle.Merge(extra.lifecycle)
+	}
+	for _, seatBid := range result.bids {
+		for _, bid := range seatBid.Bids {
+			markFilteredBid(lifecycle, bid, analytics.ResponseRejectedGeneral, filterDetailAdServerShortCircuit)
 		}
 	}
 }

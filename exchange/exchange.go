@@ -413,6 +413,7 @@ func (e *exchange) HoldAuction(ctx context.Context, r *AuctionRequest, debugLog 
 			request:         r.BidRequestWrapper,
 			conversions:     conversions,
 			tmaxAdjustments: r.TmaxAdjustments,
+			lifecycle:       r.Lifecycle,
 			rejects:         func(bid *entities.PbsOrtbBid) bool { return e.rejectsBid(bid, r) },
 			call: func(ctx context.Context, requests []BidderRequest, tmaxAdjustments *TmaxAdjustmentsPreprocessed) (map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, map[openrtb_ext.BidderName]*seatResponseExtra, extraAuctionResponseInfo) {
 				return e.getAllBids(ctx, requests, bidAdjustmentFactors, requestExtPrebid.AdServer, conversions, accountDebugAllow, r.GlobalPrivacyControlHeader, debugLog.DebugOverride, alternateBidderCodes, requestExtLegacy.Prebid.Experiment, r.HookExecutor, bidAdjustmentRules, tmaxAdjustments, responseDebugAllow, liveAdaptersPreferredMediaType)

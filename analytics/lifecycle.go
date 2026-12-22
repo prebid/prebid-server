@@ -133,6 +133,8 @@ type BidResult struct {
 	IsFiltered      bool
 	ReasonCode      int
 	ReasonDetail    string
+	// DealRemovedReason describes why ext.prebid.deal was removed from the bid. The bid itself stays in the auction.
+	DealRemovedReason string
 }
 
 // NewAuctionLifecycle returns nil when no module records the auction.
