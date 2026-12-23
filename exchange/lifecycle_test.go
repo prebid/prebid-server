@@ -472,13 +472,85 @@ func TestReconcileFinalBidsMarksFilteredBids(t *testing.T) {
 		}},
 	}
 
-	reconcileFinalBids(lifecycle, finalResp)
+	adapterBids := map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid{
+		"appnexus": {Bids: []*entities.PbsOrtbBid{{Bid: &openrtb2.Bid{ID: "bid-kept", ImpID: "imp1"}}}},
+	}
+
+	reconcileFinalBids(lifecycle, adapterBids, finalResp)
 
 	assert.Equal(t, []analytics.BidResult{
 		{BidderRequestID: "appnexus-0", BidID: "bid-kept", ImpID: "imp1", IsFiltered: false},
 		{BidderRequestID: "appnexus-0", BidID: "bid-floor", ImpID: "imp1", IsFiltered: true, ReasonCode: analytics.ResponseRejectedBelowFloor, ReasonDetail: "belowFloor"},
 		{BidderRequestID: "appnexus-0", BidID: "bid-dropped", ImpID: "imp1", IsFiltered: true, ReasonCode: analytics.ResponseRejectedGeneral, ReasonDetail: "filtered"},
 	}, lifecycle.Bids)
+}
+
+func TestReconcileFinalBidsSameBidID(t *testing.T) {
+	returned, dropped, otherBidder := &openrtb2.Bid{ID: "1", ImpID: "imp"}, &openrtb2.Bid{ID: "1", ImpID: "imp"}, &openrtb2.Bid{ID: "1", ImpID: "imp"}
+	lifecycle := &analytics.AuctionLifecycle{}
+	lifecycle.RecordBid(dropped, analytics.BidResult{BidderRequestID: "appnexus-0", BidID: "1", ImpID: "imp"})
+	lifecycle.RecordBid(returned, analytics.BidResult{BidderRequestID: "appnexus-0", BidID: "1", ImpID: "imp"})
+	lifecycle.RecordBid(otherBidder, analytics.BidResult{BidderRequestID: "rubicon-0", BidID: "1", ImpID: "imp"})
+	adapterBids := map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid{
+		"appnexus": {Bids: []*entities.PbsOrtbBid{{Bid: returned}}},
+		"rubicon":  {Bids: []*entities.PbsOrtbBid{{Bid: otherBidder}}},
+		"openx":    nil,
+	}
+
+	reconcileFinalBids(lifecycle, adapterBids, &openrtb2.BidResponse{SeatBid: []openrtb2.SeatBid{{Seat: "appnexus", Bid: []openrtb2.Bid{*returned}}}})
+
+	assert.Equal(t, []analytics.BidResult{
+		{BidderRequestID: "appnexus-0", BidID: "1", ImpID: "imp", IsFiltered: true, ReasonCode: analytics.ResponseRejectedGeneral, ReasonDetail: "filtered"},
+		{BidderRequestID: "appnexus-0", BidID: "1", ImpID: "imp"},
+		{BidderRequestID: "rubicon-0", BidID: "1", ImpID: "imp", IsFiltered: true, ReasonCode: analytics.ResponseRejectedGeneral, ReasonDetail: "filtered"},
+	}, lifecycle.Bids)
+}
+
+func TestRequestBidRecordsReplacedImpID(t *testing.T) {
+	tests := []struct {
+		name               string
+		replaceImpID       bool
+		expectedImpDetails []analytics.ImpDetail
+		expectedImpIDs     []string
+	}{
+		{
+			name:               "replaced",
+			replaceImpID:       true,
+			expectedImpDetails: []analytics.ImpDetail{{ImpID: "imp", BidIDs: []string{"a", "b", "c"}}},
+			expectedImpIDs:     []string{"imp", "imp", "imp"},
+		},
+		{
+			name:               "not_replaced",
+			expectedImpDetails: []analytics.ImpDetail{{ImpID: "stored-1", BidIDs: []string{"a", "b"}}, {ImpID: "stored-2", BidIDs: []string{"c"}}},
+			expectedImpIDs:     []string{"stored-1", "stored-1", "stored-2"},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			bidderImpl := &goodSingleBidder{bidResponse: &adapters.BidderResponse{Bids: []*adapters.TypedBid{
+				{Bid: &openrtb2.Bid{ID: "a", ImpID: "stored-1"}},
+				{Bid: &openrtb2.Bid{ID: "b", ImpID: "stored-1"}},
+				{Bid: &openrtb2.Bid{ID: "c", ImpID: "stored-2"}},
+			}}}
+			bidderReq := BidderRequest{
+				BidRequest:            &openrtb2.BidRequest{},
+				BidderName:            "appnexus",
+				BidderStoredResponses: map[string]json.RawMessage{"imp": json.RawMessage(`{}`)},
+				ImpReplaceImpId:       map[string]bool{"imp": test.replaceImpID},
+				lifecycle:             recordedLifecycle(),
+			}
+
+			info, _ := requestBidForLifecycle(t, bidderImpl, hookexecution.EmptyHookExecutor{}, bidderReq)
+
+			require.Len(t, info.lifecycle.BidderRequestDetails, 1)
+			assert.Equal(t, test.expectedImpDetails, info.lifecycle.BidderRequestDetails[0].ImpDetails)
+			impIDs := make([]string, 0, len(info.lifecycle.Bids))
+			for _, bid := range info.lifecycle.Bids {
+				impIDs = append(impIDs, bid.ImpID)
+			}
+			assert.Equal(t, test.expectedImpIDs, impIDs)
+		})
+	}
 }
 
 func TestRecordSkippedBidder(t *testing.T) {

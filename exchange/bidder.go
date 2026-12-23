@@ -393,6 +393,7 @@ func (bidder *BidderAdapter) requestBid(ctx context.Context, bidderRequest Bidde
 							reqImpId := reqBodySplit[1]
 							// replace impId if "replaceimpid" is true or not specified
 							if bidderRequest.ImpReplaceImpId[reqImpId] {
+								recordReplacedImpID(lifecycle, call, bidResponse.Bids[i].Bid, reqImpId)
 								bidResponse.Bids[i].Bid.ImpID = reqImpId
 							}
 						}

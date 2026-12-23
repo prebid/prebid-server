@@ -319,16 +319,45 @@ func callImp(call *analytics.BidderRequestDetail, impID string) *analytics.ImpDe
 	return &call.ImpDetails[len(call.ImpDetails)-1]
 }
 
-// reconcileFinalBids marks any decoded bid in lifecycle.Bids that is absent from finalBids as filtered.
-func reconcileFinalBids(lifecycle *analytics.AuctionLifecycle, finalResponse *openrtb2.BidResponse) {
+// recordReplacedImpID moves the records of a stored bid to impID. It must run before bid.ImpID changes.
+func recordReplacedImpID(lifecycle *analytics.AuctionLifecycle, call *analytics.BidderRequestDetail, bid *openrtb2.Bid, impID string) {
+	result := lifecycle.BidResultOf(bid)
+	if result == nil || result.ImpID == impID {
+		return
+	}
+	replaced := callImp(call, result.ImpID)
+	if i := slices.Index(replaced.BidIDs, result.BidID); i >= 0 {
+		replaced.BidIDs = slices.Delete(replaced.BidIDs, i, i+1)
+	}
+	// a stored response lists no impressions, so an entry without bids is left over from the replaced ID
+	call.ImpDetails = slices.DeleteFunc(call.ImpDetails, func(imp analytics.ImpDetail) bool { return len(imp.BidIDs) == 0 })
+	imp := callImp(call, impID)
+	imp.BidIDs = append(imp.BidIDs, result.BidID)
+	result.ImpID = impID
+}
+
+// reconcileFinalBids marks any decoded bid in lifecycle.Bids that is absent from finalResponse as filtered.
+// adapterBids are the bids finalResponse was built from.
+func reconcileFinalBids(lifecycle *analytics.AuctionLifecycle, adapterBids map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, finalResponse *openrtb2.BidResponse) {
 	if lifecycle == nil || len(lifecycle.Bids) == 0 {
 		return
 	}
-	surviving := make(map[string]struct{})
+	returned := make(map[string]struct{})
 	if finalResponse != nil {
 		for _, seatBid := range finalResponse.SeatBid {
 			for _, bid := range seatBid.Bid {
-				surviving[bid.ImpID+"|"+bid.ID] = struct{}{}
+				returned[seatBid.Seat+"|"+bid.ImpID+"|"+bid.ID] = struct{}{}
+			}
+		}
+	}
+	surviving := make(map[*analytics.BidResult]struct{}, len(returned))
+	for seat, seatBid := range adapterBids {
+		if seatBid == nil {
+			continue
+		}
+		for _, bid := range seatBid.Bids {
+			if _, ok := returned[string(seat)+"|"+bid.Bid.ImpID+"|"+bid.Bid.ID]; ok {
+				surviving[lifecycle.BidResultOf(bid.Bid)] = struct{}{}
 			}
 		}
 	}
@@ -336,7 +365,7 @@ func reconcileFinalBids(lifecycle *analytics.AuctionLifecycle, finalResponse *op
 		if lifecycle.Bids[i].IsFiltered {
 			continue
 		}
-		if _, ok := surviving[lifecycle.Bids[i].ImpID+"|"+lifecycle.Bids[i].BidID]; !ok {
+		if _, ok := surviving[&lifecycle.Bids[i]]; !ok {
 			lifecycle.Bids[i].IsFiltered = true
 			if lifecycle.Bids[i].ReasonCode == 0 {
 				lifecycle.Bids[i].ReasonCode = analytics.ResponseRejectedGeneral
