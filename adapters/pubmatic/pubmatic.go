@@ -245,6 +245,11 @@ func assignBannerSize(banner *openrtb2.Banner) (*openrtb2.Banner, error) {
 		return banner, nil
 	}
 
+	// interstitial banners are allowed to have no sizes
+	if len(banner.Format) == 0 {
+		return banner, nil
+	}
+
 	return assignBannerWidthAndHeight(banner, banner.Format[0].W, banner.Format[0].H), nil
 }
 
