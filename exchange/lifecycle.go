@@ -23,7 +23,6 @@ const (
 	filterDetailGDPR                    = "gdpr"
 	filterDetailRequestPreparationError = "requestPreparationError"
 	filterDetailNoRequestBuilt          = "noRequestBuilt"
-	filterDetailTimeout                 = "timeout"
 	filterDetailFiltered                = "filtered"
 )
 
@@ -258,7 +257,7 @@ func callErrorCodeAndReason(info *httpCallInfo, notSent string) (int, string) {
 	}
 	if info.err != nil {
 		if errortypes.ReadCode(info.err) == errortypes.TimeoutErrorCode {
-			return analytics.ErrorTimeout, filterDetailTimeout
+			return analytics.ErrorTimeout, "timeout"
 		}
 		return analytics.ErrorGeneral, info.err.Error()
 	}

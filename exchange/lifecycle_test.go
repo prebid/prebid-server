@@ -481,20 +481,6 @@ func TestReconcileFinalBidsMarksFilteredBids(t *testing.T) {
 	}, lifecycle.Bids)
 }
 
-// bidCopyingExecutor replaces the bids of a bidder with copies, as a raw bidder response hook can do
-type bidCopyingExecutor struct {
-	hookexecution.EmptyHookExecutor
-}
-
-func (bidCopyingExecutor) ExecuteRawBidderResponseStage(response *adapters.BidderResponse, _ string) *hookexecution.RejectError {
-	for i, typedBid := range response.Bids {
-		copied, bid := *typedBid, *typedBid.Bid
-		copied.Bid = &bid
-		response.Bids[i] = &copied
-	}
-	return nil
-}
-
 func TestRecordSkippedBidder(t *testing.T) {
 	lifecycle := recordedLifecycle()
 	request := BidderRequest{

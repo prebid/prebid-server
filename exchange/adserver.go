@@ -500,7 +500,8 @@ func (a adServerAuction) recordDroppedBids(bids, kept map[openrtb_ext.BidderName
 	if a.lifecycle == nil {
 		return
 	}
-	// two bidders can return the same bid id, so the bids are looked up after the records are merged
+	// two bidders can return the same bid id, so the bids are looked up after the records are merged.
+	// The merged records are cleared, because HoldAuction merges the records left in extra.
 	for _, bidderExtra := range extra {
 		if bidderExtra != nil {
 			a.lifecycle.Merge(bidderExtra.lifecycle)

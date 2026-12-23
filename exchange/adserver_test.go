@@ -1290,7 +1290,7 @@ type adServerAuctionTest struct {
 	tmaxAdjustments *TmaxAdjustmentsPreprocessed
 	lifecycle       *analytics.AuctionLifecycle
 	hookExecutor    hookexecution.StageExecutor
-	// imp id to the stored bid response of each bidder
+
 	storedBidResponses     stored_responses.ImpBidderStoredResp
 	storedAuctionResponses stored_responses.ImpsWithBidResponses
 	debugOff               bool
@@ -1543,6 +1543,20 @@ func TestRejectsBid(t *testing.T) {
 			assert.Equal(t, test.expected, e.rejectsBid(test.givenBid, request))
 		})
 	}
+}
+
+// bidCopyingExecutor replaces the bids of a bidder with copies, as a raw bidder response hook can do
+type bidCopyingExecutor struct {
+	hookexecution.EmptyHookExecutor
+}
+
+func (bidCopyingExecutor) ExecuteRawBidderResponseStage(response *adapters.BidderResponse, _ string) *hookexecution.RejectError {
+	for i, typedBid := range response.Bids {
+		copied, bid := *typedBid, *typedBid.Bid
+		copied.Bid = &bid
+		response.Bids[i] = &copied
+	}
+	return nil
 }
 
 func TestHoldAuctionLifecycle(t *testing.T) {
