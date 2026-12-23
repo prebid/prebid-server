@@ -500,6 +500,13 @@ func (a adServerAuction) recordDroppedBids(bids, kept map[openrtb_ext.BidderName
 	if a.lifecycle == nil {
 		return
 	}
+	// two bidders can return the same bid id, so the bids are looked up after the records are merged
+	for _, bidderExtra := range extra {
+		if bidderExtra != nil {
+			a.lifecycle.Merge(bidderExtra.lifecycle)
+			bidderExtra.lifecycle = nil
+		}
+	}
 	for seat, seatBid := range bids {
 		if seatBid == nil {
 			continue
@@ -517,12 +524,7 @@ func (a adServerAuction) recordDroppedBids(bids, kept map[openrtb_ext.BidderName
 			if a.rejects != nil && a.rejects(bid) {
 				detail = filterDetailFiltered
 			}
-			// the seat can be an alternate bidder code, extra has the bidder that was called
-			for _, bidderExtra := range extra {
-				if bidderExtra != nil {
-					markFilteredBid(bidderExtra.lifecycle, bid, analytics.ResponseRejectedGeneral, detail)
-				}
-			}
+			markFilteredBid(a.lifecycle, bid, analytics.ResponseRejectedGeneral, detail)
 		}
 	}
 }

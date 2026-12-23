@@ -1670,6 +1670,29 @@ func TestHoldAuctionLifecycleDroppedBids(t *testing.T) {
 	assert.Same(t, &auctionTest.lifecycle.Bids[0], auctionTest.lifecycle.BidResultOf(auctionTest.adServer.bidResponse.Bids[1].Bid), "the bids are not linked after the auction")
 }
 
+func TestHoldAuctionLifecycleSameBidID(t *testing.T) {
+	for _, mode := range []string{openrtb_ext.AdServerModePreAuction, openrtb_ext.AdServerModeParallel} {
+		t.Run(mode, func(t *testing.T) {
+			auctionTest := newAdServerAuctionTest(t, &openrtb2.Bid{
+				ID: "same-id", ImpID: "imp", Price: 4, DealID: "sponsorship-1", W: 300, H: 250, CrID: "creative-1",
+				Ext: json.RawMessage(`{"prebid":{"deal":{"type":1,"cpm":20,"priority":4}}}`),
+			}, false)
+			auctionTest.ssp.bidResponse.Bids[0].Bid.ID = "same-id"
+			auctionTest.lifecycle = recordedLifecycle()
+
+			response, _ := auctionTest.hold(t, `{"ap":true,"apb":["appnexus","telaria"],"mode":"`+mode+`","short_circuit":{"enabled":true}}`)
+
+			require.Len(t, response.SeatBid, 1)
+			assert.Equal(t, "appnexus", response.SeatBid[0].Seat)
+			assert.ElementsMatch(t, []analytics.BidResult{
+				{BidderRequestID: "appnexus-0", Seat: "appnexus", BidID: "same-id", ImpID: "imp"},
+				{BidderRequestID: "telaria-0", Seat: "telaria", BidID: "same-id", ImpID: "imp", IsFiltered: true, ReasonCode: 300, ReasonDetail: "adServerShortCircuit"},
+			}, auctionTest.lifecycle.Bids)
+			assert.Len(t, auctionTest.lifecycle.BidderRequestDetails, 2, "each call is recorded once")
+		})
+	}
+}
+
 func TestHoldAuctionLifecycleStoredBidResponses(t *testing.T) {
 	auctionTest := newAdServerAuctionTest(t, &openrtb2.Bid{
 		ID: "deal-bid", ImpID: "imp", Price: 4, DealID: "sponsorship-1", W: 300, H: 250, CrID: "creative-1",

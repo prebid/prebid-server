@@ -160,7 +160,8 @@ type AdServerLifecycle struct {
 	DerivedFloors map[string]openrtb_ext.ExtResponsePrebidAdServerFloor
 	// SkippedBidders are the bidders left out by a short-circuit.
 	SkippedBidders []string
-	// StrippedDeals lists the bids whose ext.prebid.deal was removed. The bids themselves stay in the auction.
+	// StrippedDeals lists the bids whose ext.prebid.deal was removed. Removing the deal does not filter the bid.
+	// Bids rejected by floors and bids of bidders left out by a short-circuit are not listed.
 	StrippedDeals []openrtb_ext.ExtResponseDebugAdServerStrippedDeal
 	// Floors are the original floors and the deals considered for DerivedFloors, by impression ID.
 	Floors map[string]openrtb_ext.ExtResponseDebugAdServerFloor
