@@ -5,6 +5,10 @@ geoscope:
   - "!EEA"
 maintainer:
   email: info@biddigi.com
+# BidDigi's inbound endpoint reads the OpenRTB 2.6 locations (regs.gdpr, regs.us_privacy,
+# user.consent, user.eids, source.schain), so PBS must not down-convert the request to 2.5.
+openrtb:
+  version: 2.6
 capabilities:
   app:
     mediaTypes:
