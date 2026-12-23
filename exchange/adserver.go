@@ -318,7 +318,7 @@ func (a adServerAuction) getBidsWithoutTime(ctx context.Context, others []Bidder
 	}
 	info.seatNonBidBuilder = rejectRequests(notCalled, ErrorTimeout, info.seatNonBidBuilder)
 	for _, request := range notCalled {
-		filterImps(a.lifecycle, string(request.BidderName), request.BidRequest.Imp, analytics.ErrorTimeout, filterDetailTimeout)
+		filterImps(a.lifecycle, string(request.BidderName), request.BidRequest.Imp, analytics.ErrorTimeout, analytics.ReasonDetailAdServerNoTime)
 	}
 	if len(stored) > 0 {
 		// without imps the bidder makes no HTTP call
@@ -512,7 +512,7 @@ func (a adServerAuction) recordDroppedBids(bids, kept map[openrtb_ext.BidderName
 			if slices.Contains(keptBids, bid) {
 				continue
 			}
-			detail := filterDetailAdServerShortCircuit
+			detail := analytics.ReasonDetailAdServerShortCircuit
 			// a bid that fails bid validation is not dropped because of the short-circuit
 			if a.rejects != nil && a.rejects(bid) {
 				detail = filterDetailFiltered
@@ -677,6 +677,40 @@ func (o *adServerOutcome) write(ext *openrtb_ext.ExtBidResponse) {
 	ext.Debug.AdServer.SkippedBidders = o.skipped
 	ext.Debug.AdServer.Phases = o.phases
 	ext.Debug.AdServer.Floors = o.floors
+}
+
+// lifecycle returns the result for analytics, or nil without ap
+func (o *adServerOutcome) lifecycle(adapterBids map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid) *analytics.AdServerLifecycle {
+	if o == nil {
+		return nil
+	}
+	stripped := o.stripped
+	if len(stripped) == 0 {
+		stripped = strippedDeals(adapterBids)
+	}
+	return &analytics.AdServerLifecycle{
+		Mode:           o.summary.Mode,
+		ShortCircuited: o.summary.ShortCircuited,
+		DerivedFloors:  o.summary.DerivedFloors,
+		SkippedBidders: o.skipped,
+		StrippedDeals:  stripped,
+		Floors:         o.floors,
+		Phases:         o.phases,
+	}
+}
+
+// belowDerivedFloor returns true if a bid rejected by floor enforcement was compared with a floor derived from a deal.
+// The ad server bids are enforced before the floor is derived.
+func (o *adServerOutcome) belowDerivedFloor(bid *entities.PbsOrtbBid) bool {
+	if o == nil {
+		return false
+	}
+	if _, ok := o.summary.DerivedFloors[bid.Bid.ImpID]; !ok {
+		return false
+	}
+	return !slices.ContainsFunc(o.floorPass.rejected, func(seatBid *entities.PbsOrtbSeatBid) bool {
+		return slices.Contains(seatBid.Bids, bid)
+	})
 }
 
 // enforceAdServerFloors enforces floors on the ad server bids before a short-circuit and before

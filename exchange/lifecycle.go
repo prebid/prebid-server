@@ -1,6 +1,7 @@
 package exchange
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -24,7 +25,6 @@ const (
 	filterDetailNoRequestBuilt          = "noRequestBuilt"
 	filterDetailTimeout                 = "timeout"
 	filterDetailFiltered                = "filtered"
-	filterDetailAdServerShortCircuit    = "adserver_short_circuit"
 )
 
 // startProcessedAuctionCapture records bidders removed by processed-auction-request hook mutations.
@@ -302,6 +302,7 @@ func recordDecodedBids(lifecycle *analytics.AuctionLifecycle, call *analytics.Bi
 		imp.BidIDs = append(imp.BidIDs, bid.Bid.ID)
 		lifecycle.RecordBid(bid.Bid, analytics.BidResult{
 			BidderRequestID: call.BidderRequestID,
+			Seat:            cmp.Or(string(bid.Seat), call.Bidder),
 			BidID:           bid.Bid.ID,
 			ImpID:           bid.Bid.ImpID,
 		})
@@ -358,13 +359,6 @@ func markFilteredBid(lifecycle *analytics.AuctionLifecycle, bid *entities.PbsOrt
 	}
 }
 
-// recordRemovedDeal records why ext.prebid.deal was removed from a decoded bid.
-func recordRemovedDeal(lifecycle *analytics.AuctionLifecycle, bid *openrtb2.Bid, reason string) {
-	if result := lifecycle.BidResultOf(bid); result != nil {
-		result.DealRemovedReason = reason
-	}
-}
-
 // recordSkippedBidder records a bidder that was not called, with its live imps and its imps with stored responses.
 func recordSkippedBidder(lifecycle *analytics.AuctionLifecycle, request BidderRequest) {
 	if lifecycle == nil {
@@ -376,7 +370,7 @@ func recordSkippedBidder(lifecycle *analytics.AuctionLifecycle, request BidderRe
 	}
 	slices.Sort(ids)
 	for _, impID := range ids {
-		lifecycle.RecordFiltered(string(request.BidderName), impID, analytics.RequestBlockedOptimized, filterDetailAdServerShortCircuit)
+		lifecycle.RecordFiltered(string(request.BidderName), impID, analytics.RequestBlockedOptimized, analytics.ReasonDetailAdServerShortCircuit)
 	}
 }
 
@@ -394,14 +388,14 @@ func recordStoppedBidders(lifecycle *analytics.AuctionLifecycle, result bidderCa
 			call := &extra.lifecycle.BidderRequestDetails[i]
 			if errors.Is(call.Err, context.Canceled) {
 				call.ErrorCode = analytics.ResponseRejectedGeneral
-				call.ErrorReason = filterDetailAdServerShortCircuit
+				call.ErrorReason = analytics.ReasonDetailAdServerShortCircuit
 			}
 		}
 		lifecycle.Merge(extra.lifecycle)
 	}
 	for _, seatBid := range result.bids {
 		for _, bid := range seatBid.Bids {
-			markFilteredBid(lifecycle, bid, analytics.ResponseRejectedGeneral, filterDetailAdServerShortCircuit)
+			markFilteredBid(lifecycle, bid, analytics.ResponseRejectedGeneral, analytics.ReasonDetailAdServerShortCircuit)
 		}
 	}
 }

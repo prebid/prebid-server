@@ -472,6 +472,9 @@ func (e *exchange) HoldAuction(ctx context.Context, r *AuctionRequest, debugLog 
 					rejectionReason = ResponseRejectedBelowDealFloor
 					detail = "belowDealFloor"
 				}
+				if adServerResult.belowDerivedFloor(rejectedBid.Bids[0]) {
+					detail = analytics.ReasonDetailAdServerDerivedFloor
+				}
 				seatNonBidBuilder.rejectBid(rejectedBid.Bids[0], int(rejectionReason), rejectedBid.Seat)
 				markFilteredBid(r.Lifecycle, rejectedBid.Bids[0], int(rejectionReason), detail)
 			}
@@ -564,6 +567,10 @@ func (e *exchange) HoldAuction(ctx context.Context, r *AuctionRequest, debugLog 
 				errs = append(errs, err)
 			}
 		}
+	}
+
+	if r.Lifecycle != nil {
+		r.Lifecycle.AdServer = adServerResult.lifecycle(adapterBids)
 	}
 
 	if !accountDebugAllow && !debugLog.DebugOverride {

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"sort"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -1290,8 +1291,10 @@ type adServerAuctionTest struct {
 	lifecycle       *analytics.AuctionLifecycle
 	hookExecutor    hookexecution.StageExecutor
 	// imp id to the stored bid response of each bidder
-	storedBidResponses stored_responses.ImpBidderStoredResp
-	replaceImpID       stored_responses.BidderImpReplaceImpID
+	storedBidResponses     stored_responses.ImpBidderStoredResp
+	storedAuctionResponses stored_responses.ImpsWithBidResponses
+	debugOff               bool
+	enforceDealFloors      bool
 }
 
 func newAdServerAuctionTest(t *testing.T, adServerBid *openrtb2.Bid, slowSSP bool) *adServerAuctionTest {
@@ -1357,19 +1360,19 @@ func (test *adServerAuctionTest) hold(t *testing.T, adServerConfig string) (*ope
 		}},
 		Site: &openrtb2.Site{Page: "prebid.org"},
 		TMax: 5000,
-		Ext:  json.RawMessage(`{"prebid":{"debug":true,"floors":{"enabled":true,"enforcement":{"enforcerate":100}},"as":` + adServerConfig + `}}`),
+		Ext:  json.RawMessage(`{"prebid":{"debug":` + strconv.FormatBool(!test.debugOff) + `,"floors":{"enabled":true,"enforcement":{"enforcerate":100,"floordeals":` + strconv.FormatBool(test.enforceDealFloors) + `}},"as":` + adServerConfig + `}}`),
 	}
 	auctionRequest := &AuctionRequest{
-		BidRequestWrapper:     &openrtb_ext.RequestWrapper{BidRequest: bidRequest},
-		Account:               config.Account{DebugAllow: true, PriceFloors: config.AccountPriceFloors{Enabled: true}},
-		UserSyncs:             &emptyUsersync{},
-		StartTime:             time.Now(),
-		HookExecutor:          test.hookExecutor,
-		TCF2Config:            gdpr.NewTCF2Config(config.TCF2{}, config.AccountGDPR{}),
-		TmaxAdjustments:       test.tmaxAdjustments,
-		Lifecycle:             test.lifecycle,
-		StoredBidResponses:    test.storedBidResponses,
-		BidderImpReplaceImpID: test.replaceImpID,
+		BidRequestWrapper:      &openrtb_ext.RequestWrapper{BidRequest: bidRequest},
+		Account:                config.Account{DebugAllow: true, PriceFloors: config.AccountPriceFloors{Enabled: true, EnforceDealFloors: test.enforceDealFloors}},
+		UserSyncs:              &emptyUsersync{},
+		StartTime:              time.Now(),
+		HookExecutor:           test.hookExecutor,
+		TCF2Config:             gdpr.NewTCF2Config(config.TCF2{}, config.AccountGDPR{}),
+		TmaxAdjustments:        test.tmaxAdjustments,
+		Lifecycle:              test.lifecycle,
+		StoredBidResponses:     test.storedBidResponses,
+		StoredAuctionResponses: test.storedAuctionResponses,
 	}
 
 	response, err := test.exchange.HoldAuction(context.Background(), auctionRequest, &DebugLog{})
@@ -1544,7 +1547,6 @@ func TestRejectsBid(t *testing.T) {
 
 func TestHoldAuctionLifecycle(t *testing.T) {
 	const shortCircuit = `,"short_circuit":{"enabled":true}`
-	dealRemovedReason := "bidder telaria is not in request.ext.prebid.as.apb"
 
 	tests := []struct {
 		description             string
@@ -1561,12 +1563,12 @@ func TestHoldAuctionLifecycle(t *testing.T) {
 			givenAdServer: `{"ap":true,"apb":["appnexus"],"mode":"pre-auction"` + shortCircuit + `}`,
 			givenSlowSSP:  true,
 			expectedBids: []analytics.BidResult{
-				{BidderRequestID: "appnexus-0", BidID: "deal-bid", ImpID: "imp"},
-				{BidderRequestID: "appnexus-0", BidID: "dropped-bid", ImpID: "imp", IsFiltered: true, ReasonCode: 300, ReasonDetail: "adserver_short_circuit"},
-				{BidderRequestID: "appnexus-0", BidID: "below-floor-bid", ImpID: "imp", IsFiltered: true, ReasonCode: 301, ReasonDetail: "belowFloor"},
+				{BidderRequestID: "appnexus-0", Seat: "appnexus", BidID: "deal-bid", ImpID: "imp"},
+				{BidderRequestID: "appnexus-0", Seat: "appnexus", BidID: "dropped-bid", ImpID: "imp", IsFiltered: true, ReasonCode: 300, ReasonDetail: "adServerShortCircuit"},
+				{BidderRequestID: "appnexus-0", Seat: "appnexus", BidID: "below-floor-bid", ImpID: "imp", IsFiltered: true, ReasonCode: 301, ReasonDetail: "belowFloor"},
 			},
 			expectedFilteredBidders: []analytics.FilteredBidderImpDetail{
-				{Bidder: "telaria", ImpID: "imp", Scope: analytics.FilterScopeBidder, ReasonCode: 203, ReasonDetail: "adserver_short_circuit"},
+				{Bidder: "telaria", ImpID: "imp", Scope: analytics.FilterScopeBidder, ReasonCode: 203, ReasonDetail: "adServerShortCircuit"},
 			},
 		},
 		{
@@ -1574,12 +1576,12 @@ func TestHoldAuctionLifecycle(t *testing.T) {
 			givenAdServer:     `{"ap":true,"apb":["appnexus"],"mode":"pre-auction"` + shortCircuit + `}`,
 			givenHookExecutor: bidCopyingExecutor{},
 			expectedBids: []analytics.BidResult{
-				{BidderRequestID: "appnexus-0", BidID: "deal-bid", ImpID: "imp"},
-				{BidderRequestID: "appnexus-0", BidID: "dropped-bid", ImpID: "imp", IsFiltered: true, ReasonCode: 300, ReasonDetail: "adserver_short_circuit"},
-				{BidderRequestID: "appnexus-0", BidID: "below-floor-bid", ImpID: "imp", IsFiltered: true, ReasonCode: 301, ReasonDetail: "belowFloor"},
+				{BidderRequestID: "appnexus-0", Seat: "appnexus", BidID: "deal-bid", ImpID: "imp"},
+				{BidderRequestID: "appnexus-0", Seat: "appnexus", BidID: "dropped-bid", ImpID: "imp", IsFiltered: true, ReasonCode: 300, ReasonDetail: "adServerShortCircuit"},
+				{BidderRequestID: "appnexus-0", Seat: "appnexus", BidID: "below-floor-bid", ImpID: "imp", IsFiltered: true, ReasonCode: 301, ReasonDetail: "belowFloor"},
 			},
 			expectedFilteredBidders: []analytics.FilteredBidderImpDetail{
-				{Bidder: "telaria", ImpID: "imp", Scope: analytics.FilterScopeBidder, ReasonCode: 203, ReasonDetail: "adserver_short_circuit"},
+				{Bidder: "telaria", ImpID: "imp", Scope: analytics.FilterScopeBidder, ReasonCode: 203, ReasonDetail: "adServerShortCircuit"},
 			},
 		},
 		{
@@ -1587,21 +1589,21 @@ func TestHoldAuctionLifecycle(t *testing.T) {
 			givenAdServer: `{"ap":true,"apb":["appnexus"]` + shortCircuit + `}`,
 			givenSlowSSP:  true,
 			expectedBids: []analytics.BidResult{
-				{BidderRequestID: "appnexus-0", BidID: "deal-bid", ImpID: "imp"},
-				{BidderRequestID: "appnexus-0", BidID: "dropped-bid", ImpID: "imp", IsFiltered: true, ReasonCode: 300, ReasonDetail: "adserver_short_circuit"},
-				{BidderRequestID: "appnexus-0", BidID: "below-floor-bid", ImpID: "imp", IsFiltered: true, ReasonCode: 301, ReasonDetail: "belowFloor"},
+				{BidderRequestID: "appnexus-0", Seat: "appnexus", BidID: "deal-bid", ImpID: "imp"},
+				{BidderRequestID: "appnexus-0", Seat: "appnexus", BidID: "dropped-bid", ImpID: "imp", IsFiltered: true, ReasonCode: 300, ReasonDetail: "adServerShortCircuit"},
+				{BidderRequestID: "appnexus-0", Seat: "appnexus", BidID: "below-floor-bid", ImpID: "imp", IsFiltered: true, ReasonCode: 301, ReasonDetail: "belowFloor"},
 			},
 			expectedSSPErrorCode:   300,
-			expectedSSPErrorReason: "adserver_short_circuit",
+			expectedSSPErrorReason: "adServerShortCircuit",
 		},
 		{
 			description:   "no short-circuit, a bid whose deal was removed stays in the auction",
 			givenAdServer: `{"ap":true,"apb":["appnexus"]}`,
 			expectedBids: []analytics.BidResult{
-				{BidderRequestID: "appnexus-0", BidID: "deal-bid", ImpID: "imp"},
-				{BidderRequestID: "appnexus-0", BidID: "dropped-bid", ImpID: "imp"},
-				{BidderRequestID: "appnexus-0", BidID: "below-floor-bid", ImpID: "imp", IsFiltered: true, ReasonCode: 301, ReasonDetail: "belowFloor"},
-				{BidderRequestID: "telaria-0", BidID: "open-bid", ImpID: "imp", DealRemovedReason: dealRemovedReason},
+				{BidderRequestID: "appnexus-0", Seat: "appnexus", BidID: "deal-bid", ImpID: "imp"},
+				{BidderRequestID: "appnexus-0", Seat: "appnexus", BidID: "dropped-bid", ImpID: "imp"},
+				{BidderRequestID: "appnexus-0", Seat: "appnexus", BidID: "below-floor-bid", ImpID: "imp", IsFiltered: true, ReasonCode: 301, ReasonDetail: "belowFloor"},
+				{BidderRequestID: "telaria-0", Seat: "telaria", BidID: "open-bid", ImpID: "imp"},
 			},
 		},
 	}
@@ -1660,49 +1662,129 @@ func TestHoldAuctionLifecycleDroppedBids(t *testing.T) {
 	require.Len(t, response.SeatBid[0].Bid, 1)
 	assert.Equal(t, 4.0, response.SeatBid[0].Bid[0].Price)
 	assert.Equal(t, []analytics.BidResult{
-		{BidderRequestID: "appnexus-0", BidID: "same-id", ImpID: "imp"},
-		{BidderRequestID: "appnexus-0", BidID: "same-id", ImpID: "imp", IsFiltered: true, ReasonCode: 300, ReasonDetail: "adserver_short_circuit", DealRemovedReason: "deal metadata must be a JSON object"},
-		{BidderRequestID: "appnexus-0", BidID: "alternate-seat", ImpID: "imp", IsFiltered: true, ReasonCode: 300, ReasonDetail: "adserver_short_circuit"},
-		{BidderRequestID: "appnexus-0", BidID: "same-id", ImpID: "imp", IsFiltered: true, ReasonCode: 300, ReasonDetail: "filtered"},
+		{BidderRequestID: "appnexus-0", Seat: "appnexus", BidID: "same-id", ImpID: "imp"},
+		{BidderRequestID: "appnexus-0", Seat: "appnexus", BidID: "same-id", ImpID: "imp", IsFiltered: true, ReasonCode: 300, ReasonDetail: "adServerShortCircuit"},
+		{BidderRequestID: "appnexus-0", Seat: "groupm", BidID: "alternate-seat", ImpID: "imp", IsFiltered: true, ReasonCode: 300, ReasonDetail: "adServerShortCircuit"},
+		{BidderRequestID: "appnexus-0", Seat: "appnexus", BidID: "same-id", ImpID: "imp", IsFiltered: true, ReasonCode: 300, ReasonDetail: "filtered"},
 	}, auctionTest.lifecycle.Bids)
 	assert.Same(t, &auctionTest.lifecycle.Bids[0], auctionTest.lifecycle.BidResultOf(auctionTest.adServer.bidResponse.Bids[1].Bid), "the bids are not linked after the auction")
 }
 
 func TestHoldAuctionLifecycleStoredBidResponses(t *testing.T) {
-	newTest := func(t *testing.T) *adServerAuctionTest {
-		auctionTest := newAdServerAuctionTest(t, &openrtb2.Bid{
-			ID: "deal-bid", ImpID: "imp", Price: 4, DealID: "sponsorship-1", W: 300, H: 250, CrID: "creative-1",
-			Ext: json.RawMessage(`{"prebid":{"deal":{"type":1,"cpm":20,"priority":4}}}`),
-		}, false)
-		auctionTest.ssp.bidResponse.Bids[0].Bid.ImpID = "stored-imp"
-		auctionTest.ssp.bidResponse.Bids[0].Bid.Ext = json.RawMessage(`{"prebid":{"deal":{"type":1}}}`)
-		auctionTest.storedBidResponses = stored_responses.ImpBidderStoredResp{"imp": {"telaria": json.RawMessage(`{}`)}}
-		auctionTest.replaceImpID = stored_responses.BidderImpReplaceImpID{"telaria": {"imp": true}}
-		auctionTest.lifecycle = recordedLifecycle()
-		return auctionTest
+	auctionTest := newAdServerAuctionTest(t, &openrtb2.Bid{
+		ID: "deal-bid", ImpID: "imp", Price: 4, DealID: "sponsorship-1", W: 300, H: 250, CrID: "creative-1",
+		Ext: json.RawMessage(`{"prebid":{"deal":{"type":1,"cpm":20,"priority":4}}}`),
+	}, false)
+	auctionTest.storedBidResponses = stored_responses.ImpBidderStoredResp{"imp": {"telaria": json.RawMessage(`{}`)}}
+	auctionTest.lifecycle = recordedLifecycle()
+
+	auctionTest.hold(t, `{"ap":true,"apb":["appnexus"],"mode":"pre-auction","short_circuit":{"enabled":true}}`)
+
+	assert.Equal(t, []analytics.FilteredBidderImpDetail{
+		{Bidder: "telaria", ImpID: "imp", Scope: analytics.FilterScopeBidder, ReasonCode: 203, ReasonDetail: "adServerShortCircuit"},
+	}, auctionTest.lifecycle.FilteredBidderImpDetails)
+}
+
+func TestHoldAuctionLifecycleDerivedFloor(t *testing.T) {
+	auctionTest := newAdServerAuctionTest(t, &openrtb2.Bid{
+		ID: "deal-bid", ImpID: "imp", Price: 4, DealID: "reservation-1", W: 300, H: 250, CrID: "creative-1",
+		Ext: json.RawMessage(`{"prebid":{"deal":{"type":2,"cpm":10,"priority":4}}}`),
+	}, false)
+	auctionTest.adServer.bidResponse.Bids = append(auctionTest.adServer.bidResponse.Bids,
+		&adapters.TypedBid{Bid: &openrtb2.Bid{ID: "below-floor-bid", ImpID: "imp", Price: 0.5, W: 300, H: 250, CrID: "creative-3"}, BidType: openrtb_ext.BidTypeBanner},
+	)
+	auctionTest.ssp.bidResponse.Bids = append(auctionTest.ssp.bidResponse.Bids,
+		&adapters.TypedBid{Bid: &openrtb2.Bid{ID: "ssp-deal-bid", ImpID: "imp", Price: 6, DealID: "ssp-deal", W: 300, H: 250, CrID: "creative-4"}, BidType: openrtb_ext.BidTypeBanner},
+		&adapters.TypedBid{Bid: &openrtb2.Bid{ID: "high-bid", ImpID: "imp", Price: 11, W: 300, H: 250, CrID: "creative-5"}, BidType: openrtb_ext.BidTypeBanner},
+	)
+	auctionTest.enforceDealFloors = true
+	auctionTest.lifecycle = recordedLifecycle()
+
+	auctionTest.hold(t, `{"ap":true,"apb":["appnexus"],"mode":"pre-auction","floor":{"enabled":true}}`)
+
+	assert.ElementsMatch(t, []analytics.BidResult{
+		{BidderRequestID: "appnexus-0", Seat: "appnexus", BidID: "deal-bid", ImpID: "imp"},
+		{BidderRequestID: "appnexus-0", Seat: "appnexus", BidID: "below-floor-bid", ImpID: "imp", IsFiltered: true, ReasonCode: 301, ReasonDetail: "belowFloor"},
+		{BidderRequestID: "telaria-0", Seat: "telaria", BidID: "open-bid", ImpID: "imp", IsFiltered: true, ReasonCode: 301, ReasonDetail: "adServerDerivedFloor"},
+		{BidderRequestID: "telaria-0", Seat: "telaria", BidID: "ssp-deal-bid", ImpID: "imp", IsFiltered: true, ReasonCode: 304, ReasonDetail: "adServerDerivedFloor"},
+		{BidderRequestID: "telaria-0", Seat: "telaria", BidID: "high-bid", ImpID: "imp"},
+	}, auctionTest.lifecycle.Bids)
+}
+
+func TestHoldAuctionLifecycleAdServer(t *testing.T) {
+	tests := []struct {
+		description                 string
+		givenAdServer               string
+		givenStoredAuctionResponses stored_responses.ImpsWithBidResponses
+		expectedAdServer            *analytics.AdServerLifecycle
+		expectedPhases              bool
+	}{
+		{
+			description:   "short-circuit",
+			givenAdServer: `{"ap":true,"apb":["appnexus"],"mode":"pre-auction","short_circuit":{"enabled":true}}`,
+			expectedAdServer: &analytics.AdServerLifecycle{
+				Mode: "pre-auction", ShortCircuited: true, SkippedBidders: []string{"telaria"},
+				StrippedDeals: []openrtb_ext.ExtResponseDebugAdServerStrippedDeal{{Seat: "appnexus", ImpID: "imp", BidID: "invalid-deal-bid", Reason: "deal metadata must be a JSON object"}},
+			},
+			expectedPhases: true,
+		},
+		{
+			description:   "derived floor",
+			givenAdServer: `{"ap":true,"apb":["appnexus"],"mode":"pre-auction","floor":{"enabled":true}}`,
+			expectedAdServer: &analytics.AdServerLifecycle{
+				Mode:          "pre-auction",
+				DerivedFloors: map[string]openrtb_ext.ExtResponsePrebidAdServerFloor{"imp": {Floor: 5, Cur: "USD", Bidder: "appnexus"}},
+				Floors: map[string]openrtb_ext.ExtResponseDebugAdServerFloor{
+					"imp": {Floor: 1, Cur: "USD", Deals: []openrtb_ext.ExtResponseDebugAdServerFloorDeal{{Bidder: "appnexus", DealID: "sponsorship-1", Value: 5}}},
+				},
+				StrippedDeals: []openrtb_ext.ExtResponseDebugAdServerStrippedDeal{
+					{Seat: "appnexus", ImpID: "imp", BidID: "invalid-deal-bid", Reason: "deal metadata must be a JSON object"},
+					{Seat: "telaria", ImpID: "imp", BidID: "open-bid", Reason: "bidder telaria is not in request.ext.prebid.as.apb"},
+				},
+			},
+			expectedPhases: true,
+		},
+		{
+			description:   "stored auction response",
+			givenAdServer: `{"ap":true,"apb":["appnexus"]}`,
+			givenStoredAuctionResponses: stored_responses.ImpsWithBidResponses{
+				"imp": json.RawMessage(`[{"seat":"telaria","bid":[{"id":"stored-bid","impid":"imp","price":6,"dealid":"stored-deal","w":300,"h":250,"crid":"creative-4","ext":{"prebid":{"type":"banner","deal":{"type":1}}}}]}]`),
+			},
+			expectedAdServer: &analytics.AdServerLifecycle{
+				Mode:          "parallel",
+				StrippedDeals: []openrtb_ext.ExtResponseDebugAdServerStrippedDeal{{Seat: "telaria", ImpID: "imp", BidID: "stored-bid", Reason: "bidder telaria is not in request.ext.prebid.as.apb"}},
+			},
+		},
+		{
+			description:   "without ap",
+			givenAdServer: `{"apb":["appnexus"]}`,
+		},
 	}
+	for _, test := range tests {
+		t.Run(test.description, func(t *testing.T) {
+			auctionTest := newAdServerAuctionTest(t, &openrtb2.Bid{
+				ID: "deal-bid", ImpID: "imp", Price: 4, DealID: "sponsorship-1", W: 300, H: 250, CrID: "creative-1",
+				Ext: json.RawMessage(`{"prebid":{"deal":{"type":1,"cpm":5,"priority":4}}}`),
+			}, false)
+			auctionTest.adServer.bidResponse.Bids = append(auctionTest.adServer.bidResponse.Bids,
+				&adapters.TypedBid{Bid: &openrtb2.Bid{ID: "invalid-deal-bid", ImpID: "imp", Price: 3, W: 300, H: 250, CrID: "creative-3", Ext: json.RawMessage(`{"prebid":{"deal":1}}`)}, BidType: openrtb_ext.BidTypeBanner},
+			)
+			auctionTest.ssp.bidResponse.Bids[0].Bid.Ext = json.RawMessage(`{"prebid":{"deal":{"type":1}}}`)
+			auctionTest.storedAuctionResponses = test.givenStoredAuctionResponses
+			auctionTest.lifecycle = recordedLifecycle()
+			auctionTest.debugOff = true
 
-	t.Run("skipped bidder", func(t *testing.T) {
-		auctionTest := newTest(t)
+			_, ext := auctionTest.hold(t, test.givenAdServer)
 
-		auctionTest.hold(t, `{"ap":true,"apb":["appnexus"],"mode":"pre-auction","short_circuit":{"enabled":true}}`)
-
-		assert.Equal(t, []analytics.FilteredBidderImpDetail{
-			{Bidder: "telaria", ImpID: "imp", Scope: analytics.FilterScopeBidder, ReasonCode: 203, ReasonDetail: "adserver_short_circuit"},
-		}, auctionTest.lifecycle.FilteredBidderImpDetails)
-	})
-
-	t.Run("removed deal of a bid with a replaced imp id", func(t *testing.T) {
-		auctionTest := newTest(t)
-
-		auctionTest.hold(t, `{"ap":true,"apb":["appnexus"]}`)
-
-		reasons := map[string]string{}
-		for _, bid := range auctionTest.lifecycle.Bids {
-			reasons[bid.BidID] = bid.DealRemovedReason
-		}
-		assert.Equal(t, map[string]string{"deal-bid": "", "open-bid": "bidder telaria is not in request.ext.prebid.as.apb"}, reasons)
-	})
+			assert.Nil(t, ext.Debug)
+			adServer := auctionTest.lifecycle.AdServer
+			if adServer != nil {
+				assert.Equal(t, test.expectedPhases, adServer.Phases != nil)
+				adServer.Phases = nil
+			}
+			assert.Equal(t, test.expectedAdServer, adServer)
+		})
+	}
 }
 
 func TestGetBidsPreAuctionNoTimeLeft(t *testing.T) {
@@ -1754,8 +1836,8 @@ func TestGetBidsPreAuctionNoTimeLeftStoredResponses(t *testing.T) {
 		"both": {{ImpId: "imp", StatusCode: int(ErrorTimeout)}},
 	}, info.seatNonBidBuilder)
 	assert.Equal(t, []analytics.FilteredBidderImpDetail{
-		{Bidder: "ssp", ImpID: "imp", Scope: analytics.FilterScopeBidder, ReasonCode: analytics.ErrorTimeout, ReasonDetail: "timeout"},
-		{Bidder: "both", ImpID: "imp", Scope: analytics.FilterScopeBidder, ReasonCode: analytics.ErrorTimeout, ReasonDetail: "timeout"},
+		{Bidder: "ssp", ImpID: "imp", Scope: analytics.FilterScopeBidder, ReasonCode: analytics.ErrorTimeout, ReasonDetail: "adServerNoTime"},
+		{Bidder: "both", ImpID: "imp", Scope: analytics.FilterScopeBidder, ReasonCode: analytics.ErrorTimeout, ReasonDetail: "adServerNoTime"},
 	}, bidding.lifecycle.FilteredBidderImpDetails)
 	assert.Empty(t, extra["stored"].Errors)
 	assert.Equal(t, timeout, extra["both"].Errors)
@@ -1907,6 +1989,20 @@ func TestEnforceOtherFloors(t *testing.T) {
 		require.Len(t, rejected, 3, "rejections of both passes are reported")
 		assert.Same(t, earlier, rejected[0])
 	})
+}
+
+func TestBelowDerivedFloor(t *testing.T) {
+	adServerBid, bid, otherImpBid := openBid("imp", 0.5), openBid("imp", 6), openBid("imp-2", 0.5)
+	outcome := &adServerOutcome{
+		summary:   &openrtb_ext.ExtResponsePrebidAdServer{DerivedFloors: map[string]openrtb_ext.ExtResponsePrebidAdServerFloor{"imp": {Floor: 12.5}}},
+		floorPass: &adServerFloorPass{rejected: []*entities.PbsOrtbSeatBid{{Bids: []*entities.PbsOrtbBid{adServerBid}}}},
+	}
+
+	assert.True(t, outcome.belowDerivedFloor(bid))
+	assert.False(t, outcome.belowDerivedFloor(adServerBid), "rejected before the floor was derived")
+	assert.False(t, outcome.belowDerivedFloor(otherImpBid), "the imp has no derived floor")
+	outcome = nil
+	assert.False(t, outcome.belowDerivedFloor(bid), "without ap")
 }
 
 func TestDeriveFloorsFloorRuleValue(t *testing.T) {

@@ -366,8 +366,8 @@ func TestRequestBidRecordsMediaTypePruningAndCall(t *testing.T) {
 				RequestBody:     test.expectedBody,
 			}, call)
 			assert.Equal(t, []analytics.BidResult{
-				{BidderRequestID: "appnexus-0", BidID: "bid-1", ImpID: "imp1"},
-				{BidderRequestID: "appnexus-0", BidID: "bid-2", ImpID: "imp1"},
+				{BidderRequestID: "appnexus-0", Seat: "appnexus", BidID: "bid-1", ImpID: "imp1"},
+				{BidderRequestID: "appnexus-0", Seat: "appnexus", BidID: "bid-2", ImpID: "imp1"},
 			}, info.lifecycle.Bids)
 		})
 	}
@@ -534,7 +534,7 @@ func TestRecordStoppedBidders(t *testing.T) {
 	recordStoppedBidders(lifecycle, result)
 
 	assert.Equal(t, []analytics.BidResult{
-		{BidderRequestID: "ssp-0", BidID: "valid", ImpID: "imp", IsFiltered: true, ReasonCode: analytics.ResponseRejectedGeneral, ReasonDetail: filterDetailAdServerShortCircuit},
+		{BidderRequestID: "ssp-0", BidID: "valid", ImpID: "imp", IsFiltered: true, ReasonCode: analytics.ResponseRejectedGeneral, ReasonDetail: analytics.ReasonDetailAdServerShortCircuit},
 		{BidderRequestID: "ssp-0", BidID: "invalid", ImpID: "imp"},
 	}, lifecycle.Bids)
 	assert.ElementsMatch(t, append(answered.BidderRequestDetails, timedOut.BidderRequestDetails...), lifecycle.BidderRequestDetails)

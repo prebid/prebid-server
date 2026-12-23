@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/prebid/openrtb/v20/openrtb2"
+	"github.com/prebid/prebid-server/v4/openrtb_ext"
 )
 
 // LifecycleModule is an optional interface implemented by analytics modules that record auction lifecycles.
@@ -37,6 +38,8 @@ type AuctionLifecycle struct {
 	BidderRequestDetails []BidderRequestDetail
 	// Bids lists every bid decoded from a bidder response and whether core later filtered it.
 	Bids []BidResult
+	// AdServer describes the ad server auction. It is nil when request.ext.prebid.as.ap is not true.
+	AdServer *AdServerLifecycle
 	// RequestBodiesWithheld is true when privacy rules removed BidderRequestDetails[].RequestBody before delivery.
 	RequestBodiesWithheld bool
 
@@ -79,6 +82,13 @@ const (
 	ResponseRejectedBelowDealFloor     = 304
 	ResponseRejectedSizeNotAllowed     = 351
 	ResponseRejectedNotSecure          = 352
+)
+
+// Details recorded for bidders and bids that the ad server auction left out.
+const (
+	ReasonDetailAdServerShortCircuit = "adServerShortCircuit"
+	ReasonDetailAdServerNoTime       = "adServerNoTime"
+	ReasonDetailAdServerDerivedFloor = "adServerDerivedFloor"
 )
 
 // Reasons a built bidder request was not sent over HTTP.
@@ -132,13 +142,30 @@ type ImpDetail struct {
 // BidResult is one bid decoded from a bidder response.
 type BidResult struct {
 	BidderRequestID string
-	BidID           string
-	ImpID           string
-	IsFiltered      bool
-	ReasonCode      int
-	ReasonDetail    string
-	// DealRemovedReason describes why ext.prebid.deal was removed from the bid. The bid itself stays in the auction.
-	DealRemovedReason string
+	// Seat is the bidder code of the bid. It differs from the called bidder when an alternate bidder code is used.
+	Seat         string
+	BidID        string
+	ImpID        string
+	IsFiltered   bool
+	ReasonCode   int
+	ReasonDetail string
+}
+
+// AdServerLifecycle is the result of the ad server auction, recorded also when the response has no debug output.
+type AdServerLifecycle struct {
+	// Mode is "parallel" or "pre-auction".
+	Mode           string
+	ShortCircuited bool
+	// DerivedFloors are the floors raised by ad server deals, by impression ID.
+	DerivedFloors map[string]openrtb_ext.ExtResponsePrebidAdServerFloor
+	// SkippedBidders are the bidders left out by a short-circuit.
+	SkippedBidders []string
+	// StrippedDeals lists the bids whose ext.prebid.deal was removed. The bids themselves stay in the auction.
+	StrippedDeals []openrtb_ext.ExtResponseDebugAdServerStrippedDeal
+	// Floors are the original floors and the deals considered for DerivedFloors, by impression ID.
+	Floors map[string]openrtb_ext.ExtResponseDebugAdServerFloor
+	// Phases is nil when all bidders were called in one phase.
+	Phases *openrtb_ext.ExtResponseDebugAdServerPhases
 }
 
 // NewAuctionLifecycle returns nil when no module records the auction.

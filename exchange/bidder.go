@@ -448,7 +448,6 @@ func (bidder *BidderAdapter) requestBid(ctx context.Context, bidderRequest Bidde
 							var dealErr error
 							if deal, dealErr = trustedDeal(bidRequestOptions.adServer, bidderRequest.BidderName.String(), bidderName.String(), bidResponse.Bids[i].Bid, convertDealAmount); dealErr != nil {
 								dealRemovedReason = dealErr.Error()
-								recordRemovedDeal(lifecycle, bidResponse.Bids[i].Bid, dealRemovedReason)
 								if bidRequestOptions.responseDebugAllowed {
 									errs = append(errs, removedDealWarning(bidderName.String(), bidResponse.Bids[i].Bid.ID, dealRemovedReason))
 								}
