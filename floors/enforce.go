@@ -144,7 +144,7 @@ func enforceFloorToBids(bidRequestWrapper *openrtb_ext.RequestWrapper, seatBids 
 				}
 
 				bidPrice := rate * bid.Bid.Price
-				if (bidPrice + floorPrecision) < reqImp.BidFloor {
+				if (bidPrice + FloorPrecision) < reqImp.BidFloor {
 					rejectedBid := &entities.PbsOrtbSeatBid{
 						Currency: seatBid.Currency,
 						Seat:     seatBid.Seat,

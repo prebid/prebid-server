@@ -27,7 +27,7 @@ const (
 	modelWeightMin   int     = 1
 	enforceRateMin   int     = 0
 	enforceRateMax   int     = 100
-	floorPrecision   float64 = 0.01
+	FloorPrecision   float64 = 0.01
 	dataRateMin      int     = 0
 	dataRateMax      int     = 100
 )

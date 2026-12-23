@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"syscall"
 	"testing"
 	"time"
 
@@ -433,6 +434,31 @@ func TestNotSentReason(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			assert.Equal(t, test.expected, notSentReason(test.info))
+		})
+	}
+}
+
+func TestCallErrorCodeAndReason(t *testing.T) {
+	tests := []struct {
+		name           string
+		info           *httpCallInfo
+		notSent        string
+		expectedCode   int
+		expectedReason string
+	}{
+		{name: "no_error", info: &httpCallInfo{}},
+		{name: "timeout", info: &httpCallInfo{err: &errortypes.Timeout{Message: "deadline"}}, expectedCode: 101, expectedReason: "timeout"},
+		{name: "connection_refused", info: &httpCallInfo{err: syscall.ECONNREFUSED}, expectedCode: analytics.ErrorBidderUnreachable, expectedReason: "connection refused"},
+		{name: "other_error", info: &httpCallInfo{err: errors.New("bad status")}, expectedCode: 100, expectedReason: "bad status"},
+		{name: "not_sent", info: &httpCallInfo{err: &errortypes.BidderThrottled{}}, notSent: analytics.NotSentThrottled, expectedCode: 100, expectedReason: analytics.NotSentThrottled},
+		{name: "stored_response", info: &httpCallInfo{}, notSent: analytics.NotSentStoredResponse},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			code, reason := callErrorCodeAndReason(test.info, test.notSent)
+			assert.Equal(t, test.expectedCode, code)
+			assert.Equal(t, test.expectedReason, reason)
 		})
 	}
 }

@@ -38,7 +38,8 @@ type AuctionLifecycle struct {
 	BidderRequestDetails []BidderRequestDetail
 	// Bids lists every bid decoded from a bidder response and whether core later filtered it.
 	Bids []BidResult
-	// AdServer describes the ad server auction. It is nil when request.ext.prebid.as.ap is not true.
+	// AdServer describes the ad server auction. It is nil when request.ext.prebid.as.ap is not true
+	// or when the auction fails before the bidder calls.
 	AdServer *AdServerLifecycle
 	// RequestBodiesWithheld is true when privacy rules removed BidderRequestDetails[].RequestBody before delivery.
 	RequestBodiesWithheld bool
@@ -71,6 +72,7 @@ const (
 const (
 	ErrorGeneral                       = 100
 	ErrorTimeout                       = 101
+	ErrorBidderUnreachable             = 103
 	RequestBlockedGeneral              = 200
 	RequestBlockedUnsupportedChannel   = 201
 	RequestBlockedUnsupportedMediaType = 202

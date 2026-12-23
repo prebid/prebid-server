@@ -1349,6 +1349,15 @@ func newAdServerAuctionTest(t *testing.T, adServerBid *openrtb2.Bid, slowSSP boo
 }
 
 func (test *adServerAuctionTest) hold(t *testing.T, adServerConfig string) (*openrtb2.BidResponse, openrtb_ext.ExtBidResponse) {
+	response, err := test.holdAuction(adServerConfig)
+	require.NoError(t, err)
+	var ext openrtb_ext.ExtBidResponse
+	require.NoError(t, jsonutil.UnmarshalValid(response.BidResponse.Ext, &ext))
+	test.seatNonBid = response.GetSeatNonBid()
+	return response.BidResponse, ext
+}
+
+func (test *adServerAuctionTest) holdAuction(adServerConfig string) (*AuctionResponse, error) {
 	bidRequest := &openrtb2.BidRequest{
 		ID: "request-id",
 		Imp: []openrtb2.Imp{{
@@ -1371,16 +1380,12 @@ func (test *adServerAuctionTest) hold(t *testing.T, adServerConfig string) (*ope
 		TCF2Config:             gdpr.NewTCF2Config(config.TCF2{}, config.AccountGDPR{}),
 		TmaxAdjustments:        test.tmaxAdjustments,
 		Lifecycle:              test.lifecycle,
+		ImpExtInfoMap:          map[string]ImpExtInfo{"imp": {}},
 		StoredBidResponses:     test.storedBidResponses,
 		StoredAuctionResponses: test.storedAuctionResponses,
 	}
 
-	response, err := test.exchange.HoldAuction(context.Background(), auctionRequest, &DebugLog{})
-	require.NoError(t, err)
-	var ext openrtb_ext.ExtBidResponse
-	require.NoError(t, jsonutil.UnmarshalValid(response.BidResponse.Ext, &ext))
-	test.seatNonBid = response.GetSeatNonBid()
-	return response.BidResponse, ext
+	return test.exchange.HoldAuction(context.Background(), auctionRequest, &DebugLog{})
 }
 
 func TestHoldAuctionShortCircuit(t *testing.T) {
@@ -1489,48 +1494,49 @@ func TestRejectsBid(t *testing.T) {
 		description string
 		givenBid    *entities.PbsOrtbBid
 		givenRegs   *openrtb2.Regs
-		expected    bool
+		expected    NonBidReason
+		detail      string
 	}{
 		{
 			description: "banner within the size",
 			givenBid:    &entities.PbsOrtbBid{Bid: &openrtb2.Bid{ImpID: "imp", W: 300, H: 250, AdM: "https://domain.com"}, BidType: openrtb_ext.BidTypeBanner},
-			expected:    false,
 		},
 		{
 			description: "banner above the size",
 			givenBid:    &entities.PbsOrtbBid{Bid: &openrtb2.Bid{ImpID: "imp", W: 970, H: 250}, BidType: openrtb_ext.BidTypeBanner},
-			expected:    true,
+			expected:    ResponseRejectedCreativeSizeNotAllowed,
+			detail:      "creativeSizeNotAllowed",
 		},
 		{
 			description: "video above the size",
 			givenBid:    &entities.PbsOrtbBid{Bid: &openrtb2.Bid{ImpID: "imp", W: 970, H: 250}, BidType: openrtb_ext.BidTypeVideo},
-			expected:    false,
 		},
 		{
 			description: "markup not secure",
 			givenBid:    &entities.PbsOrtbBid{Bid: &openrtb2.Bid{ImpID: "imp", W: 300, H: 250, AdM: "http://domain.com"}, BidType: openrtb_ext.BidTypeBanner},
-			expected:    true,
+			expected:    ResponseRejectedCreativeNotSecure,
+			detail:      "creativeNotSecure",
 		},
 		{
 			description: "markup not secure, imp without info",
 			givenBid:    &entities.PbsOrtbBid{Bid: &openrtb2.Bid{ImpID: "other", W: 300, H: 250, AdM: "http://domain.com"}, BidType: openrtb_ext.BidTypeBanner},
-			expected:    false,
 		},
 		{
 			description: "markup not secure, native",
 			givenBid:    &entities.PbsOrtbBid{Bid: &openrtb2.Bid{ImpID: "imp", AdM: "http://domain.com"}, BidType: openrtb_ext.BidTypeNative},
-			expected:    false,
 		},
 		{
 			description: "ext.prebid.meta with a wrong type",
 			givenBid:    &entities.PbsOrtbBid{Bid: &openrtb2.Bid{ImpID: "imp", W: 300, H: 250, Ext: json.RawMessage(`{"prebid":{"meta":{"advertiserId":"abc"}}}`)}, BidType: openrtb_ext.BidTypeBanner},
-			expected:    true,
+			expected:    ResponseRejectedGeneral,
+			detail:      "filtered",
 		},
 		{
 			description: "DSA missing",
 			givenBid:    &entities.PbsOrtbBid{Bid: &openrtb2.Bid{ImpID: "imp", W: 300, H: 250}, BidType: openrtb_ext.BidTypeBanner},
 			givenRegs:   &openrtb2.Regs{Ext: json.RawMessage(`{"dsa":{"dsarequired":2}}`)},
-			expected:    true,
+			expected:    ResponseRejectedGeneral,
+			detail:      "dsa",
 		},
 	}
 	e := &exchange{bidValidationEnforcement: config.Validations{BannerCreativeMaxSize: config.ValidationEnforce, MaxCreativeWidth: 300, MaxCreativeHeight: 250, SecureMarkup: config.ValidationEnforce}}
@@ -1540,7 +1546,9 @@ func TestRejectsBid(t *testing.T) {
 				BidRequestWrapper: &openrtb_ext.RequestWrapper{BidRequest: &openrtb2.BidRequest{Regs: test.givenRegs}},
 				ImpExtInfoMap:     map[string]ImpExtInfo{"imp": {}},
 			}
-			assert.Equal(t, test.expected, e.rejectsBid(test.givenBid, request))
+			reason, detail := e.bidRejection(test.givenBid, request)
+			assert.Equal(t, test.expected, reason)
+			assert.Equal(t, test.detail, detail)
 		})
 	}
 }
@@ -1679,7 +1687,7 @@ func TestHoldAuctionLifecycleDroppedBids(t *testing.T) {
 		{BidderRequestID: "appnexus-0", Seat: "appnexus", BidID: "same-id", ImpID: "imp"},
 		{BidderRequestID: "appnexus-0", Seat: "appnexus", BidID: "same-id", ImpID: "imp", IsFiltered: true, ReasonCode: 300, ReasonDetail: "adServerShortCircuit"},
 		{BidderRequestID: "appnexus-0", Seat: "groupm", BidID: "alternate-seat", ImpID: "imp", IsFiltered: true, ReasonCode: 300, ReasonDetail: "adServerShortCircuit"},
-		{BidderRequestID: "appnexus-0", Seat: "appnexus", BidID: "same-id", ImpID: "imp", IsFiltered: true, ReasonCode: 300, ReasonDetail: "filtered"},
+		{BidderRequestID: "appnexus-0", Seat: "appnexus", BidID: "same-id", ImpID: "imp", IsFiltered: true, ReasonCode: 351, ReasonDetail: "creativeSizeNotAllowed"},
 	}, auctionTest.lifecycle.Bids)
 	assert.Same(t, &auctionTest.lifecycle.Bids[0], auctionTest.lifecycle.BidResultOf(auctionTest.adServer.bidResponse.Bids[1].Bid), "the bids are not linked after the auction")
 }
@@ -1746,6 +1754,89 @@ func TestHoldAuctionLifecycleDerivedFloor(t *testing.T) {
 		{BidderRequestID: "telaria-0", Seat: "telaria", BidID: "ssp-deal-bid", ImpID: "imp", IsFiltered: true, ReasonCode: 304, ReasonDetail: "adServerDerivedFloor"},
 		{BidderRequestID: "telaria-0", Seat: "telaria", BidID: "high-bid", ImpID: "imp"},
 	}, auctionTest.lifecycle.Bids)
+}
+
+func TestHoldAuctionLifecycleRejectedBids(t *testing.T) {
+	const brandCategory = `{"ap":true,"apb":["appnexus"]},"targeting":{"includewinners":true,"pricegranularity":{"precision":2,"ranges":[{"min":0,"max":20,"increment":0.1}]},"includebrandcategory":{"primaryadserver":1,"withcategory":true,"translatecategories":false}}`
+	tests := []struct {
+		description      string
+		givenAdServer    string
+		givenValidations config.Validations
+		givenRejectedBid openrtb2.Bid
+		expectedReason   int
+		expectedDetail   string
+	}{
+		{
+			description:      "creative size",
+			givenAdServer:    `{"ap":true,"apb":["appnexus"]}`,
+			givenValidations: config.Validations{BannerCreativeMaxSize: config.ValidationEnforce, MaxCreativeWidth: 300, MaxCreativeHeight: 250},
+			givenRejectedBid: openrtb2.Bid{W: 970, H: 250},
+			expectedReason:   351,
+			expectedDetail:   "creativeSizeNotAllowed",
+		},
+		{
+			description:      "markup not secure",
+			givenAdServer:    `{"ap":true,"apb":["appnexus"]}`,
+			givenValidations: config.Validations{SecureMarkup: config.ValidationEnforce},
+			givenRejectedBid: openrtb2.Bid{AdM: "http://domain.com"},
+			expectedReason:   352,
+			expectedDetail:   "creativeNotSecure",
+		},
+		{
+			description:      "no category",
+			givenAdServer:    brandCategory,
+			givenRejectedBid: openrtb2.Bid{},
+			expectedReason:   303,
+			expectedDetail:   "categoryMapping",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.description, func(t *testing.T) {
+			auctionTest := newAdServerAuctionTest(t, &openrtb2.Bid{ID: "ad-server-bid", ImpID: "imp", Price: 4, W: 300, H: 250, CrID: "creative-1", AdM: "https://domain.com", Cat: []string{"IAB1"}}, false)
+			returned, rejected := auctionTest.ssp.bidResponse.Bids[0].Bid, test.givenRejectedBid
+			returned.AdM, returned.Cat = "https://domain.com", []string{"IAB2"}
+			rejected.ID, rejected.ImpID, rejected.Price, rejected.CrID = returned.ID, "imp", 5, "creative-3"
+			auctionTest.ssp.bidResponse.Bids = append(auctionTest.ssp.bidResponse.Bids, &adapters.TypedBid{Bid: &rejected, BidType: openrtb_ext.BidTypeBanner})
+			auctionTest.exchange.bidValidationEnforcement = test.givenValidations
+			auctionTest.lifecycle = recordedLifecycle()
+
+			auctionTest.hold(t, test.givenAdServer)
+
+			require.Len(t, auctionTest.seatNonBid, 1)
+			assert.Equal(t, test.expectedReason, auctionTest.seatNonBid[0].NonBid[0].StatusCode)
+			assert.ElementsMatch(t, []analytics.BidResult{
+				{BidderRequestID: "appnexus-0", Seat: "appnexus", BidID: "ad-server-bid", ImpID: "imp"},
+				{BidderRequestID: "telaria-0", Seat: "telaria", BidID: "open-bid", ImpID: "imp"},
+				{BidderRequestID: "telaria-0", Seat: "telaria", BidID: "open-bid", ImpID: "imp", IsFiltered: true, ReasonCode: test.expectedReason, ReasonDetail: test.expectedDetail},
+			}, auctionTest.lifecycle.Bids)
+		})
+	}
+}
+
+func TestMakeBidLifecycleDSA(t *testing.T) {
+	bid := &openrtb2.Bid{ID: "bid", ImpID: "imp"}
+	lifecycle := recordedLifecycle()
+	lifecycle.RecordBid(bid, analytics.BidResult{BidID: "bid", ImpID: "imp"})
+	request := &openrtb_ext.RequestWrapper{BidRequest: &openrtb2.BidRequest{Regs: &openrtb2.Regs{Ext: json.RawMessage(`{"dsa":{"dsarequired":2}}`)}}}
+	bidResponseExt := &openrtb_ext.ExtBidResponse{Warnings: map[openrtb_ext.BidderName][]openrtb_ext.ExtBidderMessage{}}
+
+	new(exchange).makeBid([]*entities.PbsOrtbBid{{Bid: bid}}, nil, true, nil, request, bidResponseExt, "appnexus", "", &SeatNonBidBuilder{}, lifecycle)
+
+	assert.Equal(t, []analytics.BidResult{{BidID: "bid", ImpID: "imp", IsFiltered: true, ReasonCode: 300, ReasonDetail: "dsa"}}, lifecycle.Bids)
+}
+
+func TestHoldAuctionLifecycleFailedAuction(t *testing.T) {
+	auctionTest := newAdServerAuctionTest(t, &openrtb2.Bid{ID: "ad-server-bid", ImpID: "imp", Price: 0.5, W: 300, H: 250, CrID: "creative-1"}, false)
+	auctionTest.lifecycle = recordedLifecycle()
+
+	_, err := auctionTest.holdAuction(`{"ap":true,"apb":["appnexus"]},"targeting":{"includewinners":true,"includebrandcategory":{"primaryadserver":9,"withcategory":true}}`)
+
+	assert.EqualError(t, err, "Error in category mapping : Primary ad server 9 not recognized")
+	assert.ElementsMatch(t, []analytics.BidResult{
+		{BidderRequestID: "appnexus-0", Seat: "appnexus", BidID: "ad-server-bid", ImpID: "imp", IsFiltered: true, ReasonCode: 301, ReasonDetail: "belowFloor"},
+		{BidderRequestID: "telaria-0", Seat: "telaria", BidID: "open-bid", ImpID: "imp", IsFiltered: true, ReasonCode: 300, ReasonDetail: "filtered"},
+	}, auctionTest.lifecycle.Bids)
+	assert.Equal(t, &analytics.AdServerLifecycle{Mode: openrtb_ext.AdServerModeParallel}, auctionTest.lifecycle.AdServer)
 }
 
 func TestHoldAuctionLifecycleAdServer(t *testing.T) {
@@ -2029,17 +2120,26 @@ func TestEnforceOtherFloors(t *testing.T) {
 }
 
 func TestBelowDerivedFloor(t *testing.T) {
-	adServerBid, bid, otherImpBid := openBid("imp", 0.5), openBid("imp", 6), openBid("imp-2", 0.5)
-	outcome := &adServerOutcome{
-		summary:   &openrtb_ext.ExtResponsePrebidAdServer{DerivedFloors: map[string]openrtb_ext.ExtResponsePrebidAdServerFloor{"imp": {Floor: 12.5}}},
-		floorPass: &adServerFloorPass{rejected: []*entities.PbsOrtbSeatBid{{Bids: []*entities.PbsOrtbBid{adServerBid}}}},
+	seatBid := func(impID string, price float64, cur string) *entities.PbsOrtbSeatBid {
+		return &entities.PbsOrtbSeatBid{Currency: cur, Bids: []*entities.PbsOrtbBid{openBid(impID, price)}}
 	}
+	adServerBid := seatBid("imp", 6, "USD")
+	outcome := &adServerOutcome{
+		summary:   &openrtb_ext.ExtResponsePrebidAdServer{DerivedFloors: map[string]openrtb_ext.ExtResponsePrebidAdServerFloor{"imp": {Floor: 12.5, Cur: "USD"}}},
+		floors:    map[string]openrtb_ext.ExtResponseDebugAdServerFloor{"imp": {Floor: 1, Cur: "USD"}},
+		floorPass: &adServerFloorPass{rejected: []*entities.PbsOrtbSeatBid{adServerBid}},
+	}
+	conversions := currency.NewRates(map[string]map[string]float64{"EUR": {"USD": 2}})
 
-	assert.True(t, outcome.belowDerivedFloor(bid))
-	assert.False(t, outcome.belowDerivedFloor(adServerBid), "rejected before the floor was derived")
-	assert.False(t, outcome.belowDerivedFloor(otherImpBid), "the imp has no derived floor")
+	assert.True(t, outcome.belowDerivedFloor(seatBid("imp", 6, "USD"), conversions))
+	assert.True(t, outcome.belowDerivedFloor(seatBid("imp", 0.995, "USD"), conversions), "floor enforcement accepts this price for a floor of 1")
+	assert.True(t, outcome.belowDerivedFloor(seatBid("imp", 0.6, "EUR"), conversions), "1.2 USD")
+	assert.False(t, outcome.belowDerivedFloor(seatBid("imp", 0.5, "USD"), conversions), "below the original floor too")
+	assert.False(t, outcome.belowDerivedFloor(seatBid("imp", 0.4, "EUR"), conversions), "0.8 USD")
+	assert.False(t, outcome.belowDerivedFloor(adServerBid, conversions), "rejected before the floor was derived")
+	assert.False(t, outcome.belowDerivedFloor(seatBid("imp-2", 6, "USD"), conversions), "the imp has no derived floor")
 	outcome = nil
-	assert.False(t, outcome.belowDerivedFloor(bid), "without ap")
+	assert.False(t, outcome.belowDerivedFloor(seatBid("imp", 6, "USD"), conversions), "without ap")
 }
 
 func TestDeriveFloorsFloorRuleValue(t *testing.T) {

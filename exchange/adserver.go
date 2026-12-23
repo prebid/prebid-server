@@ -17,6 +17,7 @@ import (
 	"github.com/prebid/prebid-server/v4/dsa"
 	"github.com/prebid/prebid-server/v4/errortypes"
 	"github.com/prebid/prebid-server/v4/exchange/entities"
+	"github.com/prebid/prebid-server/v4/floors"
 	"github.com/prebid/prebid-server/v4/logger"
 	"github.com/prebid/prebid-server/v4/openrtb_ext"
 	"github.com/prebid/prebid-server/v4/util/ptrutil"
@@ -139,7 +140,7 @@ type adServerAuction struct {
 	floorAdjustments map[string]float64
 	tmaxAdjustments  *TmaxAdjustmentsPreprocessed
 	// nil when no bid is rejected by bid validation
-	rejects func(bid *entities.PbsOrtbBid) bool
+	rejection func(bid *entities.PbsOrtbBid) (NonBidReason, string)
 	// nil when price floors are disabled
 	enforce floorEnforcer
 	call    bidderCaller
@@ -475,7 +476,7 @@ func (a adServerAuction) shortCircuit(bids map[openrtb_ext.BidderName]*entities.
 			continue
 		}
 		for _, bid := range seatBid.Bids {
-			if !a.qualifies(ranker, bid, bidder) || (a.rejects != nil && a.rejects(bid)) {
+			if !a.qualifies(ranker, bid, bidder) || a.rejects(bid) {
 				continue
 			}
 			if _, ok := kept[bidder]; !ok {
@@ -520,14 +521,23 @@ func (a adServerAuction) recordDroppedBids(bids, kept map[openrtb_ext.BidderName
 			if slices.Contains(keptBids, bid) {
 				continue
 			}
-			detail := analytics.ReasonDetailAdServerShortCircuit
+			reason, detail := ResponseRejectedGeneral, analytics.ReasonDetailAdServerShortCircuit
 			// a bid that fails bid validation is not dropped because of the short-circuit
-			if a.rejects != nil && a.rejects(bid) {
-				detail = filterDetailFiltered
+			if a.rejects(bid) {
+				reason, detail = a.rejection(bid)
 			}
-			markFilteredBid(a.lifecycle, bid, analytics.ResponseRejectedGeneral, detail)
+			markFilteredBid(a.lifecycle, bid, int(reason), detail)
 		}
 	}
+}
+
+// rejects returns true for a bid that fails bid validation
+func (a adServerAuction) rejects(bid *entities.PbsOrtbBid) bool {
+	if a.rejection == nil {
+		return false
+	}
+	reason, _ := a.rejection(bid)
+	return reason != 0
 }
 
 // qualifies returns true for a sponsorship and for a deal with a priority at or below max_priority
@@ -561,7 +571,7 @@ func (a adServerAuction) deriveFloors(bids map[openrtb_ext.BidderName]*entities.
 			}
 			for _, bid := range seatBid.Bids {
 				value, ok := a.floorValue(bid)
-				if !ok || bid.Bid.ImpID != imp.ID || (a.rejects != nil && a.rejects(bid)) {
+				if !ok || bid.Bid.ImpID != imp.ID || a.rejects(bid) {
 					continue
 				}
 				bidCurrency := seatBid.Currency
@@ -702,13 +712,19 @@ func (o *adServerOutcome) lifecycle(adapterBids map[openrtb_ext.BidderName]*enti
 	}
 }
 
-// belowDerivedFloor returns true if a bid rejected by floor enforcement was compared with a floor derived from a deal.
-// The ad server bids are enforced before the floor is derived.
-func (o *adServerOutcome) belowDerivedFloor(bid *entities.PbsOrtbBid) bool {
+// belowDerivedFloor returns true if floor enforcement rejected a bid only because of a floor derived from a deal.
+// rejected holds one bid. The ad server bids are enforced before the floor is derived.
+func (o *adServerOutcome) belowDerivedFloor(rejected *entities.PbsOrtbSeatBid, conversions currency.Conversions) bool {
 	if o == nil {
 		return false
 	}
+	bid := rejected.Bids[0]
 	if _, ok := o.summary.DerivedFloors[bid.Bid.ImpID]; !ok {
+		return false
+	}
+	original := o.floors[bid.Bid.ImpID]
+	rate, err := conversions.GetRate(rejected.Currency, original.Cur)
+	if err != nil || bid.Bid.Price*rate+floors.FloorPrecision < original.Floor {
 		return false
 	}
 	return !slices.ContainsFunc(o.floorPass.rejected, func(seatBid *entities.PbsOrtbSeatBid) bool {
@@ -775,27 +791,26 @@ func (o *adServerOutcome) enforceOtherFloors(enforce floorEnforcer, bids map[ope
 	return rest, append(pass.errs, errs...), append(pass.rejected, rejected...)
 }
 
-// rejectsBid returns true for a bid that makeBid leaves out of the response
-func (e *exchange) rejectsBid(bid *entities.PbsOrtbBid, r *AuctionRequest) bool {
+// bidRejection returns why makeBid leaves the bid out of the response, or 0 for a bid it returns
+func (e *exchange) bidRejection(bid *entities.PbsOrtbBid, r *AuctionRequest) (NonBidReason, string) {
 	if dsa.Validate(r.BidRequestWrapper, bid) != nil {
-		return true
-	}
-	prebid := &openrtb_ext.ExtBidPrebid{Meta: ptrutil.Clone(bid.BidMeta)}
-	if _, err := makeBidExtJSON(bid.Bid.Ext, prebid, r.ImpExtInfoMap, bid.Bid.ImpID, bid.OriginalBidCPM, bid.OriginalBidCur, bid.AdapterCode); err != nil {
-		return true
+		return ResponseRejectedGeneral, filterDetailDSA
 	}
 	validations := e.bidValidationEnforcement
 	validations.SetBannerCreativeMaxSize(r.Account.Validations)
 	if validations.BannerCreativeMaxSize == config.ValidationEnforce && bid.BidType == openrtb_ext.BidTypeBanner {
 		if exceedsMaxCreativeSize(bid.Bid, validations) {
-			return true
+			return ResponseRejectedCreativeSizeNotAllowed, filterDetailCreativeSize
 		}
 	}
-	if _, ok := r.ImpExtInfoMap[bid.Bid.ImpID]; !ok || validations.SecureMarkup != config.ValidationEnforce {
-		return false
+	if _, ok := r.ImpExtInfoMap[bid.Bid.ImpID]; ok && validations.SecureMarkup == config.ValidationEnforce && (bid.BidType == openrtb_ext.BidTypeBanner || bid.BidType == openrtb_ext.BidTypeVideo) {
+		if isInsecureAdM(bid.Bid.AdM) {
+			return ResponseRejectedCreativeNotSecure, filterDetailCreativeNotSecure
+		}
 	}
-	if bid.BidType != openrtb_ext.BidTypeBanner && bid.BidType != openrtb_ext.BidTypeVideo {
-		return false
+	prebid := &openrtb_ext.ExtBidPrebid{Meta: ptrutil.Clone(bid.BidMeta)}
+	if _, err := makeBidExtJSON(bid.Bid.Ext, prebid, r.ImpExtInfoMap, bid.Bid.ImpID, bid.OriginalBidCPM, bid.OriginalBidCur, bid.AdapterCode); err != nil {
+		return ResponseRejectedGeneral, filterDetailFiltered
 	}
-	return isInsecureAdM(bid.Bid.AdM)
+	return 0, ""
 }

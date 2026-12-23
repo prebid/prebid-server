@@ -17,13 +17,17 @@ import (
 	"github.com/prebid/prebid-server/v4/openrtb_ext"
 )
 
-// Details recorded with analytics.FilteredBidderImpDetail codes.
+// Details recorded with analytics.FilteredBidderImpDetail and analytics.BidResult codes.
 const (
 	filterDetailFetchBidsActivity       = "fetchBidsActivity"
 	filterDetailGDPR                    = "gdpr"
 	filterDetailRequestPreparationError = "requestPreparationError"
 	filterDetailNoRequestBuilt          = "noRequestBuilt"
 	filterDetailFiltered                = "filtered"
+	filterDetailCategoryMapping         = "categoryMapping"
+	filterDetailDSA                     = "dsa"
+	filterDetailCreativeSize            = "creativeSizeNotAllowed"
+	filterDetailCreativeNotSecure       = "creativeNotSecure"
 )
 
 // startProcessedAuctionCapture records bidders removed by processed-auction-request hook mutations.
@@ -256,10 +260,11 @@ func callErrorCodeAndReason(info *httpCallInfo, notSent string) (int, string) {
 		return analytics.ErrorGeneral, notSent
 	}
 	if info.err != nil {
-		if errortypes.ReadCode(info.err) == errortypes.TimeoutErrorCode {
-			return analytics.ErrorTimeout, "timeout"
+		code := httpInfoToNonBidReason(info)
+		if code == ErrorTimeout {
+			return int(code), "timeout"
 		}
-		return analytics.ErrorGeneral, info.err.Error()
+		return int(code), info.err.Error()
 	}
 	return 0, ""
 }
@@ -334,6 +339,16 @@ func recordReplacedImpID(lifecycle *analytics.AuctionLifecycle, call *analytics.
 	imp := callImp(call, impID)
 	imp.BidIDs = append(imp.BidIDs, result.BidID)
 	result.ImpID = impID
+}
+
+// completeLifecycle finishes the record after the bidder calls. response is nil when the auction failed.
+func completeLifecycle(lifecycle *analytics.AuctionLifecycle, adServer *adServerOutcome, adapterBids map[openrtb_ext.BidderName]*entities.PbsOrtbSeatBid, response *openrtb2.BidResponse) {
+	if lifecycle == nil {
+		return
+	}
+	lifecycle.AdServer = adServer.lifecycle(adapterBids)
+	reconcileFinalBids(lifecycle, adapterBids, response)
+	lifecycle.UnlinkBids()
 }
 
 // reconcileFinalBids marks any decoded bid in lifecycle.Bids that is absent from finalResponse as filtered.
