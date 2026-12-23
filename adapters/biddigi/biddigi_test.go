@@ -1,7 +1,6 @@
 package biddigi
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/prebid/openrtb/v20/openrtb2"
@@ -35,62 +34,23 @@ func TestNoContentResponse(t *testing.T) {
 	assert.Empty(t, errs)
 }
 
-// The credential must reach BidDigi as a header and must not survive into the marshalled body.
-// Asserted directly rather than only through the JSON suite, because a regression here leaks a
-// secret into every debug dump and stored auction record downstream.
-func TestSeatKeyTravelsAsHeaderAndNotInBody(t *testing.T) {
-	request := &openrtb2.BidRequest{
-		ID:  "req-1",
-		Imp: []openrtb2.Imp{{ID: "imp-1", Ext: jsonRaw(`{"bidder":{"seatKey":"bds_secret","placementId":"p1"}}`)}},
-	}
-
-	reqs, errs := buildTestBidder(t).MakeRequests(request, &adapters.ExtraRequestInfo{})
-	assert.Empty(t, errs)
-	assert.Len(t, reqs, 1)
-
-	assert.Equal(t, "Bearer bds_secret", reqs[0].Headers.Get("Authorization"))
-	assert.NotContains(t, string(reqs[0].Body), "bds_secret", "the seat key must never appear in the request body")
-	assert.NotContains(t, string(reqs[0].Body), "seatKey")
-	assert.Contains(t, string(reqs[0].Body), `"placementId":"p1"`)
-	assert.Equal(t, []string{"imp-1"}, reqs[0].ImpIDs)
-}
-
-// One HTTP request carries one Authorization header, so imps authenticating as different seats
-// must be split rather than silently sent under whichever key happened to be first.
-func TestImpsAreGroupedBySeatKey(t *testing.T) {
-	request := &openrtb2.BidRequest{
-		ID: "req-1",
-		Imp: []openrtb2.Imp{
-			{ID: "imp-b", Ext: jsonRaw(`{"bidder":{"seatKey":"key-b"}}`)},
-			{ID: "imp-a", Ext: jsonRaw(`{"bidder":{"seatKey":"key-a"}}`)},
-			{ID: "imp-b2", Ext: jsonRaw(`{"bidder":{"seatKey":"key-b"}}`)},
-		},
-	}
-
-	reqs, errs := buildTestBidder(t).MakeRequests(request, &adapters.ExtraRequestInfo{})
-	assert.Empty(t, errs)
-	assert.Len(t, reqs, 2)
-
-	// Deterministic order: sorted by key, so "key-a" precedes "key-b".
-	assert.Equal(t, "Bearer key-a", reqs[0].Headers.Get("Authorization"))
-	assert.Equal(t, []string{"imp-a"}, reqs[0].ImpIDs)
-	assert.Equal(t, "Bearer key-b", reqs[1].Headers.Get("Authorization"))
-	assert.Equal(t, []string{"imp-b", "imp-b2"}, reqs[1].ImpIDs)
-}
+// The Authorization header, the seat key's absence from the body and the grouping of imps by seat
+// key are covered by the JSON fixtures in biddigitest/exemplary (expectedRequest.headers and the
+// two-call multiple-seat-keys.json), which compare the full outgoing headers and body.
 
 // A bad imp must not take the rest of the request down with it.
 func TestBadImpIsReportedAndOthersSurvive(t *testing.T) {
 	request := &openrtb2.BidRequest{
 		ID: "req-1",
 		Imp: []openrtb2.Imp{
-			{ID: "imp-bad", Ext: jsonRaw(`{"bidder":{}}`)},
+			{ID: "imp-bad", Ext: jsonRaw(`{"bidder":"not-an-object"}`)},
 			{ID: "imp-good", Ext: jsonRaw(`{"bidder":{"seatKey":"key-a"}}`)},
 		},
 	}
 
 	reqs, errs := buildTestBidder(t).MakeRequests(request, &adapters.ExtraRequestInfo{})
 	assert.Len(t, errs, 1)
-	assert.Contains(t, errs[0].Error(), "seatKey")
+	assert.Contains(t, errs[0].Error(), "imp imp-bad: failed to parse biddigi params")
 	assert.Len(t, reqs, 1)
 	assert.Equal(t, []string{"imp-good"}, reqs[0].ImpIDs)
 }
@@ -144,17 +104,14 @@ func TestImpExtNumbersSurviveByteForByte(t *testing.T) {
 		},
 		{
 			"untouched keys survive alongside an injected placementId",
-			`{"bidder":{"seatKey":"k"},"gpid":"/1/home","data":{"lineItemId":9007199254740993}}`,
+			`{"bidder":{"seatKey":"k","placementId":"p1"},"gpid":"/1/home","data":{"lineItemId":9007199254740993}}`,
 			`{"biddigi":{"placementId":"p1"},"data":{"lineItemId":9007199254740993},"gpid":"/1/home"}`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			placementID := ""
-			if strings.Contains(tc.want, "placementId") {
-				placementID = "p1"
-			}
-			out, err := stripBidderExt(openrtb2.Imp{ID: "imp-1", Ext: jsonRaw(tc.ext)}, placementID)
+			out, seatKey, err := prepareImp(openrtb2.Imp{ID: "imp-1", Ext: jsonRaw(tc.ext)})
 			assert.NoError(t, err)
+			assert.Equal(t, "k", seatKey)
 			assert.Equal(t, tc.want, string(out.Ext))
 		})
 	}

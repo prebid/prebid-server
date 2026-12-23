@@ -51,17 +51,12 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, reqInfo *adapters.E
 	impsByKey := make(map[string][]openrtb2.Imp)
 
 	for _, imp := range request.Imp {
-		params, err := parseImpExt(imp)
+		cleaned, seatKey, err := prepareImp(imp)
 		if err != nil {
 			errs = append(errs, err)
 			continue
 		}
-		cleaned, err := stripBidderExt(imp, params.PlacementID)
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		impsByKey[params.SeatKey] = append(impsByKey[params.SeatKey], cleaned)
+		impsByKey[seatKey] = append(impsByKey[seatKey], cleaned)
 	}
 
 	if len(impsByKey) == 0 {
@@ -107,37 +102,13 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, reqInfo *adapters.E
 	return requestData, errs
 }
 
-// parseImpExt pulls and validates this adapter's params off a single imp.
+// prepareImp reads this adapter's params off imp.ext and returns the imp as it should be sent to
+// BidDigi, together with the seat key that authenticates it. imp.ext is parsed exactly once.
 //
-// seatKey is required here as well as in static/bidder-params/biddigi.json. The schema is the
-// real gate, but a missing key would otherwise surface as an unauthenticated call and a 401 from
-// BidDigi, which is a much worse error message than naming the imp.
-func parseImpExt(imp openrtb2.Imp) (*openrtb_ext.ExtImpBiddigi, error) {
-	var bidderExt adapters.ExtImpBidder
-	if err := jsonutil.Unmarshal(imp.Ext, &bidderExt); err != nil {
-		return nil, &errortypes.BadInput{
-			Message: fmt.Sprintf("imp %s: failed to parse imp.ext: %s", imp.ID, err.Error()),
-		}
-	}
-
-	var params openrtb_ext.ExtImpBiddigi
-	if err := jsonutil.Unmarshal(bidderExt.Bidder, &params); err != nil {
-		return nil, &errortypes.BadInput{
-			Message: fmt.Sprintf("imp %s: failed to parse biddigi params: %s", imp.ID, err.Error()),
-		}
-	}
-
-	if params.SeatKey == "" {
-		return nil, &errortypes.BadInput{
-			Message: fmt.Sprintf("imp %s: missing required biddigi param \"seatKey\"", imp.ID),
-		}
-	}
-
-	return &params, nil
-}
-
-// stripBidderExt removes the params object (which holds the credential) from imp.ext and, when a
-// placementId was supplied, republishes just that field under imp.ext.biddigi.
+// The params object (which holds the credential) is removed from imp.ext and, when a placementId
+// was supplied, just that field is republished under imp.ext.biddigi. seatKey itself needs no
+// check here: static/bidder-params/biddigi.json requires it with minLength 1, and PBS rejects the
+// imp before the adapter is called.
 //
 // Everything else in imp.ext is preserved rather than discarded -- ext.prebid, ext.gpid and
 // ext.data belong to PBS and to other modules, and an adapter that flattens them breaks features
@@ -148,38 +119,44 @@ func parseImpExt(imp openrtb2.Imp) (*openrtb_ext.ExtImpBiddigi, error) {
 // into interface{} yields a float64, and re-marshalling that float64 does not reproduce the bytes
 // that arrived: an integer above 2^53 is silently rounded (9007199254740993 comes back out as
 // ...992, and a uint64 deal id loses its last three digits entirely), while 1.10 becomes 1.1 and
-// 1e2 becomes 100. This function's whole job is to remove one key and pass the rest through
-// untouched, so every key except "bidder" is carried as the exact bytes the caller sent and is
+// 1e2 becomes 100. Every key except "bidder" is carried as the exact bytes the caller sent and is
 // never parsed at all.
-func stripBidderExt(imp openrtb2.Imp, placementID string) (openrtb2.Imp, error) {
+func prepareImp(imp openrtb2.Imp) (openrtb2.Imp, string, error) {
 	var ext map[string]json.RawMessage
 	if err := jsonutil.Unmarshal(imp.Ext, &ext); err != nil {
-		return imp, &errortypes.BadInput{
+		return imp, "", &errortypes.BadInput{
 			Message: fmt.Sprintf("imp %s: failed to parse imp.ext: %s", imp.ID, err.Error()),
+		}
+	}
+
+	var params openrtb_ext.ExtImpBiddigi
+	if err := jsonutil.Unmarshal(ext["bidder"], &params); err != nil {
+		return imp, "", &errortypes.BadInput{
+			Message: fmt.Sprintf("imp %s: failed to parse biddigi params: %s", imp.ID, err.Error()),
 		}
 	}
 
 	delete(ext, "bidder")
 
-	if placementID != "" {
-		encoded, err := jsonutil.Marshal(map[string]string{"placementId": placementID})
+	if params.PlacementID != "" {
+		encoded, err := jsonutil.Marshal(map[string]string{"placementId": params.PlacementID})
 		if err != nil {
-			return imp, fmt.Errorf("imp %s: unable to marshal imp.ext.biddigi: %w", imp.ID, err)
+			return imp, "", fmt.Errorf("imp %s: unable to marshal imp.ext.biddigi: %w", imp.ID, err)
 		}
 		ext["biddigi"] = encoded
 	}
 
 	if len(ext) == 0 {
 		imp.Ext = nil
-		return imp, nil
+		return imp, params.SeatKey, nil
 	}
 
 	encoded, err := jsonutil.Marshal(ext)
 	if err != nil {
-		return imp, fmt.Errorf("imp %s: unable to marshal imp.ext: %w", imp.ID, err)
+		return imp, "", fmt.Errorf("imp %s: unable to marshal imp.ext: %w", imp.ID, err)
 	}
 	imp.Ext = encoded
-	return imp, nil
+	return imp, params.SeatKey, nil
 }
 
 // MakeBids unpacks BidDigi's OpenRTB BidResponse.
@@ -196,7 +173,9 @@ func (a *adapter) MakeBids(request *openrtb2.BidRequest, requestData *adapters.R
 		return nil, []error{err}
 	}
 
-	bidderResponse := adapters.NewBidderResponseWithBidsCapacity(len(request.Imp))
+	// Sized by this call's imps, not the whole request's: with imps grouped by seat key, each
+	// MakeBids call only services one group.
+	bidderResponse := adapters.NewBidderResponseWithBidsCapacity(len(requestData.ImpIDs))
 
 	// BidDigi answers in USD and says so on every response, so this normally agrees with the
 	// "USD" default. It is read rather than assumed anyway: the exchange retains an INR fallback
