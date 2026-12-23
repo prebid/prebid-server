@@ -36,6 +36,20 @@
     {
       "expectedRequest": {
         "uri": "https://biddigi-auction-service.biddigi25.workers.dev/inbound/openrtb2/auction",
+        "headers": {
+          "Content-Type": [
+            "application/json;charset=utf-8"
+          ],
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer bds_testseatkey"
+          ],
+          "X-Openrtb-Version": [
+            "2.6"
+          ]
+        },
         "body": {
           "id": "req-video",
           "app": {
