@@ -25,9 +25,10 @@ var refetchCheckInterval = 300
 
 type fetchInfo struct {
 	config.AccountFloorFetch
-	fetchTime      int64
-	refetchRequest bool
-	retryCount     int
+	fetchTime        int64
+	refetchRequest   bool
+	retryCount       int
+	retriesExhausted bool
 }
 
 type WorkerPool interface {
@@ -174,11 +175,10 @@ func (f *PriceFloorFetcher) worker(fetchConfig fetchInfo) {
 	}
 
 	// Send to refetch channel
-	if fetchConfig.retryCount < f.maxRetries {
-		fetchConfig.fetchTime = f.time.Now().Add(time.Duration(fetchConfig.AccountFloorFetch.Period) * time.Second).Unix()
-		fetchConfig.refetchRequest = true
-		f.configReceiver <- fetchConfig
-	}
+	fetchConfig.fetchTime = f.time.Now().Add(time.Duration(fetchConfig.AccountFloorFetch.Period) * time.Second).Unix()
+	fetchConfig.refetchRequest = true
+	fetchConfig.retriesExhausted = fetchConfig.retryCount >= f.maxRetries
+	f.configReceiver <- fetchConfig
 }
 
 // Stop terminates price floor fetcher
@@ -219,8 +219,12 @@ func (f *PriceFloorFetcher) Fetcher() {
 		case <-ticker.C:
 			currentTime := f.time.Now().Unix()
 			for top := f.fetchQueue.Top(); top != nil && top.fetchTime <= currentTime; top = f.fetchQueue.Top() {
-				nextFetch := heap.Pop(&f.fetchQueue)
-				f.submit(nextFetch.(*fetchInfo))
+				nextFetch := heap.Pop(&f.fetchQueue).(*fetchInfo)
+				if nextFetch.retriesExhausted {
+					delete(f.fetchInProgress, nextFetch.URL)
+				} else {
+					f.submit(nextFetch)
+				}
 			}
 		case <-f.done:
 			ticker.Stop()

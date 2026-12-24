@@ -2,12 +2,16 @@ package floors
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"math/rand"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/alitto/pond"
@@ -1304,4 +1308,163 @@ func TestFetchWhenPriceFloorsDisabled(t *testing.T) {
 
 	assert.Equal(t, (*openrtb_ext.PriceFloorRules)(nil), data, "floor data should be nil as fetcher instance does not created")
 	assert.Equal(t, openrtb_ext.FetchNone, status, "floor status should be none as fetcher instance does not created")
+}
+
+const validFloorResponse = `{"currency":"USD","modelgroups":[{"values":{"banner":1},"schema":{"fields":["mediaType"]}}]}`
+
+type floorEndpoint struct {
+	respond    func(*http.Request) (*http.Response, error)
+	fetchTimes []time.Time
+}
+
+func (e *floorEndpoint) RoundTrip(req *http.Request) (*http.Response, error) {
+	e.fetchTimes = append(e.fetchTimes, time.Now())
+	return e.respond(req)
+}
+
+func respondWith(status int, body string) func(*http.Request) (*http.Response, error) {
+	return func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}, nil
+	}
+}
+
+func respondWithError(*http.Request) (*http.Response, error) {
+	return nil, errors.New("connection refused")
+}
+
+func respondWithTimeout(req *http.Request) (*http.Response, error) {
+	<-req.Context().Done()
+	return nil, req.Context().Err()
+}
+
+func startFetcherWithEndpoint(t *testing.T, endpoint *floorEndpoint, maxRetries int) *PriceFloorFetcher {
+	originalInterval := refetchCheckInterval
+	refetchCheckInterval = 300
+	fetcher := NewPriceFloorFetcher(config.PriceFloors{
+		Enabled: true,
+		Fetcher: config.PriceFloorFetcher{CacheSize: 1, Worker: 1, Capacity: 10, MaxRetries: maxRetries},
+	}, &http.Client{Transport: endpoint}, &metricsConf.NilMetricsEngine{})
+
+	t.Cleanup(func() {
+		fetcher.Stop()
+		synctest.Wait()
+		refetchCheckInterval = originalInterval
+	})
+	return fetcher
+}
+
+func sendAuctionEveryFiveMinutes(fetcher *PriceFloorFetcher, account config.AccountPriceFloors, duration time.Duration) string {
+	var status string
+	for end := time.Now().Add(duration); time.Now().Before(end); {
+		_, status = fetcher.Fetch(account)
+		time.Sleep(5 * time.Minute)
+		synctest.Wait()
+	}
+	return status
+}
+
+var hourlyFloorAccount = config.AccountPriceFloors{
+	Enabled:        true,
+	UseDynamicData: true,
+	Fetcher: config.AccountFloorFetch{
+		Enabled:       true,
+		URL:           "http://floors.example.com/rules.json",
+		Timeout:       3000,
+		MaxFileSizeKB: 100,
+		MaxRules:      1000,
+		MaxAge:        7200,
+		Period:        3600,
+	},
+}
+
+func TestRaceFetcherRecoversAfterRetriesExhausted(t *testing.T) {
+	testCases := []struct {
+		name       string
+		maxRetries int
+		fail       func(*http.Request) (*http.Response, error)
+	}{
+		{name: "http-error", maxRetries: 2, fail: respondWith(http.StatusInternalServerError, "")},
+		{name: "connection-error", maxRetries: 2, fail: respondWithError},
+		{name: "timeout", maxRetries: 2, fail: respondWithTimeout},
+		{name: "invalid-body", maxRetries: 2, fail: respondWith(http.StatusOK, "not json")},
+		{name: "invalid-rules", maxRetries: 2, fail: respondWith(http.StatusOK, "{}")},
+		{name: "single-retry", maxRetries: 1, fail: respondWithError},
+		{name: "no-retries", maxRetries: 0, fail: respondWithError},
+	}
+
+	for _, test := range testCases {
+		t.Run(test.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				endpoint := &floorEndpoint{respond: test.fail}
+				fetcher := startFetcherWithEndpoint(t, endpoint, test.maxRetries)
+				period := time.Duration(hourlyFloorAccount.Fetcher.Period) * time.Second
+
+				status := sendAuctionEveryFiveMinutes(fetcher, hourlyFloorAccount, 5*time.Hour)
+				assert.Equal(t, openrtb_ext.FetchInprogress, status)
+				assert.Greater(t, len(endpoint.fetchTimes), test.maxRetries+1, "fetching should restart after retries are exhausted")
+				for i := 1; i < len(endpoint.fetchTimes); i++ {
+					assert.GreaterOrEqual(t, endpoint.fetchTimes[i].Sub(endpoint.fetchTimes[i-1]), period, "failing URL should be fetched at most once per period")
+				}
+
+				endpoint.respond = respondWith(http.StatusOK, validFloorResponse)
+				status = sendAuctionEveryFiveMinutes(fetcher, hourlyFloorAccount, 2*time.Hour)
+				assert.Equal(t, openrtb_ext.FetchSuccess, status)
+			})
+		})
+	}
+}
+
+func TestRaceFetcherStopsRetryingUnrequestedURL(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		endpoint := &floorEndpoint{respond: respondWithError}
+		fetcher := startFetcherWithEndpoint(t, endpoint, 3)
+
+		fetcher.Fetch(hourlyFloorAccount)
+		time.Sleep(6 * time.Hour)
+		synctest.Wait()
+
+		assert.Len(t, endpoint.fetchTimes, 3)
+		assert.Empty(t, fetcher.fetchInProgress)
+		assert.Empty(t, fetcher.fetchQueue)
+	})
+}
+
+func TestRaceFetcherRefreshesExpiredFloorsWithoutRetries(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		endpoint := &floorEndpoint{respond: respondWith(http.StatusOK, validFloorResponse)}
+		fetcher := startFetcherWithEndpoint(t, endpoint, 0)
+
+		status := sendAuctionEveryFiveMinutes(fetcher, hourlyFloorAccount, 3*time.Hour)
+
+		assert.Equal(t, openrtb_ext.FetchSuccess, status)
+		assert.Len(t, endpoint.fetchTimes, 2)
+	})
+}
+
+type busyOncePool struct {
+	WorkerPool
+	rejected bool
+}
+
+func (p *busyOncePool) TrySubmit(task func()) bool {
+	if !p.rejected {
+		p.rejected = true
+		return false
+	}
+	return p.WorkerPool.TrySubmit(task)
+}
+
+func TestRaceFetcherSubmitsRejectedFetchOnNextCheck(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		endpoint := &floorEndpoint{respond: respondWith(http.StatusOK, validFloorResponse)}
+		fetcher := startFetcherWithEndpoint(t, endpoint, 0)
+		fetcher.pool = &busyOncePool{WorkerPool: fetcher.pool}
+
+		fetcher.Fetch(hourlyFloorAccount)
+		time.Sleep(time.Duration(refetchCheckInterval) * time.Second)
+		synctest.Wait()
+
+		_, status := fetcher.Fetch(hourlyFloorAccount)
+		assert.Equal(t, openrtb_ext.FetchSuccess, status)
+	})
 }
