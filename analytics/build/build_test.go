@@ -349,6 +349,16 @@ func TestEvaluateActivities(t *testing.T) {
 
 }
 
+func TestEvaluateActivitiesNilRequest(t *testing.T) {
+	allowed, request := evaluateActivities(nil, privacy.NewActivityControl(getActivityConfig("sampleModule", true, false, false)), "sampleModule")
+	assert.True(t, allowed)
+	assert.Nil(t, request)
+
+	allowed, request = evaluateActivities(nil, privacy.NewActivityControl(getActivityConfig("sampleModule", false, false, false)), "sampleModule")
+	assert.False(t, allowed)
+	assert.Nil(t, request)
+}
+
 func getDefaultBidRequest() *openrtb2.BidRequest {
 	return &openrtb2.BidRequest{
 		ID:     "test_request",

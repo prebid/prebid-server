@@ -143,6 +143,9 @@ func evaluateActivities(rw *openrtb_ext.RequestWrapper, ac privacy.ActivityContr
 	if !ac.Allow(privacy.ActivityReportAnalytics, component, privacy.ActivityRequest{}) {
 		return false, nil
 	}
+	if rw == nil {
+		return true, nil
+	}
 	blockUserFPD := !ac.Allow(privacy.ActivityTransmitUserFPD, component, privacy.ActivityRequest{})
 	blockPreciseGeo := !ac.Allow(privacy.ActivityTransmitPreciseGeo, component, privacy.ActivityRequest{})
 

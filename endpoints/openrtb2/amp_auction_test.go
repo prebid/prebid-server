@@ -1755,6 +1755,78 @@ func (logger mockLogger) LogAmpObject(ao *analytics.AmpObject, _ privacy.Activit
 }
 func (logger mockLogger) Shutdown() {}
 
+type activityControlRecorder struct {
+	analytics.Runner
+	activityControl privacy.ActivityControl
+}
+
+func (r *activityControlRecorder) LogAuctionObject(_ *analytics.AuctionObject, ac privacy.ActivityControl) {
+	r.activityControl = ac
+}
+
+func (r *activityControlRecorder) LogAmpObject(_ *analytics.AmpObject, ac privacy.ActivityControl) {
+	r.activityControl = ac
+}
+
+func (r *activityControlRecorder) allowsReporting() bool {
+	component := privacy.Component{Type: privacy.ComponentTypeAnalytics, Name: "any-module"}
+	return r.activityControl.Allow(privacy.ActivityReportAnalytics, component, privacy.ActivityRequest{})
+}
+
+func TestAmpAnalyticsActivityControlOnEarlyReturn(t *testing.T) {
+	testCases := []struct {
+		description     string
+		storedRequest   string
+		planBuilder     hooks.ExecutionPlanBuilder
+		expectedStatus  int
+		expectReporting bool
+	}{
+		{
+			description:     "Rejected at entrypoint stage, account not loaded yet",
+			storedRequest:   `{"id":"req","site":{"page":"prebid.org","publisher":{"id":"deny-analytics"}},"imp":[{"id":"imp","banner":{"format":[{"w":300,"h":250}]},"ext":{"appnexus":{"placementId":12883451}}}]}`,
+			planBuilder:     mockPlanBuilder{entrypointPlan: makePlan[hookstage.Entrypoint](mockRejectionHook{nbr: 1})},
+			expectedStatus:  http.StatusOK,
+			expectReporting: true,
+		},
+		{
+			description:     "Invalid request, account loaded",
+			storedRequest:   `{"id":"req","site":{"page":"prebid.org","publisher":{"id":"deny-analytics"}},"imp":[{"id":"imp","banner":{"format":[{"w":-1,"h":250}]},"ext":{"appnexus":{"placementId":12883451}}}]}`,
+			planBuilder:     hooks.EmptyPlanBuilder{},
+			expectedStatus:  http.StatusBadRequest,
+			expectReporting: false,
+		},
+	}
+
+	for _, test := range testCases {
+		t.Run(test.description, func(t *testing.T) {
+			recorder := &activityControlRecorder{}
+			endpoint, err := NewAmpEndpoint(
+				fakeUUIDGenerator{},
+				&mockAmpExchange{},
+				ortb.NewRequestValidator(openrtb_ext.BuildBidderMap(), map[string]string{}, mockBidderParamValidator{}),
+				&mockAmpStoredReqFetcher{data: map[string]json.RawMessage{"1": json.RawMessage(test.storedRequest)}},
+				&mockAccountFetcher{data: denyAnalyticsAccountData},
+				&config.Configuration{MaxRequestSize: maxSize},
+				&metricsConfig.NilMetricsEngine{},
+				recorder,
+				map[string]string{},
+				[]byte{},
+				openrtb_ext.BuildBidderMap(),
+				empty_fetcher.EmptyFetcher{},
+				test.planBuilder,
+				nil,
+			)
+			assert.NoError(t, err)
+
+			response := httptest.NewRecorder()
+			endpoint(response, httptest.NewRequest("GET", "/openrtb2/amp?tag_id=1", nil), nil)
+
+			assert.Equal(t, test.expectedStatus, response.Code)
+			assert.Equal(t, test.expectReporting, recorder.allowsReporting())
+		})
+	}
+}
+
 func TestBuildAmpObject(t *testing.T) {
 	testCases := []struct {
 		description       string
