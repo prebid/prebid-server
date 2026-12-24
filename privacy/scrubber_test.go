@@ -173,6 +173,39 @@ func TestScrubEids(t *testing.T) {
 	}
 }
 
+func TestScrubUserFPD(t *testing.T) {
+	testCases := []struct {
+		name         string
+		userIn       *openrtb2.User
+		expectedUser *openrtb2.User
+	}{
+		{
+			name:         "no_user",
+			userIn:       nil,
+			expectedUser: nil,
+		},
+		{
+			name:         "eids_in_openrtb_26_location",
+			userIn:       &openrtb2.User{ID: "id", EIDs: []openrtb2.EID{{Source: "source"}}, Ext: json.RawMessage(`{"data":"123","test":1}`)},
+			expectedUser: &openrtb2.User{Ext: json.RawMessage(`{"test":1}`)},
+		},
+		{
+			name:         "eids_in_openrtb_25_location",
+			userIn:       &openrtb2.User{ID: "id", Ext: json.RawMessage(`{"data":"123","eids":[{"source":"source"}],"test":1}`)},
+			expectedUser: &openrtb2.User{Ext: json.RawMessage(`{"test":1}`)},
+		},
+	}
+	for _, test := range testCases {
+		t.Run(test.name, func(t *testing.T) {
+			brw := &openrtb_ext.RequestWrapper{BidRequest: &openrtb2.BidRequest{Device: &openrtb2.Device{IFA: "ifa"}, User: test.userIn}}
+			ScrubUserFPD(brw)
+			assert.NoError(t, brw.RebuildRequest())
+			assert.Equal(t, &openrtb2.Device{}, brw.Device)
+			assert.Equal(t, test.expectedUser, brw.User)
+		})
+	}
+}
+
 func TestScrubTID(t *testing.T) {
 	testCases := []struct {
 		name           string

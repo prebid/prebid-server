@@ -132,7 +132,7 @@ func ScrubUserFPD(reqWrapper *openrtb_ext.RequestWrapper) {
 	scrubDeviceIDs(reqWrapper)
 	scrubUserIDs(reqWrapper)
 	scrubUserExt(reqWrapper, "data")
-	reqWrapper.User.EIDs = nil
+	ScrubEIDs(reqWrapper)
 }
 
 func ScrubGdprID(reqWrapper *openrtb_ext.RequestWrapper) {

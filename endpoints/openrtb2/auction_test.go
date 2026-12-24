@@ -4973,6 +4973,103 @@ func TestValidResponseAfterExecutingStages(t *testing.T) {
 	}
 }
 
+var denyAnalyticsAccountData = map[string]json.RawMessage{
+	"deny-analytics": json.RawMessage(`{"privacy":{"allowactivities":{"reportAnalytics":{"default":false}}}}`),
+}
+
+type mockRawAuctionBodyHook struct {
+	body string
+}
+
+func (m mockRawAuctionBodyHook) HandleRawAuctionHook(
+	_ context.Context,
+	_ hookstage.ModuleInvocationContext,
+	_ hookstage.RawAuctionRequestPayload,
+) (hookstage.HookResult[hookstage.RawAuctionRequestPayload], error) {
+	c := hookstage.ChangeSet[hookstage.RawAuctionRequestPayload]{}
+	c.AddMutation(func(_ hookstage.RawAuctionRequestPayload) (hookstage.RawAuctionRequestPayload, error) {
+		return []byte(m.body), nil
+	}, hookstage.MutationUpdate, "body")
+	return hookstage.HookResult[hookstage.RawAuctionRequestPayload]{ChangeSet: c}, nil
+}
+
+func TestAuctionAnalyticsActivityControlOnEarlyReturn(t *testing.T) {
+	validRequest := `{"id":"req","site":{"page":"prebid.org","publisher":{"id":"deny-analytics"}},"imp":[{"id":"imp","banner":{"format":[{"w":300,"h":250}]},"ext":{"appnexus":{"placementId":12883451}}}]}`
+
+	testCases := []struct {
+		description     string
+		request         string
+		planBuilder     hooks.ExecutionPlanBuilder
+		expectedStatus  int
+		expectReporting bool
+	}{
+		{
+			description:     "Rejected at entrypoint stage, account not loaded yet",
+			request:         validRequest,
+			planBuilder:     mockPlanBuilder{entrypointPlan: makePlan[hookstage.Entrypoint](mockRejectionHook{nbr: 1})},
+			expectedStatus:  http.StatusOK,
+			expectReporting: true,
+		},
+		{
+			description:     "Rejected at raw auction stage",
+			request:         validRequest,
+			planBuilder:     mockPlanBuilder{rawAuctionPlan: makePlan[hookstage.RawAuctionRequest](mockRejectionHook{nbr: 1})},
+			expectedStatus:  http.StatusOK,
+			expectReporting: false,
+		},
+		{
+			description:     "Raw auction hook makes the imps unreadable",
+			request:         validRequest,
+			planBuilder:     mockPlanBuilder{rawAuctionPlan: makePlan[hookstage.RawAuctionRequest](mockRawAuctionBodyHook{body: `{"imp":"invalid"}`})},
+			expectedStatus:  http.StatusBadRequest,
+			expectReporting: false,
+		},
+		{
+			description:     "Stored auction response not found",
+			request:         `{"id":"req","site":{"page":"prebid.org","publisher":{"id":"deny-analytics"}},"imp":[{"id":"imp","banner":{"format":[{"w":300,"h":250}]},"ext":{"appnexus":{"placementId":12883451},"prebid":{"storedauctionresponse":{"id":"missing"}}}}]}`,
+			planBuilder:     hooks.EmptyPlanBuilder{},
+			expectedStatus:  http.StatusBadRequest,
+			expectReporting: false,
+		},
+		{
+			description:     "Invalid request",
+			request:         `{"id":"req","site":{"page":"prebid.org","publisher":{"id":"deny-analytics"}},"imp":[{"id":"imp","banner":{"format":[{"w":-1,"h":250}]},"ext":{"appnexus":{"placementId":12883451}}}]}`,
+			planBuilder:     hooks.EmptyPlanBuilder{},
+			expectedStatus:  http.StatusBadRequest,
+			expectReporting: false,
+		},
+	}
+
+	for _, test := range testCases {
+		t.Run(test.description, func(t *testing.T) {
+			recorder := &activityControlRecorder{}
+			endpoint, err := NewEndpoint(
+				fakeUUIDGenerator{},
+				&nobidExchange{},
+				ortb.NewRequestValidator(openrtb_ext.BuildBidderMap(), map[string]string{}, mockBidderParamValidator{}),
+				empty_fetcher.EmptyFetcher{},
+				&mockAccountFetcher{data: denyAnalyticsAccountData},
+				&config.Configuration{MaxRequestSize: maxSize},
+				&metricsConfig.NilMetricsEngine{},
+				recorder,
+				map[string]string{},
+				[]byte{},
+				openrtb_ext.BuildBidderMap(),
+				empty_fetcher.EmptyFetcher{},
+				test.planBuilder,
+				nil,
+			)
+			assert.NoError(t, err)
+
+			response := httptest.NewRecorder()
+			endpoint(response, httptest.NewRequest("POST", "/openrtb2/auction", strings.NewReader(test.request)), nil)
+
+			assert.Equal(t, test.expectedStatus, response.Code)
+			assert.Equal(t, test.expectReporting, recorder.allowsReporting())
+		})
+	}
+}
+
 func TestSendAuctionResponse_LogsErrors(t *testing.T) {
 	hookExecutor := &mockStageExecutor{
 		outcomes: []hookexecution.StageOutcome{
