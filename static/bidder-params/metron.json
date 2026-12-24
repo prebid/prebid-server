@@ -1,0 +1,24 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "Metron Adapter Params",
+  "description": "A schema which validates params accepted by the Metron adapter. siteId is required. placementId is optional when the impression already has a tagid.",
+  "type": "object",
+  "properties": {
+    "placementId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Metron placement id. Written to imp.tagid and imp.ext.placementId."
+    },
+    "siteId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Metron site id. Sent as ext.metron.siteId."
+    },
+    "publisherId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Optional. The Metron endpoint fills publisher from the site document."
+    }
+  },
+  "required": ["siteId"]
+}

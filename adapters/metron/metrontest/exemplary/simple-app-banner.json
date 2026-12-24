@@ -1,0 +1,110 @@
+{
+  "mockBidRequest": {
+    "id": "auction-app",
+    "app": {
+      "bundle": "com.example.app",
+      "publisher": {
+        "id": "host-pub",
+        "name": "Example"
+      }
+    },
+    "device": { "ua": "test-agent" },
+    "imp": [
+      {
+        "id": "imp-app",
+        "banner": {
+          "format": [{ "w": 320, "h": 50 }]
+        },
+        "ext": {
+          "bidder": {
+            "placementId": "placement-app",
+            "siteId": "site-1"
+          }
+        }
+      }
+    ]
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://bid.mtrnx.com/v1/request",
+        "impIDs": ["imp-app"],
+        "body": {
+          "id": "auction-app",
+          "app": {
+            "bundle": "com.example.app",
+            "publisher": {
+              "id": "host-pub",
+              "name": "Example"
+            }
+          },
+          "device": { "ua": "test-agent" },
+          "imp": [
+            {
+              "id": "imp-app",
+              "tagid": "placement-app",
+              "banner": {
+                "format": [{ "w": 320, "h": 50 }]
+              },
+              "ext": {
+                "placementId": "placement-app"
+              }
+            }
+          ],
+          "ext": {
+            "metron": {
+              "siteId": "site-1",
+              "entry": "s2s",
+              "adapter": "metron"
+            }
+          }
+        }
+      },
+      "mockResponse": {
+        "status": 200,
+        "body": {
+          "cur": "USD",
+          "seatbid": [
+            {
+              "seat": "pubmatic",
+              "bid": [
+                {
+                  "id": "cr-app",
+                  "impid": "imp-app",
+                  "price": 0.8,
+                  "adm": "<div>app</div>",
+                  "crid": "cr-app",
+                  "w": 320,
+                  "h": 50,
+                  "burl": "https://bid.mtrnx.com/burl-app",
+                  "mtype": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expectedBidResponses": [
+    {
+      "currency": "USD",
+      "bids": [
+        {
+          "bid": {
+            "id": "cr-app",
+            "impid": "imp-app",
+            "price": 0.8,
+            "adm": "<div>app</div>",
+            "crid": "cr-app",
+            "w": 320,
+            "h": 50,
+            "burl": "https://bid.mtrnx.com/burl-app",
+            "mtype": 1
+          },
+          "type": "banner"
+        }
+      ]
+    }
+  ]
+}

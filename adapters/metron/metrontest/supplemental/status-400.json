@@ -1,0 +1,40 @@
+{
+  "mockBidRequest": {
+    "id": "auction-1",
+    "site": { "domain": "example.com" },
+    "imp": [
+      {
+        "id": "imp-1",
+        "banner": {"w": 300, "h": 250},
+        "ext": {"bidder": {"placementId": "placement-1", "siteId": "site-1"}}
+      }
+    ]
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://bid.mtrnx.com/v1/request",
+        "impIDs": ["imp-1"],
+        "body": {
+          "id": "auction-1",
+          "site": { "domain": "example.com" },
+          "imp": [
+            {
+              "id": "imp-1",
+              "tagid": "placement-1",
+              "banner": {"w": 300, "h": 250},
+              "ext": {
+                "placementId": "placement-1"
+              }
+            }
+          ],
+          "ext": {"metron": {"siteId": "site-1", "entry": "s2s", "adapter": "metron"}}
+        }
+      },
+      "mockResponse": {"status": 400}
+    }
+  ],
+  "expectedMakeBidsErrors": [
+    {"value": "Unexpected status code: 400. Run with request.debug = 1 for more info"}
+  ]
+}

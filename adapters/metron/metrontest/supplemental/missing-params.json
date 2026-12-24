@@ -1,0 +1,16 @@
+{
+  "mockBidRequest": {
+    "id": "auction-1",
+    "site": { "domain": "example.com" },
+    "imp": [
+      {
+        "id": "imp-1",
+        "banner": {"w": 1, "h": 1},
+        "ext": {"bidder": {"placementId": "p"}}
+      }
+    ]
+  },
+  "expectedMakeRequestsErrors": [
+    {"value": "metron: imp \"imp-1\" requires siteId"}
+  ]
+}
