@@ -1,0 +1,117 @@
+{
+  "mockBidRequest": {
+    "id": "auction-video",
+    "site": {
+      "domain": "example.com",
+      "page": "https://example.com/video"
+    },
+    "device": { "ua": "test-agent" },
+    "imp": [
+      {
+        "id": "imp-video",
+        "video": {
+          "mimes": ["video/mp4"],
+          "protocols": [2, 3],
+          "w": 640,
+          "h": 480
+        },
+        "ext": {
+          "bidder": {
+            "placementId": "placement-video",
+            "siteId": "site-1"
+          }
+        }
+      }
+    ]
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://bid.mtrnx.com/v1/request",
+        "impIDs": ["imp-video"],
+        "body": {
+          "id": "auction-video",
+          "site": {
+            "domain": "example.com",
+            "page": "https://example.com/video"
+          },
+          "device": { "ua": "test-agent" },
+          "imp": [
+            {
+              "id": "imp-video",
+              "tagid": "placement-video",
+              "video": {
+                "mimes": ["video/mp4"],
+                "protocols": [2, 3],
+                "w": 640,
+                "h": 480
+              },
+              "ext": {
+                "placementId": "placement-video"
+              }
+            }
+          ],
+          "ext": {
+            "metron": {
+              "siteId": "site-1",
+              "entry": "s2s",
+              "adapter": "metron"
+            }
+          }
+        }
+      },
+      "mockResponse": {
+        "status": 200,
+        "body": {
+          "cur": "USD",
+          "seatbid": [
+            {
+              "seat": "appnexus",
+              "bid": [
+                {
+                  "id": "cr-video",
+                  "impid": "imp-video",
+                  "price": 2.5,
+                  "adm": "<VAST></VAST>",
+                  "crid": "cr-video",
+                  "w": 640,
+                  "h": 480,
+                  "nurl": "https://bid.mtrnx.com/nurl-video",
+                  "burl": "https://bid.mtrnx.com/burl-video",
+                  "mtype": 2,
+                  "dur": 15,
+                  "cat": ["IAB1-6"]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expectedBidResponses": [
+    {
+      "currency": "USD",
+      "bids": [
+        {
+          "bid": {
+            "id": "cr-video",
+            "impid": "imp-video",
+            "price": 2.5,
+            "adm": "<VAST></VAST>",
+            "crid": "cr-video",
+            "w": 640,
+            "h": 480,
+            "nurl": "https://bid.mtrnx.com/nurl-video",
+            "burl": "https://bid.mtrnx.com/burl-video",
+            "mtype": 2,
+            "dur": 15,
+            "cat": ["IAB1-6"]
+          },
+          "type": "video",
+          "video": { "duration": 15, "primary_category": "" }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+{
+  "mockBidRequest": {
+    "id": "auction-app-video",
+    "app": {
+      "bundle": "com.example.app"
+    },
+    "device": { "ua": "test-agent" },
+    "imp": [
+      {
+        "id": "imp-app-video",
+        "video": {
+          "mimes": ["video/mp4"]
+        },
+        "ext": {
+          "bidder": {
+            "placementId": "placement-app-video",
+            "siteId": "site-1"
+          }
+        }
+      }
+    ]
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://bid.mtrnx.com/v1/request",
+        "impIDs": ["imp-app-video"],
+        "body": {
+          "id": "auction-app-video",
+          "app": {
+            "bundle": "com.example.app"
+          },
+          "device": { "ua": "test-agent" },
+          "imp": [
+            {
+              "id": "imp-app-video",
+              "tagid": "placement-app-video",
+              "video": {
+                "mimes": ["video/mp4"]
+              },
+              "ext": {
+                "placementId": "placement-app-video"
+              }
+            }
+          ],
+          "ext": {
+            "metron": {
+              "siteId": "site-1",
+              "entry": "s2s",
+              "adapter": "metron"
+            }
+          }
+        }
+      },
+      "mockResponse": {
+        "status": 200,
+        "body": {
+          "cur": "USD",
+          "seatbid": [
+            {
+              "seat": "appnexus",
+              "bid": [
+                {
+                  "id": "cr-app-video",
+                  "impid": "imp-app-video",
+                  "price": 3.1,
+                  "adm": "<VAST></VAST>",
+                  "crid": "cr-app-video",
+                  "nurl": "https://bid.mtrnx.com/nurl-app-video",
+                  "mtype": 2
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expectedBidResponses": [
+    {
+      "currency": "USD",
+      "bids": [
+        {
+          "bid": {
+            "id": "cr-app-video",
+            "impid": "imp-app-video",
+            "price": 3.1,
+            "adm": "<VAST></VAST>",
+            "crid": "cr-app-video",
+            "nurl": "https://bid.mtrnx.com/nurl-app-video",
+            "mtype": 2
+          },
+          "type": "video"
+        }
+      ]
+    }
+  ]
+}

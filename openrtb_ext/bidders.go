@@ -187,6 +187,7 @@ var coreBidderNames []BidderName = []BidderName{
 	BidderMediasquare,
 	BidderMeloZen,
 	BidderMetaX,
+	BidderMetron,
 	BidderMgid,
 	BidderMgidX,
 	BidderMicrosoft,
@@ -589,6 +590,7 @@ const (
 	BidderMediasquare       BidderName = "mediasquare"
 	BidderMeloZen           BidderName = "melozen"
 	BidderMetaX             BidderName = "metax"
+	BidderMetron            BidderName = "metron"
 	BidderMgid              BidderName = "mgid"
 	BidderMgidX             BidderName = "mgidX"
 	BidderMicrosoft         BidderName = "msft"
