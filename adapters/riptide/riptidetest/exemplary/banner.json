@@ -22,7 +22,7 @@
   "httpCalls": [
     {
       "expectedRequest": {
-        "uri": "https://serve.riptideads.com/ortb",
+        "uri": "https://serve.riptideserve.com/ortb",
         "headers": {
           "Content-Type": ["application/json;charset=utf-8"],
           "Accept": ["application/json"],

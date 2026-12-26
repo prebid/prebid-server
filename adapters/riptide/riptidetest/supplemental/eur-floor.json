@@ -10,7 +10,7 @@
   "httpCalls": [
     {
       "expectedRequest": {
-        "uri": "https://serve.riptideads.com/ortb",
+        "uri": "https://serve.riptideserve.com/ortb",
         "body": {
           "id": "request-eur",
           "site": { "page": "https://publisher.example/", "publisher": { "id": "pub1" } },
