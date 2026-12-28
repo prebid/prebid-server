@@ -207,7 +207,7 @@
         "impIDs": [
           "1"
         ],
-        "uri": "https://rtb.bidder.melvad.com/ssps/1/prebid"
+        "uri": "https://melvad.example.com/ssps/1/prebid"
       },
       "mockResponse": {
         "body": {

@@ -11,7 +11,7 @@ import (
 
 func TestJsonSamples(t *testing.T) {
 	bidder, buildErr := Builder(openrtb_ext.BidderMelvad, config.Adapter{
-		Endpoint: "https://rtb.bidder.melvad.com/ssps/1/{{.SspID}}"},
+		Endpoint: "https://melvad.example.com/ssps/1/{{.SspID}}"},
 		config.Server{ExternalUrl: "http://hosturl.com", GvlID: 1, DataCenter: "2"})
 
 	if buildErr != nil {
