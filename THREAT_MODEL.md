@@ -55,12 +55,12 @@ A bidder endpoint may be compromised or hostile. HTTPS protects the channel, not
 
 - **Critical:** remote code execution, reading server files or secrets, or an unauthenticated request making the server reach arbitrary internal hosts.
 - **High:** a privacy bypass that sends personal data or identifiers to a bidder or analytics adapter despite a denying consent signal; cross-account data exposure; a single request that crashes the process.
-- **Medium:** manipulating another bidder's bids or the auction outcome; poisoning another bidder's synced ID; an open redirect; resource use far beyond configured limits from one request.
-- **Low:** information in error messages or gated debug output that helps an attacker but doesn't expose personal data or secrets.
+- **Medium:** manipulating another bidder's bids or the auction outcome; poisoning another bidder's synced ID; an open redirect; resource use far beyond configured limits from one request; a default limit or listener setting that lets one request exhaust the server.
+- **Low:** an unsafe default that a host must change to be safe, such as a missing request-size or impression limit, or an admin listener bound to every interface; information in error messages or gated debug output that helps an attacker but doesn't expose personal data or secrets.
 
 ## Out of Scope
 
-- Volumetric denial of service, and limits the host leaves unset or sets too high.
-- An exposed admin port, or host or account configuration that deliberately allows what it permits (for example debug enabled, or privacy enforcement turned off).
+- Volumetric denial of service (floods of traffic), and limits a host has deliberately raised or removed. Unsafe defaults are in scope; see Severity Guidance.
+- An admin port a host has deliberately exposed, or host or account configuration that deliberately allows what it permits (for example debug enabled, or privacy enforcement turned off).
 - The content of creatives (`adm`): Prebid Server passes it through to clients, which render it in isolated frames.
 - Bugs in bidder backends, Prebid Cache, or client libraries, unless this server causes them.
