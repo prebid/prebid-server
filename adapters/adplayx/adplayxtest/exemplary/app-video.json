@@ -1,0 +1,99 @@
+{
+  "mockBidRequest": {
+    "id": "test-request-id",
+    "imp": [
+      {
+        "id": "test-imp-id",
+        "video": {
+          "w": 640,
+          "h": 480,
+          "mimes": ["video/mp4"],
+          "protocols": [1, 2, 3]
+        },
+        "ext": {
+          "bidder": {
+            "apptoken": "test-app-token"
+          }
+        }
+      }
+    ],
+    "app": {
+      "id": "test-app-id",
+      "bundle": "com.example.app"
+    }
+  },
+  "httpCalls": [
+    {
+      "expectedRequest": {
+        "uri": "https://test.endpoint.example/v1.0/ortb?apptoken=test-app-token",
+        "body": {
+          "id": "test-request-id",
+          "imp": [
+            {
+              "id": "test-imp-id",
+              "video": {
+                "w": 640,
+                "h": 480,
+                "mimes": ["video/mp4"],
+                "protocols": [1, 2, 3]
+              },
+              "ext": {
+                "bidder": {
+                  "apptoken": "test-app-token"
+                }
+              }
+            }
+          ],
+          "app": {
+            "id": "test-app-id",
+            "bundle": "com.example.app"
+          }
+        },
+        "impIDs": ["test-imp-id"]
+      },
+      "mockResponse": {
+        "status": 200,
+        "body": {
+          "id": "test-request-id",
+          "cur": "USD",
+          "seatbid": [
+            {
+              "bid": [
+                {
+                  "id": "test-bid-id",
+                  "impid": "test-imp-id",
+                  "price": 2.4,
+                  "adm": "test-video-markup",
+                  "crid": "test-crid",
+                  "mtype": 2,
+                  "w": 640,
+                  "h": 480
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expectedBidResponses": [
+    {
+      "currency": "USD",
+      "bids": [
+        {
+          "bid": {
+            "id": "test-bid-id",
+            "impid": "test-imp-id",
+            "price": 2.4,
+            "adm": "test-video-markup",
+            "crid": "test-crid",
+            "mtype": 2,
+            "w": 640,
+            "h": 480
+          },
+          "type": "video"
+        }
+      ]
+    }
+  ]
+}

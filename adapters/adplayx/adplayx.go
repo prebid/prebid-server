@@ -71,6 +71,14 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, _ *adapters.ExtraRe
 		headers := http.Header{}
 		headers.Add("Content-Type", "application/json")
 		headers.Add("Accept", "application/json")
+		if request.Device != nil {
+			if ua := strings.TrimSpace(request.Device.UA); ua != "" {
+				headers.Add("User-Agent", ua)
+			}
+			if ip := strings.TrimSpace(request.Device.IP); ip != "" {
+				headers.Add("X-Forwarded-For", ip)
+			}
+		}
 
 		requests = append(requests, &adapters.RequestData{
 			Method:  "POST",
@@ -97,12 +105,7 @@ func (a *adapter) MakeBids(request *openrtb2.BidRequest, requestData *adapters.R
 		return nil, []error{err}
 	}
 
-	var outboundRequest openrtb2.BidRequest
-	if err := jsonutil.Unmarshal(requestData.Body, &outboundRequest); err != nil {
-		return nil, []error{err}
-	}
-
-	bidResponse := adapters.NewBidderResponseWithBidsCapacity(len(outboundRequest.Imp))
+	bidResponse := adapters.NewBidderResponseWithBidsCapacity(len(request.Imp))
 	if response.Cur != "" {
 		bidResponse.Currency = response.Cur
 	}
@@ -111,7 +114,7 @@ func (a *adapter) MakeBids(request *openrtb2.BidRequest, requestData *adapters.R
 	for _, seatBid := range response.SeatBid {
 		for i := range seatBid.Bid {
 			bid := &seatBid.Bid[i]
-			bidType, err := getMediaTypeForBid(bid, outboundRequest.Imp)
+			bidType, err := getMediaTypeForBid(bid, request.Imp)
 			if err != nil {
 				errs = append(errs, err)
 				continue
@@ -131,36 +134,19 @@ func getMediaTypeForBid(bid *openrtb2.Bid, imps []openrtb2.Imp) (openrtb_ext.Bid
 		if imp.ID != bid.ImpID {
 			continue
 		}
-		if bid.MType != 0 {
-			switch bid.MType {
-			case openrtb2.MarkupBanner:
-				return openrtb_ext.BidTypeBanner, nil
-			case openrtb2.MarkupVideo:
-				return openrtb_ext.BidTypeVideo, nil
-			case openrtb2.MarkupAudio:
-				return openrtb_ext.BidTypeAudio, nil
-			case openrtb2.MarkupNative:
-				return openrtb_ext.BidTypeNative, nil
-			default:
-				return "", &errortypes.BadServerResponse{
-					Message: fmt.Sprintf("unsupported bid.mtype %d for impression %s", bid.MType, bid.ImpID),
-				}
-			}
-		}
-		if imp.Banner != nil {
+		switch bid.MType {
+		case openrtb2.MarkupBanner:
 			return openrtb_ext.BidTypeBanner, nil
-		}
-		if imp.Video != nil {
+		case openrtb2.MarkupVideo:
 			return openrtb_ext.BidTypeVideo, nil
-		}
-		if imp.Audio != nil {
-			return openrtb_ext.BidTypeAudio, nil
-		}
-		if imp.Native != nil {
-			return openrtb_ext.BidTypeNative, nil
-		}
-		return "", &errortypes.BadServerResponse{
-			Message: fmt.Sprintf("failed to determine media type for impression \"%s\"", bid.ImpID),
+		case 0:
+			return "", &errortypes.BadServerResponse{
+				Message: fmt.Sprintf("missing bid.mtype for impression %s", bid.ImpID),
+			}
+		default:
+			return "", &errortypes.BadServerResponse{
+				Message: fmt.Sprintf("unsupported bid.mtype %d for impression %s", bid.MType, bid.ImpID),
+			}
 		}
 	}
 	return "", &errortypes.BadServerResponse{

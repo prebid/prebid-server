@@ -22,7 +22,7 @@
   "httpCalls": [
     {
       "expectedRequest": {
-        "uri": "https://api.adplayx.net/v1.0/ortb?apptoken=test-app-token&placementid=placement-123",
+        "uri": "https://test.endpoint.example/v1.0/ortb?apptoken=test-app-token&placementid=placement-123",
         "body": {
           "id": "test-request-id",
           "imp": [
@@ -59,6 +59,7 @@
                   "price": 2.0,
                   "adm": "test-ad-markup",
                   "crid": "test-crid",
+                  "mtype": 1,
                   "w": 728,
                   "h": 90
                 }
@@ -80,6 +81,7 @@
             "price": 2.0,
             "adm": "test-ad-markup",
             "crid": "test-crid",
+            "mtype": 1,
             "w": 728,
             "h": 90
           },

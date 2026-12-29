@@ -10,7 +10,7 @@ import (
 
 func TestJsonSamples(t *testing.T) {
 	bidder, buildErr := Builder(openrtb_ext.BidderAdplayx, config.Adapter{
-		Endpoint: "https://api.adplayx.net/v1.0/ortb",
+		Endpoint: "https://test.endpoint.example/v1.0/ortb",
 	}, config.Server{})
 
 	if buildErr != nil {
