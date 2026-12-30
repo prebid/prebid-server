@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-const testsBidderEndpoint = "https://biddigi-auction-service.biddigi25.workers.dev/inbound/openrtb2/auction"
+const testsBidderEndpoint = "https://bid.biddigirtb.com/inbound/openrtb2/auction"
 
 func buildTestBidder(t *testing.T) adapters.Bidder {
 	t.Helper()
