@@ -66,11 +66,15 @@ func scrubUserExt(reqWrapper *openrtb_ext.RequestWrapper, fieldName string) erro
 	return nil
 }
 
-func ScrubEIDs(reqWrapper *openrtb_ext.RequestWrapper) error {
-	//transmitEids removes user.eids and user.ext.eids
+func scrubUserEIDs(reqWrapper *openrtb_ext.RequestWrapper) {
 	if reqWrapper.User != nil {
 		reqWrapper.User.EIDs = nil
 	}
+}
+
+func ScrubEIDs(reqWrapper *openrtb_ext.RequestWrapper) error {
+	//transmitEids removes user.eids and user.ext.eids
+	scrubUserEIDs(reqWrapper)
 	return scrubUserExt(reqWrapper, "eids")
 }
 
@@ -119,6 +123,9 @@ func ScrubDeviceIDsIPsUserDemoExt(reqWrapper *openrtb_ext.RequestWrapper, ipConf
 	scrubDeviceIDs(reqWrapper)
 	scrubDeviceIP(reqWrapper, ipConf)
 	scrubUserDemographics(reqWrapper)
+	if fieldName == "eids" {
+		scrubUserEIDs(reqWrapper)
+	}
 	scrubUserExt(reqWrapper, fieldName)
 
 	if scrubFullGeo {
@@ -132,12 +139,13 @@ func ScrubUserFPD(reqWrapper *openrtb_ext.RequestWrapper) {
 	scrubDeviceIDs(reqWrapper)
 	scrubUserIDs(reqWrapper)
 	scrubUserExt(reqWrapper, "data")
-	reqWrapper.User.EIDs = nil
+	scrubUserEIDs(reqWrapper)
 }
 
 func ScrubGdprID(reqWrapper *openrtb_ext.RequestWrapper) {
 	scrubDeviceIDs(reqWrapper)
 	scrubUserDemographics(reqWrapper)
+	scrubUserEIDs(reqWrapper)
 	scrubUserExt(reqWrapper, "eids")
 }
 
