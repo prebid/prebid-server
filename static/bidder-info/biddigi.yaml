@@ -1,4 +1,5 @@
-endpoint: "https://biddigi-auction-service.biddigi25.workers.dev/inbound/openrtb2/auction"
+endpoint: "https://bid.biddigirtb.com/inbound/openrtb2/auction"
+endpointCompression: gzip
 # BidDigi has not yet registered an IAB Europe GVL vendor ID, so it must not be enabled for EEA
 # traffic. This will be relaxed to global once that registration is complete.
 geoscope:
