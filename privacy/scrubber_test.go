@@ -173,6 +173,37 @@ func TestScrubEids(t *testing.T) {
 	}
 }
 
+func TestScrubIDFunctionsRemoveUserEIDs(t *testing.T) {
+	eids := []openrtb2.EID{{Source: "example.com", UIDs: []openrtb2.UID{{ID: "eid-1"}}}}
+	testCases := []struct {
+		name  string
+		scrub func(*openrtb_ext.RequestWrapper)
+	}{
+		{name: "gdpr", scrub: ScrubGdprID},
+		{name: "device_ids_ips_user_demo_ext", scrub: func(brw *openrtb_ext.RequestWrapper) {
+			ScrubDeviceIDsIPsUserDemoExt(brw, IPConf{}, "eids", false)
+		}},
+	}
+	for _, test := range testCases {
+		t.Run(test.name, func(t *testing.T) {
+			user := &openrtb2.User{
+				ID:   "ID",
+				EIDs: eids,
+				Ext:  json.RawMessage(`{"eids":[{"source":"example.com"}]}`),
+			}
+			brw := &openrtb_ext.RequestWrapper{BidRequest: &openrtb2.BidRequest{User: user}}
+			test.scrub(brw)
+			brw.RebuildRequest()
+			assert.Nil(t, brw.User.EIDs)
+			assert.NotContains(t, string(brw.User.Ext), "eids")
+		})
+	}
+	t.Run("nil_user", func(t *testing.T) {
+		brw := &openrtb_ext.RequestWrapper{BidRequest: &openrtb2.BidRequest{}}
+		assert.NotPanics(t, func() { ScrubGdprID(brw) })
+	})
+}
+
 func TestScrubTID(t *testing.T) {
 	testCases := []struct {
 		name           string
