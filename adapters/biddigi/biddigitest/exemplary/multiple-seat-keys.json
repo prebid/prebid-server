@@ -64,7 +64,7 @@
   "httpCalls": [
     {
       "expectedRequest": {
-        "uri": "https://biddigi-auction-service.biddigi25.workers.dev/inbound/openrtb2/auction",
+        "uri": "https://bid.biddigirtb.com/inbound/openrtb2/auction",
         "headers": {
           "Content-Type": [
             "application/json;charset=utf-8"
@@ -137,7 +137,7 @@
     },
     {
       "expectedRequest": {
-        "uri": "https://biddigi-auction-service.biddigi25.workers.dev/inbound/openrtb2/auction",
+        "uri": "https://bid.biddigirtb.com/inbound/openrtb2/auction",
         "headers": {
           "Content-Type": [
             "application/json;charset=utf-8"
