@@ -42,7 +42,7 @@
   "httpCalls": [
     {
       "expectedRequest": {
-        "uri": "https://biddigi-auction-service.biddigi25.workers.dev/inbound/openrtb2/auction",
+        "uri": "https://bid.biddigirtb.com/inbound/openrtb2/auction",
         "body": {
           "id": "req-mixed",
           "site": {
