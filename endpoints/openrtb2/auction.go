@@ -1603,7 +1603,11 @@ func setSiteImplicitly(httpReq *http.Request, r *openrtb_ext.RequestWrapper) {
 	}
 
 	if referrerCandidate != "" {
-		setSitePageIfEmpty(r.Site, referrerCandidate)
+		// A publisher who sends site.domain and leaves site.page empty
+		// chose not to send the page URL, so do not put it back from Referer.
+		if r.Site.Domain == "" {
+			setSitePageIfEmpty(r.Site, referrerCandidate)
+		}
 		if parsedUrl, err := url.Parse(referrerCandidate); err == nil {
 			setSiteDomainIfEmpty(r.Site, parsedUrl.Host)
 			if publisherDomain, err := publicsuffix.EffectiveTLDPlusOne(parsedUrl.Host); err == nil {
