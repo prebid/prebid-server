@@ -836,3 +836,14 @@ func TestGetIntegrationType(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveVtrackTTL(t *testing.T) {
+	accountTTL := int64(100)
+	zeroTTL := int64(0)
+	assert.Equal(t, int64(3600), resolveVtrackTTL(3600, nil))
+	assert.Equal(t, int64(100), resolveVtrackTTL(3600, &accountTTL))
+	assert.Equal(t, int64(50), resolveVtrackTTL(50, &accountTTL))
+	assert.Equal(t, int64(100), resolveVtrackTTL(0, &accountTTL))
+	assert.Equal(t, int64(3600), resolveVtrackTTL(3600, &zeroTTL))
+	assert.Equal(t, int64(0), resolveVtrackTTL(0, nil))
+}

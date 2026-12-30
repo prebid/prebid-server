@@ -209,7 +209,7 @@ func ParseVTrackRequest(httpRequest *http.Request, maxRequestSize int64) (req *B
 func (v *vtrackEndpoint) handleVTrackRequest(ctx context.Context, req *BidCacheRequest, account *config.Account, integration string) (*BidCacheResponse, []error) {
 	biddersAllowingVastUpdate := getBiddersAllowingVastUpdate(req, &v.BidderInfos, v.Cfg.VTrack.AllowUnknownBidder, v.normalizeBidderName)
 	// cache data
-	r, errs := v.cachePutObjects(ctx, req, biddersAllowingVastUpdate, account.ID, integration)
+	r, errs := v.cachePutObjects(ctx, req, biddersAllowingVastUpdate, account.ID, account.Vtrack.TTL, integration)
 
 	// handle pbs caching errors
 	if len(errs) != 0 {
@@ -232,7 +232,7 @@ func (v *vtrackEndpoint) handleVTrackRequest(ctx context.Context, req *BidCacheR
 }
 
 // cachePutObjects caches BidCacheRequest data
-func (v *vtrackEndpoint) cachePutObjects(ctx context.Context, req *BidCacheRequest, biddersAllowingVastUpdate map[string]struct{}, accountId string, integration string) ([]string, []error) {
+func (v *vtrackEndpoint) cachePutObjects(ctx context.Context, req *BidCacheRequest, biddersAllowingVastUpdate map[string]struct{}, accountId string, accountTTL *int64, integration string) ([]string, []error) {
 	var cacheables []prebid_cache_client.Cacheable
 
 	for _, c := range req.Puts {
@@ -240,7 +240,7 @@ func (v *vtrackEndpoint) cachePutObjects(ctx context.Context, req *BidCacheReque
 		nc := &prebid_cache_client.Cacheable{
 			Type:       c.Type,
 			Data:       c.Data,
-			TTLSeconds: c.TTLSeconds,
+			TTLSeconds: resolveVtrackTTL(c.TTLSeconds, accountTTL),
 			Key:        c.Key,
 		}
 
@@ -328,4 +328,19 @@ func ModifyVastXmlJSON(externalUrl string, data json.RawMessage, bidid, bidder, 
 		return data
 	}
 	return json.RawMessage(vast)
+}
+
+// resolveVtrackTTL caps a put object's TTL at the account vtrack TTL, when set.
+// Non-positive values are treated as unset, matching PBS-Java.
+func resolveVtrackTTL(objectTTL int64, accountTTL *int64) int64 {
+	if accountTTL == nil || *accountTTL <= 0 {
+		if objectTTL > 0 {
+			return objectTTL
+		}
+		return 0
+	}
+	if objectTTL <= 0 || *accountTTL < objectTTL {
+		return *accountTTL
+	}
+	return objectTTL
 }
