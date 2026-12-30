@@ -2628,6 +2628,32 @@ func TestTimeoutParser(t *testing.T) {
 	}
 }
 
+func TestSetSiteImplicitlyKeepsPageEmptyWhenDomainSet(t *testing.T) {
+	httpReq, err := http.NewRequest("POST", "/openrtb2/auction", nil)
+	assert.NoError(t, err)
+	httpReq.Header.Set("Referer", "https://example.com/article")
+
+	reqWrapper := &openrtb_ext.RequestWrapper{BidRequest: &openrtb2.BidRequest{
+		Site: &openrtb2.Site{Domain: "example.com"},
+	}}
+	setSiteImplicitly(httpReq, reqWrapper)
+	assert.Equal(t, "", reqWrapper.Site.Page)
+	assert.Equal(t, "example.com", reqWrapper.Site.Domain)
+}
+
+func TestSetSiteImplicitlyFillsPageFromRefererWhenDomainEmpty(t *testing.T) {
+	httpReq, err := http.NewRequest("POST", "/openrtb2/auction", nil)
+	assert.NoError(t, err)
+	httpReq.Header.Set("Referer", "https://example.com/article")
+
+	reqWrapper := &openrtb_ext.RequestWrapper{BidRequest: &openrtb2.BidRequest{
+		Site: &openrtb2.Site{},
+	}}
+	setSiteImplicitly(httpReq, reqWrapper)
+	assert.Equal(t, "https://example.com/article", reqWrapper.Site.Page)
+	assert.Equal(t, "example.com", reqWrapper.Site.Domain)
+}
+
 func TestImplicitAMPNoExt(t *testing.T) {
 	httpReq, err := http.NewRequest("POST", "/openrtb2/auction", strings.NewReader(validRequest(t, "site.json")))
 	if !assert.NoError(t, err) {
