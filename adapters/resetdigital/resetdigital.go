@@ -80,8 +80,9 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, _ *adapters.ExtraRe
 		WSeat:  request.WSeat,
 	}
 
+	placementID := resetDigitalExt.ResolvePlacementID()
 	if imp.TagID == "" {
-		reqCopy.Imp[0].TagID = resetDigitalExt.PlacementID
+		reqCopy.Imp[0].TagID = placementID
 	}
 
 	reqCopy.Cur = validateAndFilterCurrencies(request.Cur)
@@ -93,7 +94,7 @@ func (a *adapter) MakeRequests(request *openrtb2.BidRequest, _ *adapters.ExtraRe
 		}}
 	}
 
-	uri := fmt.Sprintf("%s?pid=%s", a.endpoint, resetDigitalExt.PlacementID)
+	uri := fmt.Sprintf("%s?pid=%s", a.endpoint, placementID)
 
 	reqHeaders := baseHeaders.Clone()
 

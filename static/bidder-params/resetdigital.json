@@ -1,15 +1,55 @@
 {
   "$schema": "http://json-schema.org/draft-04/schema#",
-  "title": "ResetDigital Adapter Params",
+  "additionalProperties": false,
+  "anyOf": [
+    {
+      "required": [
+        "placement_id"
+      ]
+    },
+    {
+      "required": [
+        "zoneId"
+      ]
+    }
+  ],
   "description": "A schema which validates params accepted by the ResetDigital adapter",
-  "type": "object",
   "properties": {
     "placement_id": {
-      "type": "string",
       "description": "Placement ID provided by ResetDigital",
-      "minLength": 1
+      "minLength": 1,
+      "type": "string"
+    },
+    "zoneId": {
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "placement_id"
+          ]
+        },
+        {
+          "required": [
+            "placementId"
+          ]
+        }
+      ],
+      "description": "Placement ID in the shape Prebid.js sends",
+      "properties": {
+        "placementId": {
+          "description": "Placement ID provided by ResetDigital",
+          "minLength": 1,
+          "type": "string"
+        },
+        "placement_id": {
+          "description": "Placement ID provided by ResetDigital",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "type": "object"
     }
   },
-  "required": ["placement_id"],
-  "additionalProperties": false
+  "title": "ResetDigital Adapter Params",
+  "type": "object"
 }
