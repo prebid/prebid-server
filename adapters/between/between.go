@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"text/template"
 
 	"github.com/prebid/openrtb/v20/openrtb2"
@@ -19,6 +20,7 @@ import (
 
 type BetweenAdapter struct {
 	EndpointTemplate *template.Template
+	Endpoint         string
 }
 
 func (a *BetweenAdapter) MakeRequests(request *openrtb2.BidRequest, reqInfo *adapters.ExtraRequestInfo) ([]*adapters.RequestData, []error) {
@@ -88,7 +90,7 @@ func unpackImpExt(imp *openrtb2.Imp) (*openrtb_ext.ExtImpBetween, error) {
 
 func (a *BetweenAdapter) buildEndpointURL(e *openrtb_ext.ExtImpBetween) (string, error) {
 	missingRequiredParameterMessage := "required BetweenSSP parameter \"%s\" is missing"
-	if e.Host == "" {
+	if e.Host == "" && strings.Contains(a.Endpoint, ".Host") {
 		return "", &errortypes.BadInput{
 			Message: fmt.Sprintf(missingRequiredParameterMessage, "host"),
 		}
@@ -211,6 +213,7 @@ func Builder(bidderName openrtb_ext.BidderName, config config.Adapter, server co
 
 	bidder := BetweenAdapter{
 		EndpointTemplate: template,
+		Endpoint:         config.Endpoint,
 	}
 	return &bidder, nil
 }
