@@ -38,6 +38,8 @@ var validParams = []string{
 	`{"placement_id":"0"}`,
 	`{"placement_id":"abc"}`,
 	`{"placement_id":"123abc"}`,
+	`{"zoneId":{"placement_id":"1000"}}`,
+	`{"zoneId":{"placementId":"1000"}}`,
 }
 
 var invalidParams = []string{
@@ -51,4 +53,7 @@ var invalidParams = []string{
 	`{"placement_id":""}`,
 	`{"placement_id": 123}`,
 	`{"cp":"1000"}`,
+	`{"zoneId":{}}`,
+	`{"zoneId":{"placement_id":""}}`,
+	`{"zoneId":{"placementId":123}}`,
 }

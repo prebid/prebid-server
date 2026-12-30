@@ -749,3 +749,34 @@ func TestSourceFieldsPassthrough(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, expectedExt, actualExt)
 }
+
+func TestMakeRequestsZoneIDPlacementID(t *testing.T) {
+	bidder, buildErr := Builder(openrtb_ext.BidderResetDigital, config.Adapter{
+		Endpoint: "https://example.com",
+	}, config.Server{})
+	assert.NoError(t, buildErr)
+
+	for _, ext := range []string{
+		`{"bidder": {"zoneId": {"placement_id": "nested-placement"}}}`,
+		`{"bidder": {"zoneId": {"placementId": "nested-placement"}}}`,
+	} {
+		request := &openrtb2.BidRequest{
+			ID: "test-request-id",
+			Imp: []openrtb2.Imp{
+				{
+					ID:  "test-imp-id",
+					Ext: json.RawMessage(ext),
+				},
+			},
+		}
+
+		reqs, errs := bidder.MakeRequests(request, &adapters.ExtraRequestInfo{})
+		assert.Empty(t, errs)
+		assert.Len(t, reqs, 1)
+		assert.Equal(t, "https://example.com?pid=nested-placement", reqs[0].Uri)
+
+		var sentRequest openrtb2.BidRequest
+		assert.NoError(t, json.Unmarshal(reqs[0].Body, &sentRequest))
+		assert.Equal(t, "nested-placement", sentRequest.Imp[0].TagID)
+	}
+}
