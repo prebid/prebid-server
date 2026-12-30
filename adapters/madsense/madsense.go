@@ -64,8 +64,10 @@ func (a *adapter) makeRequest(request *openrtb2.BidRequest, imps []openrtb2.Imp)
 		return nil, err
 	}
 
-	request.Imp = imps
-	body, err := jsonutil.Marshal(request)
+	// copy the request because MakeRequests is still looping over request.Imp
+	requestCopy := *request
+	requestCopy.Imp = imps
+	body, err := jsonutil.Marshal(&requestCopy)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +82,7 @@ func (a *adapter) makeRequest(request *openrtb2.BidRequest, imps []openrtb2.Imp)
 		Uri:     a.getEndpointURL(companyId),
 		Body:    body,
 		Headers: getHeaders(request),
-		ImpIDs:  openrtb_ext.GetImpIDs(request.Imp),
+		ImpIDs:  openrtb_ext.GetImpIDs(imps),
 	}, nil
 }
 
