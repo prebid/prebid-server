@@ -44,6 +44,7 @@ var validParams = []string{
 	`{"host":"lbs-ru1.ads", "publisher_id": "2"}`,
 	`{"host":"lbs-us-east1.ads", "publisher_id": "3"}`,
 	`{"host":"lbs-asia1.ads", "publisher_id": "4"}`,
+	`{"publisher_id": "5"}`,
 }
 
 var invalidParams = []string{

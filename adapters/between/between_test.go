@@ -26,3 +26,24 @@ func TestEndpointTemplateMalformed(t *testing.T) {
 
 	assert.Error(t, buildErr)
 }
+
+func TestHostOptionalWithFixedEndpoint(t *testing.T) {
+	bidder, buildErr := Builder(openrtb_ext.BidderBetween, config.Adapter{
+		Endpoint: "http://lbs-eu1.ads.betweendigital.com/openrtb_bid?sspId={{.PublisherID}}"}, config.Server{})
+	assert.NoError(t, buildErr)
+
+	adapter := bidder.(*BetweenAdapter)
+	endpoint, err := adapter.buildEndpointURL(&openrtb_ext.ExtImpBetween{PublisherID: "123"})
+	assert.NoError(t, err)
+	assert.Equal(t, "http://lbs-eu1.ads.betweendigital.com/openrtb_bid?sspId=123", endpoint)
+}
+
+func TestHostRequiredWithHostMacro(t *testing.T) {
+	bidder, buildErr := Builder(openrtb_ext.BidderBetween, config.Adapter{
+		Endpoint: "http://{{.Host}}.betweendigital.com/openrtb_bid?sspId={{.PublisherID}}"}, config.Server{})
+	assert.NoError(t, buildErr)
+
+	adapter := bidder.(*BetweenAdapter)
+	_, err := adapter.buildEndpointURL(&openrtb_ext.ExtImpBetween{PublisherID: "123"})
+	assert.Error(t, err)
+}
