@@ -54,6 +54,12 @@ type Account struct {
 	Privacy                 AccountPrivacy                              `mapstructure:"privacy" json:"privacy"`
 	PreferredMediaType      openrtb_ext.PreferredMediaType              `mapstructure:"preferredmediatype" json:"preferredmediatype"`
 	TargetingPrefix         string                                      `mapstructure:"targeting_prefix" json:"targeting_prefix"`
+	Vtrack                  AccountVtrack                               `mapstructure:"vtrack" json:"vtrack"`
+}
+
+// AccountVtrack represents account-specific vtrack configuration
+type AccountVtrack struct {
+	TTL *int64 `mapstructure:"ttl" json:"ttl"`
 }
 
 // AccountCookieSync represents the account-level defaults for the cookie sync endpoint.
