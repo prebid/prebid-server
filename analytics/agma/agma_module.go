@@ -88,6 +88,11 @@ func NewModule(httpClient *http.Client, cfg config.AgmaAnalytics, clock clock.Cl
 	return m, nil
 }
 
+// GVLVendorID implements analytics.VendorIDProvider.
+func (l *AgmaLogger) GVLVendorID() uint16 {
+	return agmaGVLID
+}
+
 func (l *AgmaLogger) start() {
 	ticker := l.clock.Ticker(l.maxDuration)
 	for {
