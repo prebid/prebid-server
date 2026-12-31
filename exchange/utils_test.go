@@ -2005,12 +2005,12 @@ func TestGetExtTargetData(t *testing.T) {
 			name: "populated-full",
 			givenRequestExtPrebid: &openrtb_ext.ExtRequestPrebid{
 				Targeting: &openrtb_ext.ExtRequestTargeting{
-					AlwaysIncludeDeals:        true,
+					AlwaysIncludeDeals:        ptrutil.ToPtr(true),
 					IncludeBidderKeys:         ptrutil.ToPtr(true),
-					IncludeFormat:             true,
+					IncludeFormat:             ptrutil.ToPtr(true),
 					IncludeWinners:            ptrutil.ToPtr(true),
 					MediaTypePriceGranularity: &openrtb_ext.MediaTypePriceGranularity{},
-					PreferDeals:               true,
+					PreferDeals:               ptrutil.ToPtr(true),
 					PriceGranularity: &openrtb_ext.PriceGranularity{
 						Precision: ptrutil.ToPtr(2),
 						Ranges:    []openrtb_ext.GranularityRange{{Min: 0.00, Max: 5.00, Increment: 1.00}},
@@ -2043,12 +2043,12 @@ func TestGetExtTargetData(t *testing.T) {
 			name: "populated-pointers-nil",
 			givenRequestExtPrebid: &openrtb_ext.ExtRequestPrebid{
 				Targeting: &openrtb_ext.ExtRequestTargeting{
-					AlwaysIncludeDeals:        true,
+					AlwaysIncludeDeals:        ptrutil.ToPtr(true),
 					IncludeBidderKeys:         nil,
-					IncludeFormat:             true,
+					IncludeFormat:             ptrutil.ToPtr(true),
 					IncludeWinners:            nil,
 					MediaTypePriceGranularity: nil,
-					PreferDeals:               true,
+					PreferDeals:               ptrutil.ToPtr(true),
 					PriceGranularity:          nil,
 				},
 			},

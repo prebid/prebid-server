@@ -34,6 +34,7 @@ const (
 
 // Account represents a publisher account configuration
 type Account struct {
+	Auction                 AccountAuction                              `mapstructure:"auction" json:"auction"`
 	ID                      string                                      `mapstructure:"id" json:"id"`
 	Disabled                bool                                        `mapstructure:"disabled" json:"disabled"`
 	CacheTTL                DefaultTTLs                                 `mapstructure:"cache_ttl" json:"cache_ttl"`
@@ -54,6 +55,20 @@ type Account struct {
 	Privacy                 AccountPrivacy                              `mapstructure:"privacy" json:"privacy"`
 	PreferredMediaType      openrtb_ext.PreferredMediaType              `mapstructure:"preferredmediatype" json:"preferredmediatype"`
 	TargetingPrefix         string                                      `mapstructure:"targeting_prefix" json:"targeting_prefix"`
+}
+
+// AccountAuction contains account-level auction defaults.
+type AccountAuction struct {
+	Targeting *AccountTargeting `mapstructure:"targeting" json:"targeting,omitempty"`
+}
+
+// AccountTargeting supplies defaults for the corresponding ext.prebid.targeting fields.
+type AccountTargeting struct {
+	IncludeWinners     *bool `mapstructure:"includewinners" json:"includewinners,omitempty"`
+	IncludeBidderKeys  *bool `mapstructure:"includebidderkeys" json:"includebidderkeys,omitempty"`
+	IncludeFormat      *bool `mapstructure:"includeformat" json:"includeformat,omitempty"`
+	PreferDeals        *bool `mapstructure:"preferdeals" json:"preferdeals,omitempty"`
+	AlwaysIncludeDeals *bool `mapstructure:"alwaysincludedeals" json:"alwaysincludedeals,omitempty"`
 }
 
 // AccountCookieSync represents the account-level defaults for the cookie sync endpoint.

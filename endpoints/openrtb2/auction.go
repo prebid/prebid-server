@@ -557,7 +557,8 @@ func (deps *endpointDeps) parseRequest(httpRequest *http.Request, labels *metric
 		errs = append(errs, errsL...)
 	}
 
-	if err := ortb.SetDefaults(req, deps.cfg.TmaxDefault); err != nil {
+	ortb.SetImpAndTMaxDefaults(req, deps.cfg.TmaxDefault)
+	if err := ortb.SetTargetingDefaults(req, account.Auction.Targeting); err != nil {
 		errs = []error{err}
 		return
 	}

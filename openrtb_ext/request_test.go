@@ -514,7 +514,10 @@ func TestCloneExtRequestPrebid(t *testing.T) {
 							{Max: 20.0, Increment: 1.0},
 						},
 					},
-					IncludeWinners: ptrutil.ToPtr(true),
+					IncludeWinners:     ptrutil.ToPtr(true),
+					IncludeFormat:      ptrutil.ToPtr(false),
+					PreferDeals:        ptrutil.ToPtr(true),
+					AlwaysIncludeDeals: ptrutil.ToPtr(true),
 					IncludeBrandCategory: &ExtIncludeBrandCategory{
 						PrimaryAdServer:     1,
 						Publisher:           "Bob",
@@ -533,7 +536,10 @@ func TestCloneExtRequestPrebid(t *testing.T) {
 							{Max: 20.0, Increment: 1.0},
 						},
 					},
-					IncludeWinners: ptrutil.ToPtr(true),
+					IncludeWinners:     ptrutil.ToPtr(true),
+					IncludeFormat:      ptrutil.ToPtr(false),
+					PreferDeals:        ptrutil.ToPtr(true),
+					AlwaysIncludeDeals: ptrutil.ToPtr(true),
 					IncludeBrandCategory: &ExtIncludeBrandCategory{
 						PrimaryAdServer:     1,
 						Publisher:           "Bob",
@@ -546,6 +552,9 @@ func TestCloneExtRequestPrebid(t *testing.T) {
 				prebid.Targeting.PriceGranularity.Ranges[1].Max = 12
 				prebid.Targeting.PriceGranularity.Ranges[1].Min = 2.0
 				prebid.Targeting.PriceGranularity.Ranges = append(prebid.Targeting.PriceGranularity.Ranges, GranularityRange{Max: 50, Increment: 2.0})
+				*prebid.Targeting.IncludeFormat = true
+				*prebid.Targeting.PreferDeals = false
+				*prebid.Targeting.AlwaysIncludeDeals = false
 				prebid.Targeting.IncludeWinners = nil
 				prebid.Targeting.IncludeBidderKeys = ptrutil.ToPtr(true)
 				prebid.Targeting.IncludeBrandCategory.TranslateCategories = ptrutil.ToPtr(false)

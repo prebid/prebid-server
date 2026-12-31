@@ -234,7 +234,12 @@ func (deps *endpointDeps) AmpAuction(w http.ResponseWriter, r *http.Request, _ h
 	}
 
 	hasStoredAuctionResponses := len(storedAuctionResponses) > 0
-	errs := deps.validateRequest(account, r, reqWrapper, true, hasStoredAuctionResponses, storedBidResponses, false)
+	var errs []error
+	if err := ortb.SetTargetingDefaults(reqWrapper, account.Auction.Targeting); err != nil {
+		errs = append(errs, err)
+	} else {
+		errs = deps.validateRequest(account, r, reqWrapper, true, hasStoredAuctionResponses, storedBidResponses, false)
+	}
 	errL = append(errL, errs...)
 	ao.Errors = append(ao.Errors, errs...)
 	if errortypes.ContainsFatalError(errs) {
@@ -527,10 +532,7 @@ func (deps *endpointDeps) parseAmpRequest(httpRequest *http.Request, labels metr
 		return
 	}
 
-	if err := ortb.SetDefaults(req, deps.cfg.TmaxDefault); err != nil {
-		errs = append(errs, err)
-		return
-	}
+	ortb.SetImpAndTMaxDefaults(req, deps.cfg.TmaxDefault)
 
 	return
 }

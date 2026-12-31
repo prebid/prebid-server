@@ -43,6 +43,7 @@ import (
 	"github.com/prebid/prebid-server/v4/util/jsonutil"
 	"github.com/prebid/prebid-server/v4/util/ptrutil"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 const jsonFileExtension string = ".json"
@@ -6613,6 +6614,61 @@ func TestProcessGDPR(t *testing.T) {
 			assert.Equal(t, tc.expectedGDPRSignal, gdprSignal)
 			assert.Len(t, gdprErrs, tc.expectedErrorCount)
 			assert.NotNil(t, tcf2Config)
+		})
+	}
+}
+
+func TestAccountTargetingDefaults(t *testing.T) {
+	const imp = `"imp":[{"id":"1","banner":{"w":300,"h":250},"ext":{"prebid":{"bidder":{"appnexus":{"placementId":123}}}}}]`
+	const app = `"app":{"id":"app","publisher":{"id":"targeting_acct"}}`
+	const stored = `{"id":"stored",` + app + `,` + imp + `,"ext":{"prebid":{"targeting":{"preferdeals":false,"includewinners":true}}}}`
+	const amp = `{"id":"amp","site":{"page":"https://example.com","publisher":{"id":"targeting_acct"}},` + imp + `}`
+	for _, tc := range []struct {
+		name     string
+		endpoint int
+		req      *http.Request
+		expected map[string]bool
+	}{
+		{
+			name:     "app without targeting",
+			endpoint: OPENRTB_ENDPOINT,
+			req:      httptest.NewRequest(http.MethodPost, "/openrtb2/auction", strings.NewReader(`{"id":"app",`+app+`,`+imp+`}`)),
+			expected: map[string]bool{"includewinners": false, "includebidderkeys": false, "includeformat": true, "preferdeals": true, "alwaysincludedeals": true},
+		},
+		{
+			name:     "request overrides stored request and both override account",
+			endpoint: OPENRTB_ENDPOINT,
+			req:      httptest.NewRequest(http.MethodPost, "/openrtb2/auction", strings.NewReader(`{"id":"live","ext":{"prebid":{"storedrequest":{"id":"stored"},"targeting":{"includewinners":false,"includebidderkeys":true,"includeformat":false,"alwaysincludedeals":false}}}}`)),
+			expected: map[string]bool{"includewinners": false, "includebidderkeys": true, "includeformat": false, "preferdeals": false, "alwaysincludedeals": false},
+		},
+		{
+			name:     "AMP applies account settings before global defaults",
+			endpoint: AMP_ENDPOINT,
+			req:      httptest.NewRequest(http.MethodGet, "/openrtb2/auction/amp?tag_id=amp", nil),
+			expected: map[string]bool{"includewinners": false, "includebidderkeys": false, "includeformat": true, "preferdeals": true, "alwaysincludedeals": true},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			test := testCase{endpointType: tc.endpoint, StoredRequest: map[string]json.RawMessage{"stored": json.RawMessage(stored), "amp": json.RawMessage(amp)}}
+			cfg := &config.Configuration{MaxRequestSize: maxSize, GDPR: config.GDPR{Enabled: true}}
+			endpoint, ex, servers, rates, err := buildTestEndpoint(test, cfg)
+			require.NoError(t, err)
+			defer rates.Close()
+			for _, s := range servers {
+				defer s.Close()
+			}
+
+			recorder := httptest.NewRecorder()
+			endpoint(recorder, tc.req, nil)
+			require.NotNil(t, ex.actualValidatedBidReq, "%s", recorder.Body.String())
+			ext := ex.actualValidatedBidReq.Ext
+			for key, want := range tc.expected {
+				got, err := jsonparser.GetBoolean(ext, "prebid", "targeting", key)
+				require.NoError(t, err, "%s in %s", key, ext)
+				assert.Equal(t, want, got, key)
+			}
+			_, _, _, err = jsonparser.Get(ext, "prebid", "targeting", "pricegranularity")
+			assert.NoError(t, err)
 		})
 	}
 }
