@@ -17,6 +17,12 @@ import (
 
 //go:generate go run ../generator/buildergen.go
 
+// runtimeNames lists the modules whose runtime name differs from their config key. Activity controls
+// and ext.prebid.analytics refer to modules by runtime name, so existing names must not change.
+var runtimeNames = map[string]string{
+	"file": "filelogger",
+}
+
 // NewBuilder returns a new analytics module builder.
 func NewBuilder() AnalyticsModuleBuilders {
 	return builders()
@@ -46,9 +52,13 @@ func New(cfg map[string]interface{}) analytics.Runner {
 			glog.Errorf("Could not initialize analytics module %s: %v", moduleName, err)
 			continue
 		}
-		if m != nil {
-			modules[moduleName] = m
+		if m == nil {
+			continue
 		}
+		if name, ok := runtimeNames[moduleName]; ok {
+			moduleName = name
+		}
+		modules[moduleName] = m
 	}
 	return modules
 }

@@ -127,14 +127,14 @@ func TestNewPBSAnalytics_FileLogger(t *testing.T) {
 func TestNewPBSAnalytics_Pubstack(t *testing.T) {
 	pbsAnalyticsWithoutError := New(map[string]interface{}{
 		"pubstack": map[string]interface{}{
-			"enabled":     true,
-			"scopeId":     "scopeId",
-			"intakeUrl":   "https://pubstack.io/intake",
-			"confRefresh": "2h",
+			"enabled":                     true,
+			"scopeid":                     "scopeId",
+			"endpoint":                    "https://pubstack.io/intake",
+			"configuration_refresh_delay": "2h",
 			"buffers": map[string]interface{}{
-				"bufferSize": "100KB",
-				"eventCount": 0,
-				"timeout":    "30s",
+				"size":    "100KB",
+				"count":   0,
+				"timeout": "30s",
 			},
 		},
 	})

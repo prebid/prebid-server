@@ -5,7 +5,6 @@ import (
 
 	"github.com/prebid/prebid-server/v3/analytics"
 	"github.com/prebid/prebid-server/v3/analytics/analyticsdeps"
-	"github.com/prebid/prebid-server/v3/util/jsonutil"
 )
 
 func Builder(cfg json.RawMessage, deps analyticsdeps.Deps) (analytics.Module, error) {
@@ -14,10 +13,8 @@ func Builder(cfg json.RawMessage, deps analyticsdeps.Deps) (analytics.Module, er
 	}
 
 	var c Config
-	if len(cfg) > 0 {
-		if err := jsonutil.Unmarshal(cfg, &c); err != nil {
-			return nil, err
-		}
+	if err := analyticsdeps.DecodeConfig(cfg, &c); err != nil {
+		return nil, err
 	}
 
 	if !c.Enabled || c.Endpoint.Url == "" {

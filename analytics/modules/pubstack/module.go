@@ -3,8 +3,6 @@ package pubstack
 import (
 	"encoding/json"
 
-	"github.com/prebid/prebid-server/v3/util/jsonutil"
-
 	"github.com/prebid/prebid-server/v3/analytics"
 	"github.com/prebid/prebid-server/v3/analytics/analyticsdeps"
 )
@@ -15,10 +13,8 @@ func Builder(cfg json.RawMessage, deps analyticsdeps.Deps) (analytics.Module, er
 	}
 
 	var c Config
-	if cfg != nil {
-		if err := jsonutil.Unmarshal(cfg, &c); err != nil {
-			return nil, err
-		}
+	if err := analyticsdeps.DecodeConfig(cfg, &c); err != nil {
+		return nil, err
 	}
 
 	if !c.Enabled {

@@ -87,15 +87,15 @@ func (a *Configuration) disableAllFeatures() *Configuration {
 
 type Pubstack struct {
 	Enabled     bool           `json:"enabled"`
-	ScopeId     string         `json:"scopeId"`
-	IntakeUrl   string         `json:"intakeUrl"`
+	ScopeId     string         `json:"scopeid"`
+	IntakeUrl   string         `json:"endpoint"`
 	Buffers     PubstackBuffer `json:"buffers"`
-	ConfRefresh string         `json:"confRefresh"`
+	ConfRefresh string         `json:"configuration_refresh_delay"`
 }
 
 type PubstackBuffer struct {
-	BufferSize string `json:"bufferSize"`
-	EventCount int    `json:"eventCount"`
+	BufferSize string `json:"size"`
+	EventCount int    `json:"count"`
 	Timeout    string `json:"timeout"`
 }
 
