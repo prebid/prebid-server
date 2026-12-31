@@ -1,6 +1,7 @@
 package openrtb2
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -28,6 +29,7 @@ import (
 	"github.com/prebid/prebid-server/v4/util/jsonutil"
 	"github.com/prebid/prebid-server/v4/util/ptrutil"
 
+	"github.com/buger/jsonparser"
 	"github.com/prebid/openrtb/v20/adcom1"
 	"github.com/prebid/openrtb/v20/openrtb2"
 	gometrics "github.com/rcrowley/go-metrics"
@@ -1589,4 +1591,16 @@ func TestVideoEndpointDisabled(t *testing.T) {
 
 	assert.Equal(t, http.StatusNotImplemented, recorder.Code, "Expected 501 status code when video endpoint is disabled")
 	assert.Equal(t, "The video endpoint is deprecated and will be removed in 5.0. You may re-enable it via the host configuration setting video.enable_deprecated_endpoint", recorder.Body.String(), "Unexpected error message")
+}
+
+func TestVideoEndpointMalformedGPPIsNotFatal(t *testing.T) {
+	ex := &mockExchangeVideo{}
+	reqBody, err := jsonparser.Set([]byte(readVideoTestFile(t, "sample-requests/video/video_valid_sample.json")), []byte(`{"gpp":"malformed"}`), "regs")
+	require.NoError(t, err)
+	recorder := httptest.NewRecorder()
+
+	mockDeps(t, ex).VideoAuctionEndpoint(recorder, httptest.NewRequest("POST", "/openrtb2/video", bytes.NewReader(reqBody)), nil)
+
+	assert.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+	assert.NotNil(t, ex.lastRequest, "the request should reach the exchange")
 }

@@ -6620,7 +6620,7 @@ func TestProcessGDPR(t *testing.T) {
 			expectedGDPREnforced:        true,
 			expectedGDPRSignal:          gdpr.SignalYes,
 			expectedAnalyticsPolicyType: "mockPolicy",
-			expectedErrorCount:          1,
+			expectedErrorCount:          0, // reported by validateRequest
 			mockPolicyBuilder: func(gdpr.TCF2ConfigReader, gdpr.Signal, string) gdpr.PrivacyPolicy {
 				return &mockGDPRPolicy{policyType: "mockPolicy"}
 			},
@@ -6726,7 +6726,7 @@ type mockGDPRPolicy struct {
 	policyType string
 }
 
-func (m *mockGDPRPolicy) Allow(name string) bool {
+func (m *mockGDPRPolicy) Allow(name string, vendorID uint16) bool {
 	return true
 }
 

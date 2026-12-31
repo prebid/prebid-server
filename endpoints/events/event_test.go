@@ -72,7 +72,7 @@ type eventsMockGDPRPrivacyPolicy struct {
 }
 
 func (e *eventsMockGDPRPrivacyPolicy) SetContext(ctx context.Context) {}
-func (e *eventsMockGDPRPrivacyPolicy) Allow(name string) bool {
+func (e *eventsMockGDPRPrivacyPolicy) Allow(name string, vendorID uint16) bool {
 	return !e.Fail
 }
 

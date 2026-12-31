@@ -71,7 +71,7 @@ func (ea enabledAnalytics) LogAuctionObject(ao *analytics.AuctionObject, ac priv
 		if isAllowed, cloneBidderReq = evaluateActivities(ao.RequestWrapper, ac, name); !isAllowed {
 			continue
 		}
-		if !pp.Allow(name) {
+		if !pp.Allow(name, vendorID(module)) {
 			continue
 		}
 		if cloneBidderReq != nil {
@@ -93,7 +93,7 @@ func (ea enabledAnalytics) LogVideoObject(vo *analytics.VideoObject, ac privacy.
 		if isAllowed, cloneBidderReq = evaluateActivities(vo.RequestWrapper, ac, name); !isAllowed {
 			continue
 		}
-		if !pp.Allow(name) {
+		if !pp.Allow(name, vendorID(module)) {
 			continue
 		}
 		if cloneBidderReq != nil {
@@ -115,7 +115,7 @@ func (ea enabledAnalytics) LogCookieSyncObject(cso *analytics.CookieSyncObject, 
 		if !ac.Allow(privacy.ActivityReportAnalytics, component, privacy.ActivityRequest{}) {
 			continue
 		}
-		if !pp.Allow(name) {
+		if !pp.Allow(name, vendorID(module)) {
 			continue
 		}
 		module.LogCookieSyncObject(cso)
@@ -129,7 +129,7 @@ func (ea enabledAnalytics) LogSetUIDObject(so *analytics.SetUIDObject, ac privac
 		if !ac.Allow(privacy.ActivityReportAnalytics, component, privacy.ActivityRequest{}) {
 			continue
 		}
-		if !pp.Allow(name) {
+		if !pp.Allow(name, vendorID(module)) {
 			continue
 		}
 		module.LogSetUIDObject(so)
@@ -144,7 +144,7 @@ func (ea enabledAnalytics) LogAmpObject(ao *analytics.AmpObject, ac privacy.Acti
 		if isAllowed, cloneBidderReq = evaluateActivities(ao.RequestWrapper, ac, name); !isAllowed {
 			continue
 		}
-		if !pp.Allow(name) {
+		if !pp.Allow(name, vendorID(module)) {
 			continue
 		}
 		if cloneBidderReq != nil {
@@ -172,6 +172,14 @@ func (ea enabledAnalytics) Shutdown() {
 	for _, module := range ea {
 		module.Shutdown()
 	}
+}
+
+// vendorID returns the module's GVL vendor ID, or 0 if it does not declare one.
+func vendorID(module analytics.Module) uint16 {
+	if provider, ok := module.(analytics.VendorIDProvider); ok {
+		return provider.GVLVendorID()
+	}
+	return 0
 }
 
 func evaluateActivities(rw *openrtb_ext.RequestWrapper, ac privacy.ActivityControl, componentName string) (bool, *openrtb_ext.RequestWrapper) {

@@ -33,7 +33,6 @@ func TestNewAnalyticsPolicy(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			tcf2Cfg := &mockTCF2ConfigReader{}
-			vendorIDs := map[openrtb_ext.BidderName]uint16{}
 			mockMetrics := &metrics.MetricsEngineMock{}
 
 			vendorListFetcher := func(ctx context.Context, specVersion, listVersion uint16, metrics metrics.MetricsEngine) (vendorlist.VendorList, error) {
@@ -45,7 +44,7 @@ func TestNewAnalyticsPolicy(t *testing.T) {
 				Enabled: tt.gdprEnabled,
 			}
 
-			policy := NewAnalyticsPolicy(gdprConfig, tcf2Cfg, vendorIDs, vendorListFetcher, purposeEnforcerBuilder, SignalYes, "some-consent", mockMetrics)
+			policy := NewAnalyticsPolicy(gdprConfig, tcf2Cfg, vendorListFetcher, purposeEnforcerBuilder, SignalYes, "some-consent", mockMetrics)
 
 			assert.NotNil(t, policy)
 			assert.IsType(t, tt.expectType, policy)
@@ -150,8 +149,6 @@ func TestAnalyticsPolicy_Allow(t *testing.T) {
 			}
 			purposeEnforcerBuilder := NewPurposeEnforcerBuilder(&cfg)
 
-			vendorIDs := map[openrtb_ext.BidderName]uint16{openrtb_ext.BidderAppnexus: 32}
-
 			// vendor list setup
 			vendorListData := MarshalVendorList(vendorList{
 				VendorListVersion: 2,
@@ -176,13 +173,12 @@ func TestAnalyticsPolicy_Allow(t *testing.T) {
 			analyticsPolicy := &analyticsPolicy{
 				fetchVendorList:        fetcher,
 				purposeEnforcerBuilder: purposeEnforcerBuilder,
-				vendorIDs:              vendorIDs,
 				cfg:                    &cfg,
 				consent:                tt.consent,
 				gdprSignal:             tt.gdprSignal,
 				ctx:                    context.Background(),
 			}
-			result := analyticsPolicy.Allow("appnexus")
+			result := analyticsPolicy.Allow("some-module", 32)
 			assert.Equal(t, tt.expectAllow, result)
 		})
 	}
@@ -245,4 +241,29 @@ func (m *mockTCF2ConfigReader) PurposeOneTreatmentEnabled() bool {
 
 func (m *mockTCF2ConfigReader) PurposeOneTreatmentAccessAllowed() bool {
 	return false
+}
+
+func TestAnalyticsPolicy_AllowAfterContextCancelled(t *testing.T) {
+	consent := "CQT56BeQT56BeAEAAAENCZCAAP_AAH_AAAAAAQAAAAAEAIAAAAACAAA" // consents to vendor 32
+	vendorListData := MarshalVendorList(vendorList{
+		VendorListVersion: 2,
+		Vendors:           map[string]*vendor{"32": {ID: 32, Purposes: []int{7}}},
+	})
+	list := parseVendorListDataV2(t, vendorListData)
+	// Behaves like a vendor list download, which fails on a cancelled context.
+	fetcher := func(ctx context.Context, _, _ uint16, _ metrics.MetricsEngine) (vendorlist.VendorList, error) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		return list, nil
+	}
+	cfg := &mockTCF2ConfigReader{purposeEnforcedValue: true}
+	policy := NewAnalyticsPolicy(config.GDPR{Enabled: true}, cfg, fetcher, NewPurposeEnforcerBuilder(cfg), SignalYes, consent, &metrics.MetricsEngineMock{})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	policy.SetContext(ctx)
+	cancel()
+
+	assert.True(t, policy.Allow("some-module", 32))
+	assert.False(t, policy.Allow("some-module", 0), "a module without a vendor ID has no vendor consent")
 }

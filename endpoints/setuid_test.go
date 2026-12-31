@@ -1778,3 +1778,28 @@ func getUIDFromHeader(setCookieHeader string) string {
 	}
 	return ""
 }
+
+func TestSetUIDLogsWithRequestPrivacyPolicy(t *testing.T) {
+	policy := fakeAnalyticsPolicy{allow: false}
+	runner := &MockAnalyticsRunner{}
+	var actualPolicy gdpr.PrivacyPolicy
+	runner.On("LogSetUIDObject", mock.Anything, mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
+		actualPolicy = args.Get(2).(gdpr.PrivacyPolicy)
+	}).Once()
+
+	endpoint := NewSetUIDEndpoint(
+		&config.Configuration{},
+		map[string]usersync.Syncer{"pubmatic": fakeSyncer{key: "pubmatic", defaultSyncType: usersync.SyncTypeIFrame}},
+		fakePermissionsBuilder{permissions: &fakePermsSetUID{allowHost: true, personalInfoAllowed: true}}.Builder,
+		fakeTCF2ConfigBuilder{cfg: gdpr.NewTCF2Config(config.TCF2{}, config.AccountGDPR{})}.Builder,
+		runner,
+		fakeAnalyticsPolicyBuilder{policy: policy}.Builder,
+		FakeAccountsFetcher{},
+		&metricsConf.NilMetricsEngine{},
+	)
+
+	endpoint(httptest.NewRecorder(), httptest.NewRequest("GET", "/setuid?bidder=pubmatic&uid=123", nil), nil)
+
+	runner.AssertExpectations(t)
+	assert.Equal(t, policy, actualPolicy)
+}

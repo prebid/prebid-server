@@ -7,13 +7,13 @@ import (
 	"github.com/prebid/go-gdpr/consentconstants"
 	"github.com/prebid/prebid-server/v4/config"
 	"github.com/prebid/prebid-server/v4/metrics"
-	"github.com/prebid/prebid-server/v4/openrtb_ext"
 )
 
-// PrivacyPolicy indicates whether an analytics adapter is allowed to perform some activity
+// PrivacyPolicy indicates whether an analytics adapter is allowed to perform some activity.
+// vendorID is the adapter's GVL vendor ID, or 0 if it has none.
 type PrivacyPolicy interface {
 	SetContext(ctx context.Context)
-	Allow(name string) bool
+	Allow(name string, vendorID uint16) bool
 }
 
 // PrivacyPolicyBuilder is a builder function that generates an object that implements the PrivacyPolicy interface
@@ -21,16 +21,16 @@ type PrivacyPolicyBuilder func(TCF2ConfigReader, Signal, string) PrivacyPolicy
 
 // NewAnalyticsPolicyBuilder returns an PrivacyPolicyBuilder that has all global dependencies needed
 // to build a request-specific analytics privacy policy
-func NewAnalyticsPolicyBuilder(cfg config.GDPR, gvlVendorIDs map[openrtb_ext.BidderName]uint16, vendorListFetcher VendorListFetcher, me metrics.MetricsEngine) PrivacyPolicyBuilder {
+func NewAnalyticsPolicyBuilder(cfg config.GDPR, vendorListFetcher VendorListFetcher, me metrics.MetricsEngine) PrivacyPolicyBuilder {
 	return func(tcf2Cfg TCF2ConfigReader, gdprSignal Signal, consent string) PrivacyPolicy {
 		purposeEnforcerBuilder := NewPurposeEnforcerBuilder(tcf2Cfg)
 
-		return NewAnalyticsPolicy(cfg, tcf2Cfg, gvlVendorIDs, vendorListFetcher, purposeEnforcerBuilder, gdprSignal, consent, me)
+		return NewAnalyticsPolicy(cfg, tcf2Cfg, vendorListFetcher, purposeEnforcerBuilder, gdprSignal, consent, me)
 	}
 }
 
 // NewAnalyticsPolicy returns a request-specific analytics privacy policy
-func NewAnalyticsPolicy(cfg config.GDPR, tcf2Cfg TCF2ConfigReader, vendorIDs map[openrtb_ext.BidderName]uint16, fetcher VendorListFetcher, purposeEnforcerBuilder PurposeEnforcerBuilder, gdprSignal Signal, consent string, metricsEngine metrics.MetricsEngine) PrivacyPolicy {
+func NewAnalyticsPolicy(cfg config.GDPR, tcf2Cfg TCF2ConfigReader, fetcher VendorListFetcher, purposeEnforcerBuilder PurposeEnforcerBuilder, gdprSignal Signal, consent string, metricsEngine metrics.MetricsEngine) PrivacyPolicy {
 	if !cfg.Enabled {
 		return &AllowAllAnalytics{}
 	}
@@ -38,7 +38,6 @@ func NewAnalyticsPolicy(cfg config.GDPR, tcf2Cfg TCF2ConfigReader, vendorIDs map
 	return &analyticsPolicy{
 		fetchVendorList:        fetcher,
 		purposeEnforcerBuilder: purposeEnforcerBuilder,
-		vendorIDs:              vendorIDs,
 		cfg:                    tcf2Cfg,
 		consent:                consent,
 		gdprSignal:             SignalNormalize(gdprSignal, cfg.DefaultValue),
@@ -53,7 +52,6 @@ type analyticsPolicy struct {
 	// global
 	fetchVendorList        VendorListFetcher
 	purposeEnforcerBuilder PurposeEnforcerBuilder
-	vendorIDs              map[openrtb_ext.BidderName]uint16
 	metrics                metrics.MetricsEngine
 	// request-specific
 	cfg        TCF2ConfigReader
@@ -63,11 +61,13 @@ type analyticsPolicy struct {
 }
 
 func (ap *analyticsPolicy) SetContext(ctx context.Context) {
-	ap.ctx = ctx
+	// Analytics objects are logged in deferred calls, after the request context has been
+	// cancelled. Vendor list downloads are bounded by their own timeout.
+	ap.ctx = context.WithoutCancel(ctx)
 }
 
 // Allow determines whether analytics are permitted for a given analytics module
-func (ap *analyticsPolicy) Allow(name string) bool {
+func (ap *analyticsPolicy) Allow(name string, vendorID uint16) bool {
 	if ap.gdprSignal != SignalYes {
 		return true
 	}
@@ -79,9 +79,6 @@ func (ap *analyticsPolicy) Allow(name string) bool {
 	if err != nil {
 		return ap.defaultPermissions()
 	}
-
-	// returns 0 if not found
-	vendorID := ap.vendorIDs[openrtb_ext.BidderName(name)]
 
 	vendor, err := ap.getVendor(ap.ctx, vendorID, *pc)
 	if err != nil {
@@ -104,7 +101,7 @@ func (ap *analyticsPolicy) defaultPermissions() (allow bool) {
 	return false
 }
 
-// getVendor retrieves the GVL vendor information for a particular bidder
+// getVendor retrieves the GVL vendor information for a particular vendor
 func (ap *analyticsPolicy) getVendor(ctx context.Context, vendorID uint16, pc parsedConsent) (api.Vendor, error) {
 	vendorList, err := ap.fetchVendorList(ctx, pc.specVersion, pc.listVersion, ap.metrics)
 	if err != nil {
@@ -122,6 +119,6 @@ func (aaa *AllowAllAnalytics) SetContext(ctx context.Context) {
 }
 
 // Allow satisfies the PrivacyPolicy interface always returning true
-func (aaa *AllowAllAnalytics) Allow(name string) bool {
+func (aaa *AllowAllAnalytics) Allow(name string, vendorID uint16) bool {
 	return true
 }

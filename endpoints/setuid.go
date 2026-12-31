@@ -52,7 +52,10 @@ func NewSetUIDEndpoint(cfg *config.Configuration, syncersByBidder map[string]use
 			Errors: make([]error, 0),
 		}
 
-		defer analyticsRunner.LogSetUIDObject(&so, activityControl, analyticsPolicy)
+		// The closure reads activityControl and analyticsPolicy once the handler has set them.
+		defer func() {
+			analyticsRunner.LogSetUIDObject(&so, activityControl, analyticsPolicy)
+		}()
 
 		cookie := usersync.ReadCookie(r, decoder, &cfg.HostCookie)
 		if !cookie.AllowSyncs() {

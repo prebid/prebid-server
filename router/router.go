@@ -237,7 +237,7 @@ func New(cfg *config.Configuration, rateConvertor *currency.RateConverter) (r *R
 	gvlVendorIDTask := gdpr.NewGVLVendorIDTickerTask(refreshInterval, generalHttpClient, gdpr.VendorListURLMaker, liveGVLVendorIDs, r.MetricsEngine)
 	gvlVendorIDTask.Start()
 	gdprPermsBuilder := gdpr.NewPermissionsBuilder(cfg.GDPR, gvlVendorIDs, liveGVLVendorIDs, vendorListFetcher, r.MetricsEngine)
-	gdprAnalyticsPolicyBuilder := gdpr.NewAnalyticsPolicyBuilder(cfg.GDPR, gvlVendorIDs, vendorListFetcher, r.MetricsEngine)
+	gdprAnalyticsPolicyBuilder := gdpr.NewAnalyticsPolicyBuilder(cfg.GDPR, vendorListFetcher, r.MetricsEngine)
 	tcf2CfgBuilder := gdpr.NewTCF2Config
 
 	// register the analytics runner, modules and live GVL Vendor ID ticker task for shutdown

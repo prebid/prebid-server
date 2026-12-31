@@ -2083,7 +2083,8 @@ func (deps *endpointDeps) processGDPR(req *openrtb_ext.RequestWrapper, accountGD
 	var gdprErrs []error
 	var gpp gpplib.GppContainer
 	if req.Regs != nil && len(req.Regs.GPP) > 0 {
-		gpp, gdprErrs = gpplib.Parse(req.Regs.GPP)
+		// Parse errors are ignored here because validateRequest reports them as warnings.
+		gpp, _ = gpplib.Parse(req.Regs.GPP)
 	}
 
 	// Retrieve EEA countries configuration from either host or account settings

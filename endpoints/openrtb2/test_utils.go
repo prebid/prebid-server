@@ -1529,7 +1529,7 @@ type fakeAnalyticsPolicy struct {
 	cfg   gdpr.TCF2ConfigReader
 }
 
-func (ap fakeAnalyticsPolicy) Allow(name string) bool {
+func (ap fakeAnalyticsPolicy) Allow(name string, vendorID uint16) bool {
 	return ap.allow
 }
 func (ap fakeAnalyticsPolicy) SetContext(ctx context.Context) {}

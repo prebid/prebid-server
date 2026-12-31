@@ -6,8 +6,10 @@ import (
 	"os"
 	"testing"
 
+	"github.com/benbjohnson/clock"
 	"github.com/prebid/openrtb/v20/openrtb2"
 	"github.com/prebid/prebid-server/v4/analytics"
+	"github.com/prebid/prebid-server/v4/analytics/agma"
 	"github.com/prebid/prebid-server/v4/config"
 	"github.com/prebid/prebid-server/v4/gdpr"
 	"github.com/prebid/prebid-server/v4/openrtb_ext"
@@ -15,6 +17,7 @@ import (
 	"github.com/prebid/prebid-server/v4/util/iputil"
 	"github.com/prebid/prebid-server/v4/util/ptrutil"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 const TEST_DIR string = "testFiles"
@@ -931,6 +934,67 @@ func (daa *DenyAllAnalytics) SetContext(ctx context.Context) {
 }
 
 // Allow satisfies the PrivacyPolicy interface always returning true
-func (daa *DenyAllAnalytics) Allow(name string) bool {
+func (daa *DenyAllAnalytics) Allow(name string, vendorID uint16) bool {
 	return false
+}
+
+type vendorModule struct {
+	analytics.Module
+	id uint16
+}
+
+func (m vendorModule) GVLVendorID() uint16 { return m.id }
+
+type vendorIDRecorder struct {
+	gdpr.AllowAllAnalytics
+	ids map[string]uint16
+}
+
+func (r *vendorIDRecorder) Allow(name string, vendorID uint16) bool {
+	r.ids[name] = vendorID
+	return false
+}
+
+func TestModuleVendorIDPassedToPolicy(t *testing.T) {
+	agmaModule, err := agma.NewModule(&http.Client{}, config.AgmaAnalytics{
+		Endpoint: config.AgmaAnalyticsHttpEndpoint{Url: "http://localhost", Timeout: "1s"},
+		Buffers:  config.AgmaAnalyticsBuffer{BufferSize: "1MB", EventCount: 10, Timeout: "1s"},
+		Accounts: []config.AgmaAnalyticsAccount{{PublisherId: "p", Code: "c"}},
+	}, clock.NewMock())
+	require.NoError(t, err)
+
+	modules := enabledAnalytics{
+		"agma":     agmaModule,
+		"declared": vendorModule{id: 42},
+		"none":     struct{ analytics.Module }{},
+	}
+	expected := map[string]uint16{"agma": 1122, "declared": 42, "none": 0}
+	rw := &openrtb_ext.RequestWrapper{BidRequest: &openrtb2.BidRequest{}}
+
+	logCalls := map[string]func(gdpr.PrivacyPolicy){
+		"auction": func(pp gdpr.PrivacyPolicy) {
+			modules.LogAuctionObject(&analytics.AuctionObject{RequestWrapper: rw}, privacy.ActivityControl{}, pp)
+		},
+		"amp": func(pp gdpr.PrivacyPolicy) {
+			modules.LogAmpObject(&analytics.AmpObject{RequestWrapper: rw}, privacy.ActivityControl{}, pp)
+		},
+		"video": func(pp gdpr.PrivacyPolicy) {
+			modules.LogVideoObject(&analytics.VideoObject{RequestWrapper: rw}, privacy.ActivityControl{}, pp)
+		},
+		"cookie_sync": func(pp gdpr.PrivacyPolicy) {
+			modules.LogCookieSyncObject(&analytics.CookieSyncObject{}, privacy.ActivityControl{}, pp)
+		},
+		"setuid": func(pp gdpr.PrivacyPolicy) {
+			modules.LogSetUIDObject(&analytics.SetUIDObject{}, privacy.ActivityControl{}, pp)
+		},
+	}
+	for name, logCall := range logCalls {
+		t.Run(name, func(t *testing.T) {
+			recorder := &vendorIDRecorder{ids: map[string]uint16{}}
+
+			logCall(recorder)
+
+			assert.Equal(t, expected, recorder.ids)
+		})
+	}
 }

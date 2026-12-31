@@ -22,6 +22,14 @@ type Module interface {
 	Shutdown()
 }
 
+// VendorIDProvider is optionally implemented by analytics modules that are registered in the
+// IAB Global Vendor List. GDPR purpose 7 is enforced against this vendor ID. A module without
+// one is treated as vendor 0, so a host has to list it in the purpose 7 vendor exceptions
+// for it to receive data when vendor consent is required.
+type VendorIDProvider interface {
+	GVLVendorID() uint16
+}
+
 // Loggable object of a transaction at /openrtb2/auction endpoint
 type AuctionObject struct {
 	Status               int
