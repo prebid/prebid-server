@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/prebid/prebid-server/v3/config"
-	"github.com/prebid/prebid-server/v3/openrtb_ext"
+	"github.com/prebid/prebid-server/v4/config"
+	"github.com/prebid/prebid-server/v4/openrtb_ext"
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -74,6 +74,27 @@ func newLogFile(t *testing.T) string {
 func TestNewFromViperDefaults(t *testing.T) {
 	cfg := loadAnalyticsConfig(t, "")
 
+	// these defaults are part of the public host config and must not change
+	assert.Equal(t, map[string]interface{}{
+		"file": map[string]interface{}{"filename": ""},
+		"pubstack": map[string]interface{}{
+			"enabled":                     false,
+			"scopeid":                     "change-me",
+			"endpoint":                    "https://s2s.pbstck.com/v1",
+			"configuration_refresh_delay": "2h",
+			"buffers":                     map[string]interface{}{"size": "2MB", "count": 100, "timeout": "900s"},
+		},
+		"agma": map[string]interface{}{
+			"enabled": false,
+			"endpoint": map[string]interface{}{
+				"url":     "https://go.pbs.agma-analytics.de/v1/prebid-server",
+				"timeout": "2s",
+				"gzip":    false,
+			},
+			"buffers":  map[string]interface{}{"size": "2MB", "count": 100, "timeout": "15m"},
+			"accounts": []interface{}{},
+		},
+	}, cfg)
 	assert.Empty(t, buildModules(t, cfg))
 }
 

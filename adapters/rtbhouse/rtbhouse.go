@@ -10,11 +10,11 @@ import (
 
 	"github.com/buger/jsonparser"
 	"github.com/prebid/openrtb/v20/openrtb2"
-	"github.com/prebid/prebid-server/v3/adapters"
-	"github.com/prebid/prebid-server/v3/config"
-	"github.com/prebid/prebid-server/v3/errortypes"
-	"github.com/prebid/prebid-server/v3/openrtb_ext"
-	"github.com/prebid/prebid-server/v3/util/jsonutil"
+	"github.com/prebid/prebid-server/v4/adapters"
+	"github.com/prebid/prebid-server/v4/config"
+	"github.com/prebid/prebid-server/v4/errortypes"
+	"github.com/prebid/prebid-server/v4/openrtb_ext"
+	"github.com/prebid/prebid-server/v4/util/jsonutil"
 )
 
 const (
@@ -59,7 +59,15 @@ func (adapter *RTBHouseAdapter) MakeRequests(
 	var publisherId string
 
 	for _, imp := range openRTBRequest.Imp {
-		rtbhouseExt, err := getImpressionExt(imp)
+		var impExtMap map[string]interface{}
+		err := jsonutil.Unmarshal(imp.Ext, &impExtMap)
+		if err != nil {
+			return nil, []error{&errortypes.BadInput{
+				Message: "Bidder extension not provided or can't be unmarshalled",
+			}}
+		}
+
+		rtbhouseExt, err := getImpressionExt(imp.Ext)
 		if err != nil {
 			return nil, []error{err}
 		}
@@ -100,9 +108,13 @@ func (adapter *RTBHouseAdapter) MakeRequests(
 			imp.BidFloor = bidFloor
 		}
 
-		// remove PAAPI signals from imp.Ext. RTB House pauses PAAPI support,
-		// the bidder should not get any PAAPI signals
-		newImpExt, err := clearAuctionEnvironment(&imp)
+		if imp.TagID == "" {
+			imp.TagID = getTagIDFromImpExt(impExtMap, imp.ID)
+		}
+
+		// remove PAAPI signals
+		clearAuctionEnvironment(impExtMap)
+		newImpExt, err := jsonutil.Marshal(impExtMap)
 		if err != nil {
 			errs = append(errs, err)
 			return nil, errs
@@ -199,32 +211,39 @@ func setPublisherID(request *openrtb2.BidRequest, publisherId string) error {
 	return nil
 }
 
-func clearAuctionEnvironment(imp *openrtb2.Imp) (json.RawMessage, error) {
-	var objmap map[string]interface{}
-	err := json.Unmarshal(imp.Ext, &objmap)
-	if err != nil {
-		return nil, err
-	}
-
+func clearAuctionEnvironment(impExtMap map[string]interface{}) {
 	keysToDelete := []string{"ae", "igs", "paapi"}
 	for _, key := range keysToDelete {
-		_, exists := objmap[key]
-		if exists {
-			delete(objmap, key)
+		delete(impExtMap, key)
+	}
+}
+
+func getTagIDFromImpExt(impExtMap map[string]interface{}, impID string) string {
+	if gpid, ok := impExtMap["gpid"].(string); ok && gpid != "" {
+		return gpid
+	}
+
+	dataMap, hasData := impExtMap["data"].(map[string]interface{})
+	if hasData {
+		// imp.ext.data.adserver.adslot
+		if adserver, ok := dataMap["adserver"].(map[string]interface{}); ok {
+			if adslot, ok := adserver["adslot"].(string); ok && adslot != "" {
+				return adslot
+			}
+		}
+
+		if pbAdSlot, ok := dataMap["pbadslot"].(string); ok && pbAdSlot != "" {
+			return pbAdSlot
 		}
 	}
 
-	newImpExt, err := json.Marshal(objmap)
-	if err != nil {
-		return nil, err
-	}
-
-	return newImpExt, nil
+	// imp.ID as fallback
+	return impID
 }
 
-func getImpressionExt(imp openrtb2.Imp) (*openrtb_ext.ExtImpRTBHouse, error) {
+func getImpressionExt(impExt json.RawMessage) (*openrtb_ext.ExtImpRTBHouse, error) {
 	var bidderExt adapters.ExtImpBidder
-	if err := jsonutil.Unmarshal(imp.Ext, &bidderExt); err != nil {
+	if err := jsonutil.Unmarshal(impExt, &bidderExt); err != nil {
 		return nil, &errortypes.BadInput{
 			Message: "Bidder extension not provided or can't be unmarshalled",
 		}
@@ -236,7 +255,6 @@ func getImpressionExt(imp openrtb2.Imp) (*openrtb_ext.ExtImpRTBHouse, error) {
 			Message: "Error while unmarshaling bidder extension",
 		}
 	}
-
 	return &rtbhouseExt, nil
 }
 
@@ -274,7 +292,14 @@ func (adapter *RTBHouseAdapter) MakeBids(
 		return nil, []error{err}
 	}
 
-	bidsCapacity := len(openRTBBidderResponse.SeatBid[0].Bid)
+	if len(openRTBBidderResponse.SeatBid) == 0 {
+		return nil, nil
+	}
+
+	bidsCapacity := 0
+	for _, seatBid := range openRTBBidderResponse.SeatBid {
+		bidsCapacity += len(seatBid.Bid)
+	}
 	bidderResponse = adapters.NewBidderResponseWithBidsCapacity(bidsCapacity)
 	var typedBid *adapters.TypedBid
 	for _, seatBid := range openRTBBidderResponse.SeatBid {
@@ -287,8 +312,9 @@ func (adapter *RTBHouseAdapter) MakeBids(
 				continue
 			} else {
 				typedBid = &adapters.TypedBid{
-					Bid:     &bid,
-					BidType: bidType,
+					Bid:      &bid,
+					BidType:  bidType,
+					BidVideo: getBidVideo(bidType, &bid),
 				}
 
 				// for native bid responses fix Adm field
@@ -315,10 +341,28 @@ func getMediaTypeForBid(bid openrtb2.Bid) (openrtb_ext.BidType, error) {
 	switch bid.MType {
 	case openrtb2.MarkupBanner:
 		return openrtb_ext.BidTypeBanner, nil
+	case openrtb2.MarkupVideo:
+		return openrtb_ext.BidTypeVideo, nil
 	case openrtb2.MarkupNative:
 		return openrtb_ext.BidTypeNative, nil
 	default:
 		return "", fmt.Errorf("unrecognized bid type in response from rtbhouse for bid %s", bid.ImpID)
+	}
+}
+
+func getBidVideo(bidType openrtb_ext.BidType, bid *openrtb2.Bid) *openrtb_ext.ExtBidPrebidVideo {
+	if bidType != openrtb_ext.BidTypeVideo {
+		return nil
+	}
+
+	var primaryCategory string
+	if len(bid.Cat) > 0 {
+		primaryCategory = bid.Cat[0]
+	}
+
+	return &openrtb_ext.ExtBidPrebidVideo{
+		Duration:        int(bid.Dur),
+		PrimaryCategory: primaryCategory,
 	}
 }
 

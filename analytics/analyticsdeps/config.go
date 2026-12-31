@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/mitchellh/mapstructure"
-	"github.com/prebid/prebid-server/v3/util/jsonutil"
+	"github.com/prebid/prebid-server/v4/util/jsonutil"
 )
 
 // DecodeConfig decodes the host config of an analytics module into target, matching keys by json tag.

@@ -3,8 +3,8 @@ package pubstack
 import (
 	"encoding/json"
 
-	"github.com/prebid/prebid-server/v3/analytics"
-	"github.com/prebid/prebid-server/v3/analytics/analyticsdeps"
+	"github.com/prebid/prebid-server/v4/analytics"
+	"github.com/prebid/prebid-server/v4/analytics/analyticsdeps"
 )
 
 func Builder(cfg json.RawMessage, deps analyticsdeps.Deps) (analytics.Module, error) {

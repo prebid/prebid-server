@@ -1,9 +1,9 @@
 package build
 
 import (
-	modulesAgma "github.com/prebid/prebid-server/v3/analytics/modules/agma"
-	modulesFile "github.com/prebid/prebid-server/v3/analytics/modules/file"
-	modulesPubstack "github.com/prebid/prebid-server/v3/analytics/modules/pubstack"
+	modulesAgma "github.com/prebid/prebid-server/v4/analytics/modules/agma"
+	modulesFile "github.com/prebid/prebid-server/v4/analytics/modules/file"
+	modulesPubstack "github.com/prebid/prebid-server/v4/analytics/modules/pubstack"
 )
 
 // builders returns mapping between analytics module name and its builder.

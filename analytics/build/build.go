@@ -4,15 +4,14 @@ import (
 	"encoding/json"
 
 	"github.com/benbjohnson/clock"
-	"github.com/golang/glog"
+	"github.com/prebid/prebid-server/v4/logger"
+	"github.com/prebid/prebid-server/v4/openrtb_ext"
+	"github.com/prebid/prebid-server/v4/ortb"
+	"github.com/prebid/prebid-server/v4/privacy"
 
-	"github.com/prebid/prebid-server/v3/openrtb_ext"
-	"github.com/prebid/prebid-server/v3/ortb"
-	"github.com/prebid/prebid-server/v3/privacy"
-
-	"github.com/prebid/prebid-server/v3/analytics"
-	"github.com/prebid/prebid-server/v3/analytics/analyticsdeps"
-	"github.com/prebid/prebid-server/v3/analytics/clients"
+	"github.com/prebid/prebid-server/v4/analytics"
+	"github.com/prebid/prebid-server/v4/analytics/analyticsdeps"
+	"github.com/prebid/prebid-server/v4/analytics/clients"
 )
 
 //go:generate go run ../generator/buildergen.go
@@ -44,12 +43,16 @@ func New(cfg map[string]interface{}) analytics.Runner {
 		moduleCfg := cfg[moduleName]
 		jsonCfg, err := json.Marshal(moduleCfg)
 		if err != nil {
-			glog.Errorf("Could not parse analytics module %s config: %v", moduleName, err)
+			logger.Errorf("Could not parse analytics module %s config: %v", moduleName, err)
 			continue
 		}
 		m, err := buildFn(jsonCfg, deps)
 		if err != nil {
-			glog.Errorf("Could not initialize analytics module %s: %v", moduleName, err)
+			// a log file which cannot be opened has always stopped the server from starting
+			if moduleName == "file" {
+				logger.Fatalf("Could not initialize analytics module %s: %v", moduleName, err)
+			}
+			logger.Errorf("Could not initialize analytics module %s: %v", moduleName, err)
 			continue
 		}
 		if m == nil {

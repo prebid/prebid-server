@@ -9,12 +9,11 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/prebid/prebid-server/v3/stored_requests"
-	"github.com/prebid/prebid-server/v3/util/jsonutil"
-	jsonpatch "gopkg.in/evanphx/json-patch.v5"
-
-	"github.com/golang/glog"
+	"github.com/prebid/prebid-server/v4/logger"
+	"github.com/prebid/prebid-server/v4/stored_requests"
+	"github.com/prebid/prebid-server/v4/util/jsonutil"
 	"golang.org/x/net/context/ctxhttp"
+	jsonpatch "gopkg.in/evanphx/json-patch.v5"
 )
 
 // NewFetcher returns a Fetcher which uses the Client to pull data from the endpoint.
@@ -59,9 +58,9 @@ func NewFetcher(client *http.Client, endpoint string, useRfcCompliantBuilder boo
 	endpointURL, err := url.Parse(endpoint)
 
 	if err != nil {
-		glog.Fatalf(`Invalid endpoint "%s": %v`, endpoint, err)
+		logger.Fatalf(`Invalid endpoint "%s": %v`, endpoint, err)
 	}
-	glog.Infof("Making http_fetcher for endpoint %v", endpoint)
+	logger.Infof("Making http_fetcher for endpoint %v", endpoint)
 
 	return &HttpFetcher{
 		client:                 client,
@@ -120,7 +119,7 @@ func (fetcher *HttpFetcher) FetchAccounts(ctx context.Context, accountIDs []stri
 	if len(accountIDs) == 0 {
 		return nil, nil
 	}
-	u := fetcher.EndpointURL
+	u := *fetcher.EndpointURL
 	q := u.Query()
 	if !fetcher.UseRfcCompliantBuilder {
 		q.Set("account-ids", `["`+strings.Join(accountIDs, `","`)+`"]`)
@@ -149,6 +148,16 @@ func (fetcher *HttpFetcher) FetchAccounts(ctx context.Context, accountIDs []stri
 		return nil, []error{
 			fmt.Errorf(`Error fetching accounts %v via http: error reading response: %v`, accountIDs, err),
 		}
+	}
+	if httpResp.StatusCode == http.StatusNotFound {
+		errs := make([]error, 0, len(accountIDs))
+		for _, accountID := range accountIDs {
+			errs = append(errs, stored_requests.NotFoundError{
+				ID:       accountID,
+				DataType: "Account",
+			})
+		}
+		return nil, errs
 	}
 	if httpResp.StatusCode != http.StatusOK {
 		return nil, []error{
