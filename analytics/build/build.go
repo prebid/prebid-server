@@ -4,65 +4,72 @@ import (
 	"encoding/json"
 
 	"github.com/benbjohnson/clock"
-	"github.com/prebid/prebid-server/v4/analytics"
-	"github.com/prebid/prebid-server/v4/analytics/agma"
-	"github.com/prebid/prebid-server/v4/analytics/clients"
-	"github.com/prebid/prebid-server/v4/analytics/filesystem"
-	"github.com/prebid/prebid-server/v4/analytics/pubstack"
-	"github.com/prebid/prebid-server/v4/config"
 	"github.com/prebid/prebid-server/v4/logger"
 	"github.com/prebid/prebid-server/v4/openrtb_ext"
 	"github.com/prebid/prebid-server/v4/ortb"
 	"github.com/prebid/prebid-server/v4/privacy"
+
+	"github.com/prebid/prebid-server/v4/analytics"
+	"github.com/prebid/prebid-server/v4/analytics/analyticsdeps"
+	"github.com/prebid/prebid-server/v4/analytics/clients"
 )
 
-// Modules that need to be logged to need to be initialized here
-func New(analytics *config.Analytics) analytics.Runner {
-	modules := make(enabledAnalytics, 0)
-	if len(analytics.File.Filename) > 0 {
-		if mod, err := filesystem.NewFileLogger(analytics.File.Filename); err == nil {
-			modules["filelogger"] = mod
-		} else {
-			logger.Fatalf("Could not initialize FileLogger for file %v :%v", analytics.File.Filename, err)
-		}
+//go:generate go run ../generator/buildergen.go
+
+// runtimeNames lists the modules whose runtime name differs from their config key. Activity controls
+// and ext.prebid.analytics refer to modules by runtime name, so existing names must not change.
+var runtimeNames = map[string]string{
+	"file": "filelogger",
+}
+
+// NewBuilder returns a new analytics module builder.
+func NewBuilder() AnalyticsModuleBuilders {
+	return builders()
+}
+
+type AnalyticsModuleBuilders map[string]AnalyticsModuleBuilderFn
+
+type AnalyticsModuleBuilderFn func(cfg json.RawMessage, deps analyticsdeps.Deps) (analytics.Module, error)
+
+func New(cfg map[string]interface{}) analytics.Runner {
+	modules := make(EnabledAnalytics)
+
+	deps := analyticsdeps.Deps{
+		HTTPClient: clients.GetDefaultHttpInstance(),
+		Clock:      clock.New(),
 	}
 
-	if analytics.Pubstack.Enabled {
-		pubstackModule, err := pubstack.NewModule(
-			clients.GetDefaultHttpInstance(),
-			analytics.Pubstack.ScopeId,
-			analytics.Pubstack.IntakeUrl,
-			analytics.Pubstack.ConfRefresh,
-			analytics.Pubstack.Buffers.EventCount,
-			analytics.Pubstack.Buffers.BufferSize,
-			analytics.Pubstack.Buffers.Timeout,
-			clock.New())
-		if err == nil {
-			modules["pubstack"] = pubstackModule
-		} else {
-			logger.Errorf("Could not initialize PubstackModule: %v", err)
+	for moduleName, buildFn := range NewBuilder() {
+		moduleCfg := cfg[moduleName]
+		jsonCfg, err := json.Marshal(moduleCfg)
+		if err != nil {
+			logger.Errorf("Could not parse analytics module %s config: %v", moduleName, err)
+			continue
 		}
-	}
-
-	if analytics.Agma.Enabled {
-		agmaModule, err := agma.NewModule(
-			clients.GetDefaultHttpInstance(),
-			analytics.Agma,
-			clock.New())
-		if err == nil {
-			modules["agma"] = agmaModule
-		} else {
-			logger.Errorf("Could not initialize Agma Anayltics: %v", err)
+		m, err := buildFn(jsonCfg, deps)
+		if err != nil {
+			// a log file which cannot be opened has always stopped the server from starting
+			if moduleName == "file" {
+				logger.Fatalf("Could not initialize analytics module %s: %v", moduleName, err)
+			}
+			logger.Errorf("Could not initialize analytics module %s: %v", moduleName, err)
+			continue
 		}
+		if m == nil {
+			continue
+		}
+		if name, ok := runtimeNames[moduleName]; ok {
+			moduleName = name
+		}
+		modules[moduleName] = m
 	}
-
 	return modules
 }
 
 // Collection of all the correctly configured analytics modules - implements the PBSAnalyticsModule interface
-type enabledAnalytics map[string]analytics.Module
+type EnabledAnalytics map[string]analytics.Module
 
-func (ea enabledAnalytics) LogAuctionObject(ao *analytics.AuctionObject, ac privacy.ActivityControl) {
+func (ea EnabledAnalytics) LogAuctionObject(ao *analytics.AuctionObject, ac privacy.ActivityControl) {
 	for name, module := range ea {
 		if isAllowed, cloneBidderReq := evaluateActivities(ao.RequestWrapper, ac, name); isAllowed {
 			if cloneBidderReq != nil {
@@ -77,7 +84,7 @@ func (ea enabledAnalytics) LogAuctionObject(ao *analytics.AuctionObject, ac priv
 	}
 }
 
-func (ea enabledAnalytics) LogVideoObject(vo *analytics.VideoObject, ac privacy.ActivityControl) {
+func (ea EnabledAnalytics) LogVideoObject(vo *analytics.VideoObject, ac privacy.ActivityControl) {
 	for name, module := range ea {
 		if isAllowed, cloneBidderReq := evaluateActivities(vo.RequestWrapper, ac, name); isAllowed {
 			if cloneBidderReq != nil {
@@ -93,19 +100,19 @@ func (ea enabledAnalytics) LogVideoObject(vo *analytics.VideoObject, ac privacy.
 	}
 }
 
-func (ea enabledAnalytics) LogCookieSyncObject(cso *analytics.CookieSyncObject) {
+func (ea EnabledAnalytics) LogCookieSyncObject(cso *analytics.CookieSyncObject) {
 	for _, module := range ea {
 		module.LogCookieSyncObject(cso)
 	}
 }
 
-func (ea enabledAnalytics) LogSetUIDObject(so *analytics.SetUIDObject) {
+func (ea EnabledAnalytics) LogSetUIDObject(so *analytics.SetUIDObject) {
 	for _, module := range ea {
 		module.LogSetUIDObject(so)
 	}
 }
 
-func (ea enabledAnalytics) LogAmpObject(ao *analytics.AmpObject, ac privacy.ActivityControl) {
+func (ea EnabledAnalytics) LogAmpObject(ao *analytics.AmpObject, ac privacy.ActivityControl) {
 	for name, module := range ea {
 		if isAllowed, cloneBidderReq := evaluateActivities(ao.RequestWrapper, ac, name); isAllowed {
 			if cloneBidderReq != nil {
@@ -120,7 +127,7 @@ func (ea enabledAnalytics) LogAmpObject(ao *analytics.AmpObject, ac privacy.Acti
 	}
 }
 
-func (ea enabledAnalytics) LogNotificationEventObject(ne *analytics.NotificationEvent, ac privacy.ActivityControl) {
+func (ea EnabledAnalytics) LogNotificationEventObject(ne *analytics.NotificationEvent, ac privacy.ActivityControl) {
 	for name, module := range ea {
 		component := privacy.Component{Type: privacy.ComponentTypeAnalytics, Name: name}
 		if ac.Allow(privacy.ActivityReportAnalytics, component, privacy.ActivityRequest{}) {
@@ -130,7 +137,7 @@ func (ea enabledAnalytics) LogNotificationEventObject(ne *analytics.Notification
 }
 
 // Shutdown - correctly shutdown all analytics modules and wait for them to finish
-func (ea enabledAnalytics) Shutdown() {
+func (ea EnabledAnalytics) Shutdown() {
 	for _, module := range ea {
 		module.Shutdown()
 	}
