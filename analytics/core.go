@@ -45,6 +45,7 @@ type AmpObject struct {
 	HookExecutionOutcome []hookexecution.StageOutcome
 	SeatNonBid           []openrtb_ext.SeatNonBid
 	RequestWrapper       *openrtb_ext.RequestWrapper
+	Account              *config.Account
 }
 
 // Loggable object of a transaction at /openrtb2/video endpoint
@@ -57,6 +58,7 @@ type VideoObject struct {
 	StartTime      time.Time
 	SeatNonBid     []openrtb_ext.SeatNonBid
 	RequestWrapper *openrtb_ext.RequestWrapper
+	Account        *config.Account
 }
 
 // Loggable object of a transaction at /setuid
@@ -66,6 +68,7 @@ type SetUIDObject struct {
 	UID     string
 	Errors  []error
 	Success bool
+	Account *config.Account
 }
 
 // Loggable object of a transaction at /cookie_sync
@@ -73,6 +76,7 @@ type CookieSyncObject struct {
 	Status       int
 	Errors       []error
 	BidderStatus []*CookieSyncBidder
+	Account      *config.Account
 }
 
 type CookieSyncBidder struct {

@@ -11,8 +11,8 @@ import (
 
 	"github.com/benbjohnson/clock"
 	"github.com/prebid/prebid-server/v4/analytics"
-	"github.com/prebid/prebid-server/v4/analytics/pubstack/eventchannel"
-	"github.com/prebid/prebid-server/v4/analytics/pubstack/helpers"
+	"github.com/prebid/prebid-server/v4/analytics/modules/pubstack/eventchannel"
+	"github.com/prebid/prebid-server/v4/analytics/modules/pubstack/helpers"
 	"github.com/prebid/prebid-server/v4/logger"
 )
 

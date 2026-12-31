@@ -22,6 +22,8 @@ import (
 	"github.com/prebid/prebid-server/v4/openrtb_ext"
 	"github.com/prebid/prebid-server/v4/usersync"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 
 	metricsConf "github.com/prebid/prebid-server/v4/metrics/config"
 )
@@ -360,7 +362,7 @@ func TestSetUIDEndpoint(t *testing.T) {
 		},
 	}
 
-	analytics := analyticsBuild.New(&config.Analytics{})
+	analytics := analyticsBuild.New(map[string]interface{}{})
 	metrics := &metricsConf.NilMetricsEngine{}
 
 	for _, test := range testCases {
@@ -394,7 +396,7 @@ func TestSetUIDEndpoint(t *testing.T) {
 
 func TestSetUIDPriorityEjection(t *testing.T) {
 	decoder := usersync.Base64Decoder{}
-	analytics := analyticsBuild.New(&config.Analytics{})
+	analytics := analyticsBuild.New(map[string]interface{}{})
 	syncersByBidder := map[string]string{
 		"pubmatic":             "pubmatic",
 		"syncer1":              "syncer1",
@@ -1369,7 +1371,7 @@ func TestOptedOut(t *testing.T) {
 	cookie.SetOptOut(true)
 	addCookie(request, cookie)
 	syncersBidderNameToKey := map[string]string{"pubmatic": "pubmatic"}
-	analytics := analyticsBuild.New(&config.Analytics{})
+	analytics := analyticsBuild.New(map[string]interface{}{})
 	metrics := &metricsConf.NilMetricsEngine{}
 	response := doRequest(request, analytics, metrics, syncersBidderNameToKey, true, false, false, false, 0, nil, "")
 
@@ -1765,4 +1767,16 @@ func getUIDFromHeader(setCookieHeader string) string {
 		}
 	}
 	return ""
+}
+
+func TestSetUIDObjectHasAccount(t *testing.T) {
+	runner := &MockAnalyticsRunner{}
+	runner.On("LogSetUIDObject", mock.Anything).Once()
+	request := makeRequest("/setuid?bidder=pubmatic&uid=123&account=valid_acct", nil)
+
+	doRequest(request, runner, &metricsConf.NilMetricsEngine{}, map[string]string{"pubmatic": "pubmatic"}, true, false, false, false, 0, nil, "")
+
+	require.Len(t, runner.accounts, 1)
+	require.NotNil(t, runner.accounts[0])
+	assert.Equal(t, "valid_acct", runner.accounts[0].ID)
 }
