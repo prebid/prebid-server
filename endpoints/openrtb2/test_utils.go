@@ -1381,6 +1381,7 @@ func buildTestEndpoint(test testCase, cfg *config.Configuration) (httprouter.Han
 
 	accountFetcher := &mockAccountFetcher{
 		data: map[string]json.RawMessage{
+			"targeting_acct":             json.RawMessage(`{"auction":{"targeting":{"includewinners":false,"includebidderkeys":false,"includeformat":true,"preferdeals":true,"alwaysincludedeals":true}}}`),
 			"malformed_acct":             json.RawMessage(`{"disabled":"invalid type"}`),
 			"disabled_acct":              json.RawMessage(`{"disabled":true}`),
 			"alternate_bidder_code_acct": json.RawMessage(`{"disabled":false,"alternatebiddercodes":{"enabled":true,"bidders":{"appnexus":{"enabled":true,"allowedbiddercodes":["groupm"]}}}}`),

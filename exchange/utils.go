@@ -940,14 +940,14 @@ func getExtTargetData(requestExtPrebid *openrtb_ext.ExtRequestPrebid, cacheInstr
 	if requestExtPrebid != nil && requestExtPrebid.Targeting != nil {
 		prefix, warning := getTargetDataPrefix(requestExtPrebid.Targeting.Prefix, account)
 		return &targetData{
-			alwaysIncludeDeals:        requestExtPrebid.Targeting.AlwaysIncludeDeals,
+			alwaysIncludeDeals:        ptrutil.ValueOrDefault(requestExtPrebid.Targeting.AlwaysIncludeDeals),
 			includeBidderKeys:         ptrutil.ValueOrDefault(requestExtPrebid.Targeting.IncludeBidderKeys),
 			includeCacheBids:          cacheInstructions.cacheBids,
 			includeCacheVast:          cacheInstructions.cacheVAST,
-			includeFormat:             requestExtPrebid.Targeting.IncludeFormat,
+			includeFormat:             ptrutil.ValueOrDefault(requestExtPrebid.Targeting.IncludeFormat),
 			includeWinners:            ptrutil.ValueOrDefault(requestExtPrebid.Targeting.IncludeWinners),
 			mediaTypePriceGranularity: ptrutil.ValueOrDefault(requestExtPrebid.Targeting.MediaTypePriceGranularity),
-			preferDeals:               requestExtPrebid.Targeting.PreferDeals,
+			preferDeals:               ptrutil.ValueOrDefault(requestExtPrebid.Targeting.PreferDeals),
 			priceGranularity:          ptrutil.ValueOrDefault(requestExtPrebid.Targeting.PriceGranularity),
 			prefix:                    prefix,
 		}, warning

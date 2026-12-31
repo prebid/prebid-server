@@ -199,11 +199,11 @@ type ExtRequestTargeting struct {
 	IncludeWinners            *bool                      `json:"includewinners,omitempty"`
 	IncludeBidderKeys         *bool                      `json:"includebidderkeys,omitempty"`
 	IncludeBrandCategory      *ExtIncludeBrandCategory   `json:"includebrandcategory,omitempty"`
-	IncludeFormat             bool                       `json:"includeformat,omitempty"`
+	IncludeFormat             *bool                      `json:"includeformat,omitempty"`
 	DurationRangeSec          []int                      `json:"durationrangesec,omitempty"`
-	PreferDeals               bool                       `json:"preferdeals,omitempty"`
+	PreferDeals               *bool                      `json:"preferdeals,omitempty"`
 	AppendBidderNames         bool                       `json:"appendbiddernames,omitempty"`
-	AlwaysIncludeDeals        bool                       `json:"alwaysincludedeals,omitempty"`
+	AlwaysIncludeDeals        *bool                      `json:"alwaysincludedeals,omitempty"`
 	Prefix                    string                     `json:"prefix,omitempty"`
 }
 
@@ -490,9 +490,7 @@ func (erp *ExtRequestPrebid) Clone() *ExtRequestPrebid {
 
 	if erp.Targeting != nil {
 		newTargeting := &ExtRequestTargeting{
-			IncludeFormat:     erp.Targeting.IncludeFormat,
 			DurationRangeSec:  slices.Clone(erp.Targeting.DurationRangeSec),
-			PreferDeals:       erp.Targeting.PreferDeals,
 			AppendBidderNames: erp.Targeting.AppendBidderNames,
 			Prefix:            erp.Targeting.Prefix,
 		}
@@ -503,6 +501,9 @@ func (erp *ExtRequestPrebid) Clone() *ExtRequestPrebid {
 			newPriceGranularity.Precision = ptrutil.Clone(erp.Targeting.PriceGranularity.Precision)
 			newTargeting.PriceGranularity = newPriceGranularity
 		}
+		newTargeting.IncludeFormat = ptrutil.Clone(erp.Targeting.IncludeFormat)
+		newTargeting.PreferDeals = ptrutil.Clone(erp.Targeting.PreferDeals)
+		newTargeting.AlwaysIncludeDeals = ptrutil.Clone(erp.Targeting.AlwaysIncludeDeals)
 		newTargeting.IncludeWinners = ptrutil.Clone(erp.Targeting.IncludeWinners)
 		newTargeting.IncludeBidderKeys = ptrutil.Clone(erp.Targeting.IncludeBidderKeys)
 		if erp.Targeting.IncludeBrandCategory != nil {

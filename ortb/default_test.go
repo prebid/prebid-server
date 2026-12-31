@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/prebid/prebid-server/v4/config"
 	"github.com/prebid/prebid-server/v4/errortypes"
 	"github.com/prebid/prebid-server/v4/openrtb_ext"
 	"github.com/prebid/prebid-server/v4/util/jsonutil"
@@ -92,6 +93,35 @@ func TestSetDefaults(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSetTargetingDefaults(t *testing.T) {
+	t.Run("empty account settings leave targeting absent", func(t *testing.T) {
+		wrapper := &openrtb_ext.RequestWrapper{BidRequest: &openrtb2.BidRequest{Ext: json.RawMessage(`{"prebid":{"debug":true}}`)}}
+		require.NoError(t, SetTargetingDefaults(wrapper, &config.AccountTargeting{}))
+		require.NoError(t, wrapper.RebuildRequest())
+		assert.JSONEq(t, `{"prebid":{"debug":true}}`, string(wrapper.Ext))
+	})
+
+	t.Run("partial defaults are local to each request", func(t *testing.T) {
+		account := &config.AccountTargeting{IncludeFormat: ptrutil.ToPtr(false), PreferDeals: ptrutil.ToPtr(true)}
+		for i := 0; i < 2; i++ {
+			wrapper := &openrtb_ext.RequestWrapper{BidRequest: &openrtb2.BidRequest{}}
+			require.NoError(t, SetTargetingDefaults(wrapper, account))
+			ext, err := wrapper.GetRequestExt()
+			require.NoError(t, err)
+			require.NotNil(t, ext.GetPrebid())
+			targeting := ext.GetPrebid().Targeting
+			require.NotNil(t, targeting)
+			assert.Equal(t, ptrutil.ToPtr(true), targeting.IncludeWinners)
+			assert.Equal(t, ptrutil.ToPtr(true), targeting.IncludeBidderKeys)
+			assert.Nil(t, targeting.AlwaysIncludeDeals)
+			require.Equal(t, ptrutil.ToPtr(false), targeting.IncludeFormat)
+			require.Equal(t, ptrutil.ToPtr(true), targeting.PreferDeals)
+			*targeting.IncludeFormat = true
+			*targeting.PreferDeals = false
+		}
+	})
 }
 
 func TestSetDefaultsTargeting(t *testing.T) {

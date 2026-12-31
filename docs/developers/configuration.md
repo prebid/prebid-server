@@ -9,6 +9,7 @@ Upon starting, Prebid Server logs the resolved configuration to standard out wit
 > As we are still developing this guide, please refer to the [configuration structures in code](../../config/config.go) for a complete definition of the options.
 
 - [General](#general)
+- [Account targeting](#account-targeting)
 - [Privacy](#privacy)
   - [GDPR](#gdpr)
 
@@ -95,6 +96,29 @@ Integer value that specifies the port the server will listen to for connections.
 
   </p>
 </details>
+
+# Account targeting
+
+Set `auction.targeting` on a publisher account to share targeting defaults across OpenRTB and AMP requests.
+For each field, an explicit request value (including `false`) takes precedence over a stored request value.
+The account fills any remaining gaps before the server applies its defaults.
+
+For example, this account configuration enables deal prioritization and turns off bidder keys.
+
+```json
+{
+  "auction": {
+    "targeting": {
+      "preferdeals": true,
+      "includebidderkeys": false
+    }
+  }
+}
+```
+
+The supported fields are `includewinners`, `includebidderkeys`, `includeformat`, `preferdeals` and `alwaysincludedeals`.
+Setting any of them enables targeting even when the request omits `ext.prebid.targeting`.
+An empty configuration leaves the request's targeting behavior unchanged.
 
 # Privacy
 
