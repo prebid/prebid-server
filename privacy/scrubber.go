@@ -120,6 +120,10 @@ func ScrubDeviceIDsIPsUserDemoExt(reqWrapper *openrtb_ext.RequestWrapper, ipConf
 	scrubDeviceIP(reqWrapper, ipConf)
 	scrubUserDemographics(reqWrapper)
 	scrubUserExt(reqWrapper, fieldName)
+	if fieldName == "eids" && reqWrapper.User != nil {
+		// user.eids is the native OpenRTB 2.6 location of the field scrubbed from user.ext above
+		reqWrapper.User.EIDs = nil
+	}
 
 	if scrubFullGeo {
 		scrubGeoFull(reqWrapper)
@@ -135,10 +139,11 @@ func ScrubUserFPD(reqWrapper *openrtb_ext.RequestWrapper) {
 	reqWrapper.User.EIDs = nil
 }
 
-func ScrubGdprID(reqWrapper *openrtb_ext.RequestWrapper) {
+func ScrubGdprID(reqWrapper *openrtb_ext.RequestWrapper) error {
 	scrubDeviceIDs(reqWrapper)
 	scrubUserDemographics(reqWrapper)
-	scrubUserExt(reqWrapper, "eids")
+	// clears both user.eids and user.ext.eids
+	return ScrubEIDs(reqWrapper)
 }
 
 func ScrubGeoAndDeviceIP(reqWrapper *openrtb_ext.RequestWrapper, ipConf IPConf) {

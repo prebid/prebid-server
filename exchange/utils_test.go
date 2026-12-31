@@ -2566,6 +2566,10 @@ func TestCleanOpenRTBRequestsWithOpenRTBDowngrade(t *testing.T) {
 	downgradedRegs.GDPR = ptrutil.ToPtr[int8](0)
 	downgradedRegs.USPrivacy = "1NYN"
 	downgradedUser.Consent = "CPXxRfAPXxRfAAfKABENB-CgAAAAAAAAAAYgAAAAAAAA"
+	// the request opts out of sale (CCPA 1NYN), so EIDs are scrubbed from the outgoing request
+	downgradedUser.EIDs = nil
+	supportedUser := *bidReq.User
+	supportedUser.EIDs = nil
 
 	testCases := []struct {
 		name        string
@@ -2585,7 +2589,7 @@ func TestCleanOpenRTBRequestsWithOpenRTBDowngrade(t *testing.T) {
 			name:        "Supported",
 			req:         AuctionRequest{BidRequestWrapper: &openrtb_ext.RequestWrapper{BidRequest: bidReq}, UserSyncs: &emptyUsersync{}, TCF2Config: emptyTCF2Config},
 			expectRegs:  bidReq.Regs,
-			expectUser:  bidReq.User,
+			expectUser:  &supportedUser,
 			bidderInfos: config.BidderInfos{"appnexus": config.BidderInfo{OpenRTB: &config.OpenRTBInfo{GPPSupported: true, Version: "2.6"}}},
 		},
 	}

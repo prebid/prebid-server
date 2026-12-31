@@ -2085,5 +2085,11 @@ func (deps *endpointDeps) processGDPR(req *openrtb_ext.RequestWrapper, accountGD
 	channelEnabled := tcf2Config.ChannelEnabled(exchange.ChannelTypeMap[requestType])
 	gdprEnforced := gdpr.EnforceGDPR(gdprSignal, gdprDefaultValue, channelEnabled)
 
+	// When the request carries no explicit signal, propagate the geo-aware default so downstream
+	// permissions use the same applicability decision instead of re-deriving it from the host default.
+	if gdprSignal == gdpr.SignalAmbiguous {
+		gdprSignal = gdprDefaultValue
+	}
+
 	return tcf2Config, gdprSignal, gdprEnforced, gdprErrs
 }

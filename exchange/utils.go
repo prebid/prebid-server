@@ -379,7 +379,9 @@ func (rs *requestSplitter) applyPrivacy(reqWrapper *openrtb_ext.RequestWrapper, 
 		buyerUIDRemoved = true
 	} else {
 		if !auctionPermissions.PassID {
-			privacy.ScrubGdprID(reqWrapper)
+			if err := privacy.ScrubGdprID(reqWrapper); err != nil {
+				return err
+			}
 			buyerUIDRemoved = true
 		}
 
