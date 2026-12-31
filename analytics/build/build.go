@@ -71,12 +71,22 @@ type EnabledAnalytics map[string]analytics.Module
 
 func (ea EnabledAnalytics) LogAuctionObject(ao *analytics.AuctionObject, ac privacy.ActivityControl) {
 	for name, module := range ea {
+		if !enabledByAccount(ao.Account, name) {
+			continue
+		}
 		if isAllowed, cloneBidderReq := evaluateActivities(ao.RequestWrapper, ac, name); isAllowed {
 			if cloneBidderReq != nil {
 				ao.RequestWrapper = cloneBidderReq
 			}
 			cloneReq := updateReqWrapperForAnalytics(ao.RequestWrapper, name, cloneBidderReq != nil)
+			current := ao.RequestWrapper
+			request, err := withAccountConfig(current, ao.Account, name)
+			if err != nil {
+				logger.Warnf("Could not apply account config of analytics module %s: %v", name, err)
+			}
+			ao.RequestWrapper = request
 			module.LogAuctionObject(ao)
+			ao.RequestWrapper = current
 			if cloneReq != nil {
 				ao.RequestWrapper = cloneReq
 			}
@@ -86,12 +96,22 @@ func (ea EnabledAnalytics) LogAuctionObject(ao *analytics.AuctionObject, ac priv
 
 func (ea EnabledAnalytics) LogVideoObject(vo *analytics.VideoObject, ac privacy.ActivityControl) {
 	for name, module := range ea {
+		if !enabledByAccount(vo.Account, name) {
+			continue
+		}
 		if isAllowed, cloneBidderReq := evaluateActivities(vo.RequestWrapper, ac, name); isAllowed {
 			if cloneBidderReq != nil {
 				vo.RequestWrapper = cloneBidderReq
 			}
 			cloneReq := updateReqWrapperForAnalytics(vo.RequestWrapper, name, cloneBidderReq != nil)
+			current := vo.RequestWrapper
+			request, err := withAccountConfig(current, vo.Account, name)
+			if err != nil {
+				logger.Warnf("Could not apply account config of analytics module %s: %v", name, err)
+			}
+			vo.RequestWrapper = request
 			module.LogVideoObject(vo)
+			vo.RequestWrapper = current
 			if cloneReq != nil {
 				vo.RequestWrapper = cloneReq
 			}
@@ -101,25 +121,41 @@ func (ea EnabledAnalytics) LogVideoObject(vo *analytics.VideoObject, ac privacy.
 }
 
 func (ea EnabledAnalytics) LogCookieSyncObject(cso *analytics.CookieSyncObject) {
-	for _, module := range ea {
+	for name, module := range ea {
+		if !enabledByAccount(cso.Account, name) {
+			continue
+		}
 		module.LogCookieSyncObject(cso)
 	}
 }
 
 func (ea EnabledAnalytics) LogSetUIDObject(so *analytics.SetUIDObject) {
-	for _, module := range ea {
+	for name, module := range ea {
+		if !enabledByAccount(so.Account, name) {
+			continue
+		}
 		module.LogSetUIDObject(so)
 	}
 }
 
 func (ea EnabledAnalytics) LogAmpObject(ao *analytics.AmpObject, ac privacy.ActivityControl) {
 	for name, module := range ea {
+		if !enabledByAccount(ao.Account, name) {
+			continue
+		}
 		if isAllowed, cloneBidderReq := evaluateActivities(ao.RequestWrapper, ac, name); isAllowed {
 			if cloneBidderReq != nil {
 				ao.RequestWrapper = cloneBidderReq
 			}
 			cloneReq := updateReqWrapperForAnalytics(ao.RequestWrapper, name, cloneBidderReq != nil)
+			current := ao.RequestWrapper
+			request, err := withAccountConfig(current, ao.Account, name)
+			if err != nil {
+				logger.Warnf("Could not apply account config of analytics module %s: %v", name, err)
+			}
+			ao.RequestWrapper = request
 			module.LogAmpObject(ao)
+			ao.RequestWrapper = current
 			if cloneReq != nil {
 				ao.RequestWrapper = cloneReq
 			}
@@ -129,6 +165,9 @@ func (ea EnabledAnalytics) LogAmpObject(ao *analytics.AmpObject, ac privacy.Acti
 
 func (ea EnabledAnalytics) LogNotificationEventObject(ne *analytics.NotificationEvent, ac privacy.ActivityControl) {
 	for name, module := range ea {
+		if !enabledByAccount(ne.Account, name) {
+			continue
+		}
 		component := privacy.Component{Type: privacy.ComponentTypeAnalytics, Name: name}
 		if ac.Allow(privacy.ActivityReportAnalytics, component, privacy.ActivityRequest{}) {
 			module.LogNotificationEventObject(ne)

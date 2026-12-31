@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 
 	"github.com/prebid/go-gdpr/consentconstants"
@@ -54,6 +55,40 @@ type Account struct {
 	Privacy                 AccountPrivacy                              `mapstructure:"privacy" json:"privacy"`
 	PreferredMediaType      openrtb_ext.PreferredMediaType              `mapstructure:"preferredmediatype" json:"preferredmediatype"`
 	TargetingPrefix         string                                      `mapstructure:"targeting_prefix" json:"targeting_prefix"`
+	Analytics               AccountAnalytics                            `mapstructure:"analytics" json:"analytics"`
+}
+
+// AccountAnalytics represents the account-level analytics configuration.
+type AccountAnalytics struct {
+	// Modules maps an analytics module name to its account-level settings. The "enabled" setting is
+	// handled by the server, any other setting is passed to the module in ext.prebid.analytics.
+	Modules map[string]map[string]interface{} `mapstructure:"modules" json:"modules,omitempty"`
+}
+
+const analyticsEnabledKey = "enabled"
+
+// ModuleEnabled reports whether the account allows the module. Modules are enabled unless
+// the account explicitly disables them.
+func (a AccountAnalytics) ModuleEnabled(moduleName string) bool {
+	switch enabled := a.Modules[moduleName][analyticsEnabledKey].(type) {
+	case bool:
+		return enabled
+	case string:
+		value, err := strconv.ParseBool(enabled)
+		return err != nil || value
+	}
+	return true
+}
+
+// ModuleSettings returns a copy of the account-level settings of the module, without "enabled".
+func (a AccountAnalytics) ModuleSettings(moduleName string) map[string]interface{} {
+	settings := make(map[string]interface{}, len(a.Modules[moduleName]))
+	for key, value := range a.Modules[moduleName] {
+		if key != analyticsEnabledKey {
+			settings[key] = value
+		}
+	}
+	return settings
 }
 
 // AccountCookieSync represents the account-level defaults for the cookie sync endpoint.

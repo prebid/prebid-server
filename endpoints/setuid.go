@@ -76,6 +76,7 @@ func NewSetUIDEndpoint(cfg *config.Configuration, syncersByBidder map[string]use
 			accountID = metrics.PublisherUnknown
 		}
 		account, fetchErrs := accountService.GetAccount(context.Background(), cfg, accountsFetcher, accountID, metricsEngine)
+		so.Account = account
 		if len(fetchErrs) > 0 {
 			var metricValue metrics.SetUidStatus
 			err := combineErrors(fetchErrs)

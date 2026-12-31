@@ -28,6 +28,7 @@ import (
 	"github.com/prebid/prebid-server/v4/util/ptrutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
 
 // fakeTime implements the Time interface
@@ -385,6 +386,12 @@ func TestCookieSyncHandle(t *testing.T) {
 		assert.NoError(t, endpoint.config.MarshalAccountDefaults())
 
 		endpoint.Handle(writer, request, nil)
+
+		// a bad request fails before the account is looked up
+		if writer.Code != http.StatusBadRequest {
+			require.Len(t, mockAnalytics.accounts, 1, test.description+":account")
+			assert.NotNil(t, mockAnalytics.accounts[0], test.description+":account")
+		}
 
 		assert.Equal(t, test.expectedStatusCode, writer.Code, test.description+":status_code")
 		assert.Equal(t, test.expectedBody, writer.Body.String(), test.description+":body")
@@ -1555,7 +1562,7 @@ func TestWriteParseRequestErrorMetrics(t *testing.T) {
 	writer := httptest.NewRecorder()
 
 	endpoint := cookieSyncEndpoint{pbsAnalytics: &mockAnalytics}
-	endpoint.handleError(writer, err, 418)
+	endpoint.handleError(writer, err, 418, nil)
 
 	assert.Equal(t, writer.Code, 418)
 	assert.Equal(t, writer.Body.String(), "anyError\n")
@@ -1960,7 +1967,7 @@ func TestCookieSyncHandleError(t *testing.T) {
 	writer := httptest.NewRecorder()
 
 	endpoint := cookieSyncEndpoint{pbsAnalytics: &mockAnalytics}
-	endpoint.handleError(writer, err, 418)
+	endpoint.handleError(writer, err, 418, nil)
 
 	assert.Equal(t, writer.Code, 418)
 	assert.Equal(t, writer.Body.String(), "anyError\n")
@@ -2187,7 +2194,7 @@ func TestCookieSyncHandleResponse(t *testing.T) {
 		} else {
 			bidderEval = []usersync.BidderEvaluation{}
 		}
-		endpoint.handleResponse(writer, syncTypeFilter, cookie, privacyMacros, test.givenSyncersChosen, bidderEval, test.givenDebug)
+		endpoint.handleResponse(writer, syncTypeFilter, cookie, privacyMacros, test.givenSyncersChosen, bidderEval, test.givenDebug, nil)
 
 		if assert.Equal(t, writer.Code, http.StatusOK, test.description+":http_status") {
 			assert.Equal(t, writer.Header().Get("Content-Type"), "application/json; charset=utf-8", test.description+":http_header")
@@ -2542,6 +2549,9 @@ func (m *MockSyncer) GetSync(syncTypes []usersync.SyncType, privacyMacros macros
 
 type MockAnalyticsRunner struct {
 	mock.Mock
+	// accounts collects the accounts of logged cookie sync and setuid objects, which are
+	// left out of the mock expectations
+	accounts []*config.Account
 }
 
 func (m *MockAnalyticsRunner) LogAuctionObject(obj *analytics.AuctionObject, ac privacy.ActivityControl) {
@@ -2553,11 +2563,17 @@ func (m *MockAnalyticsRunner) LogVideoObject(obj *analytics.VideoObject, ac priv
 }
 
 func (m *MockAnalyticsRunner) LogCookieSyncObject(obj *analytics.CookieSyncObject) {
-	m.Called(obj)
+	m.accounts = append(m.accounts, obj.Account)
+	withoutAccount := *obj
+	withoutAccount.Account = nil
+	m.Called(&withoutAccount)
 }
 
 func (m *MockAnalyticsRunner) LogSetUIDObject(obj *analytics.SetUIDObject) {
-	m.Called(obj)
+	m.accounts = append(m.accounts, obj.Account)
+	withoutAccount := *obj
+	withoutAccount.Account = nil
+	m.Called(&withoutAccount)
 }
 
 func (m *MockAnalyticsRunner) LogAmpObject(obj *analytics.AmpObject, ac privacy.ActivityControl) {
