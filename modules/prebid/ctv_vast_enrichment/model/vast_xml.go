@@ -29,7 +29,7 @@ type InLine struct {
 	AdTitle     string       `xml:"AdTitle,omitempty"`
 	Advertiser  string       `xml:"Advertiser,omitempty"`
 	Description string       `xml:"Description,omitempty"`
-	Error       string       `xml:"Error,omitempty"`
+	Errors      []string     `xml:"Error,omitempty"`
 	Impressions []Impression `xml:"Impression,omitempty"`
 	Pricing     *Pricing     `xml:"Pricing,omitempty"`
 	Creatives   *Creatives   `xml:"Creatives,omitempty"`
@@ -42,7 +42,7 @@ type InLine struct {
 type Wrapper struct {
 	AdSystem     *AdSystem    `xml:"AdSystem,omitempty"`
 	VASTAdTagURI string       `xml:"VASTAdTagURI,omitempty"`
-	Error        string       `xml:"Error,omitempty"`
+	Errors       []string     `xml:"Error,omitempty"`
 	Impressions  []Impression `xml:"Impression,omitempty"`
 	Creatives    *Creatives   `xml:"Creatives,omitempty"`
 	Extensions   *Extensions  `xml:"Extensions,omitempty"`

@@ -77,13 +77,13 @@ These tests call `HandleRawBidderResponseHook` directly and verify the resulting
 
 ---
 
-### A6 — Fallback to DefaultCurrency when BidderResponse.Currency is empty
+### A6 — Empty BidderResponse.Currency is labelled USD
 
 **Scenario:** The DSP omits `Currency` in its response. Host config sets `DefaultCurrency = "GBP"`.
 
 **Expectation:**
-- `<Pricing currency="GBP">` appears in the VAST
-- The fallback chain is: `BidderResponse.Currency` → `DefaultCurrency` → `"USD"`
+- `<Pricing currency="USD">` appears in the VAST
+- PBS core prices such a bid in USD (`exchange/bidder.go`), so `DefaultCurrency` is not used as the label
 
 ---
 
@@ -135,7 +135,7 @@ These tests call `HandleRawBidderResponseHook` directly and verify the resulting
 **Scenario:** Host config sets `default_currency = "USD"`. Account config sets `default_currency = "EUR"`. DSP omits currency.
 
 **Expectation:**
-- `currency="EUR"` appears in the VAST — account-level config wins over host-level
+- `currency="USD"` appears in the VAST: PBS core prices a bid without currency in USD, so `default_currency` does not label it
 
 ---
 
@@ -257,7 +257,7 @@ Each test in this group directly targets a specific bug documented in [`ctv-bugs
 
 **Expectation:**
 - Output VAST contains `<Extension type="openrtb">` with `<BidID>`
-- This extension is only added by `enrich.VastEnricher`, not the fallback `hookEnricher`
+- This extension is added by `enrich.VastEnricher`, which `Builder` wires in directly
 
 **Bug fixed:** The hook was calling a private `enrichVastDocument()` function that only handled `Pricing` and `Advertiser`. The subpackages `enrich/`, `format/`, `select/` were completely bypassed. Config fields like `debug`, `selection_strategy`, `placement` had no effect in production.
 

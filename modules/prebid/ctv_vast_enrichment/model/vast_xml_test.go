@@ -445,3 +445,22 @@ func TestTrackingEvents(t *testing.T) {
 	assert.Contains(t, xmlStr, `event="progress"`)
 	assert.Contains(t, xmlStr, `offset="00:00:05"`)
 }
+
+func TestMarshalKeepsAllErrorURLs(t *testing.T) {
+	for name, adm := range map[string]string{
+		"inline":  `<VAST version="4.0"><Ad><InLine><Error>https://e1</Error><Error>https://e2</Error></InLine></Ad></VAST>`,
+		"wrapper": `<VAST version="4.0"><Ad><Wrapper><Error>https://e1</Error><Error>https://e2</Error></Wrapper></Ad></VAST>`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			parsed, err := ParseVastAdm(adm)
+			require.NoError(t, err)
+
+			out, err := parsed.Marshal()
+
+			require.NoError(t, err)
+			assert.Contains(t, string(out), "https://e1")
+			assert.Contains(t, string(out), "https://e2")
+			assert.Equal(t, 2, strings.Count(string(out), "<Error>"))
+		})
+	}
+}

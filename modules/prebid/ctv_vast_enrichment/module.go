@@ -42,6 +42,11 @@ type Module struct {
 //   - Enriches the first Ad with pricing, category, and advertiser metadata
 //   - Writes only the changed elements back into the AdM, leaving the rest as it was
 //
+// Limitation: this stage runs before currency conversion and bid adjustments, so
+// <Pricing> carries the bidder's own price and currency, which can differ from the
+// price PBS returns for the bid. The design places this module at exitpoint; moving
+// it there depends on the GET interface (https://github.com/prebid/prebid-server/pull/4820).
+//
 // The enrichment is controlled by the module configuration at host and account levels.
 // If enrichment is disabled, or nothing changes, the response passes through unchanged.
 func (m Module) HandleRawBidderResponseHook(
